@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexa | Function reference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1924;color:#edf7f9;font:16px/1.55 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:36px 6%}a,b{color:#89f2c6}nav{display:flex;justify-content:space-between}h1{font-size:clamp(2rem,6vw,3.5rem);letter-spacing:-.04em;margin:44px 0 0}input,textarea,pre{font:16px/1.6 monospace;width:100%;padding:16px;border:1px solid #385061;background:#0e2331;border-radius:10px;color:#fff;overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;margin-top:18px}td,th{border-bottom:1px solid #294150;padding:10px 4px}td:first-child{font-family:monospace;color:#89f2c6}button{border:none;border-radius:8px;padding:12px 22px;background:#89f2c6;color:#0a1924;font-weight:700;cursor:pointer}p{color:#b9ced8}
+</style></head><body><main>
+<nav><b>NEXA / REFERENCE</b><a href="index.html">Package catalog</a></nav>
+<h1>Find a function</h1>
+<p>Search the built-in functions by name or module. Arguments are positional.</p>
+<label for="q">Search functions</label><input type="search" id="q" placeholder="Try tensor, ai or math">
+<p id="status" aria-live="polite">Loading functions...</p>
+<table><thead><tr><th>Function</th><th>Arguments</th></tr></thead><tbody id="rows"></tbody></table>
+<h2>Try a dense layer</h2>
+<pre>fn main() {
+    let x = [[1,2]];
+    let w = [[2,0],[0,1]];
+    print(std.ai.dense(x,w,[1,0]));
+}</pre>
+<p>Expected output is <code>[[3.0,2.0]]</code>. For a local JSON playground, run <code>nexa serve examples/service.nx</code> and open <code>http://127.0.0.1:8080/</code>.</p>
+<script>
+const field=document.querySelector('#q'),statusLine=document.querySelector('#status'),rows=document.querySelector('#rows');
+fetch('functions.json').then(r=>r.json()).then(items=>{
+ function update(){
+ const subset=items.filter(x=>x.name.includes(field.value.toLowerCase().trim()));
+ rows.replaceChildren();
+ for(const item of subset){const row=rows.insertRow();row.insertCell().textContent=item.name;row.insertCell().textContent=item.arity}
+ statusLine.textContent=subset.length+' of '+items.length+' functions';
+ }
+ field.oninput=update;update()
+}).catch(()=>statusLine.textContent='Unable to load the reference. Run nexa std locally.');
+</script></main></body></html>

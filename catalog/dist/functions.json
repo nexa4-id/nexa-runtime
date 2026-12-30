@@ -1,0 +1,238 @@
+[
+  {
+    "name": "append",
+    "arity": 2
+  },
+  {
+    "name": "dot",
+    "arity": 2
+  },
+  {
+    "name": "get",
+    "arity": 2
+  },
+  {
+    "name": "input",
+    "arity": 0
+  },
+  {
+    "name": "json_parse",
+    "arity": 1
+  },
+  {
+    "name": "json_stringify",
+    "arity": 1
+  },
+  {
+    "name": "len",
+    "arity": 1
+  },
+  {
+    "name": "map",
+    "arity": 0
+  },
+  {
+    "name": "put",
+    "arity": 3
+  },
+  {
+    "name": "sigmoid",
+    "arity": 1
+  },
+  {
+    "name": "std.ai.dense",
+    "arity": 3
+  },
+  {
+    "name": "std.ai.mse_gradient",
+    "arity": 3
+  },
+  {
+    "name": "std.ai.softmax",
+    "arity": 1
+  },
+  {
+    "name": "std.array.append",
+    "arity": 2
+  },
+  {
+    "name": "std.array.get",
+    "arity": 2
+  },
+  {
+    "name": "std.array.len",
+    "arity": 1
+  },
+  {
+    "name": "std.array.reverse",
+    "arity": 1
+  },
+  {
+    "name": "std.array.slice",
+    "arity": 3
+  },
+  {
+    "name": "std.array.sum",
+    "arity": 1
+  },
+  {
+    "name": "std.convert.float",
+    "arity": 1
+  },
+  {
+    "name": "std.convert.int",
+    "arity": 1
+  },
+  {
+    "name": "std.convert.string",
+    "arity": 1
+  },
+  {
+    "name": "std.data.column",
+    "arity": 2
+  },
+  {
+    "name": "std.json.is_null",
+    "arity": 1
+  },
+  {
+    "name": "std.json.parse",
+    "arity": 1
+  },
+  {
+    "name": "std.json.stringify",
+    "arity": 1
+  },
+  {
+    "name": "std.map.empty",
+    "arity": 0
+  },
+  {
+    "name": "std.map.get",
+    "arity": 2
+  },
+  {
+    "name": "std.map.has",
+    "arity": 2
+  },
+  {
+    "name": "std.map.keys",
+    "arity": 1
+  },
+  {
+    "name": "std.map.len",
+    "arity": 1
+  },
+  {
+    "name": "std.map.put",
+    "arity": 3
+  },
+  {
+    "name": "std.map.values",
+    "arity": 1
+  },
+  {
+    "name": "std.math.abs",
+    "arity": 1
+  },
+  {
+    "name": "std.math.ceil",
+    "arity": 1
+  },
+  {
+    "name": "std.math.dot",
+    "arity": 2
+  },
+  {
+    "name": "std.math.floor",
+    "arity": 1
+  },
+  {
+    "name": "std.math.max",
+    "arity": 2
+  },
+  {
+    "name": "std.math.min",
+    "arity": 2
+  },
+  {
+    "name": "std.math.multiply",
+    "arity": 2
+  },
+  {
+    "name": "std.math.pow",
+    "arity": 2
+  },
+  {
+    "name": "std.math.round",
+    "arity": 1
+  },
+  {
+    "name": "std.math.sigmoid",
+    "arity": 1
+  },
+  {
+    "name": "std.math.sqrt",
+    "arity": 1
+  },
+  {
+    "name": "std.tensor.matmul",
+    "arity": 2
+  },
+  {
+    "name": "std.tensor.shape",
+    "arity": 1
+  },
+  {
+    "name": "std.tensor.transpose",
+    "arity": 1
+  },
+  {
+    "name": "std.text.contains",
+    "arity": 2
+  },
+  {
+    "name": "std.text.ends_with",
+    "arity": 2
+  },
+  {
+    "name": "std.text.join",
+    "arity": 2
+  },
+  {
+    "name": "std.text.len",
+    "arity": 1
+  },
+  {
+    "name": "std.text.lower",
+    "arity": 1
+  },
+  {
+    "name": "std.text.replace",
+    "arity": 3
+  },
+  {
+    "name": "std.text.slice",
+    "arity": 3
+  },
+  {
+    "name": "std.text.split",
+    "arity": 2
+  },
+  {
+    "name": "std.text.starts_with",
+    "arity": 2
+  },
+  {
+    "name": "std.text.trim",
+    "arity": 1
+  },
+  {
+    "name": "std.text.upper",
+    "arity": 1
+  },
+  {
+    "name": "str",
+    "arity": 1
+  }
+]

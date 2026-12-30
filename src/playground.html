@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nexa local playground</title>
+<style>body{margin:42px auto;padding:0 5%;max-width:760px;background:#0a1924;color:#f2fbff;font:17px/1.6 system-ui}b{color:#89f2c6;letter-spacing:.12em}textarea,pre{box-sizing:border-box;width:100%;padding:20px;border-radius:10px;background:#102736;border:1px solid #37546a;color:#edf7f9;font:16px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}button{background:#89f2c6;color:#0a1924;padding:12px 20px;border:none;border-radius:8px;font-weight:bold;cursor:pointer}</style></head>
+<body><b>NEXA / LOCAL</b><h1>Test your running program</h1>
+<p>Send JSON to the program selected when starting this server. The example input works with <code>examples/service.nx</code>.</p>
+<label for="input">JSON input</label><textarea id="input" rows="6">{"a": 17, "b": 25}</textarea>
+<button id="run">Run program</button><h2>Output</h2><pre aria-live="polite" id="output">Ready</pre>
+<script>
+const button=document.querySelector('#run'),out=document.querySelector('#output');
+button.onclick=async()=>{button.disabled=true;out.textContent='Running...';
+ try{
+ const body=document.querySelector('#input').value;JSON.parse(body);
+ const r=await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body});
+ if(!r.ok)throw Error('Program returned HTTP '+r.status);
+ out.textContent=(await r.json()).join('\n')||'(no output)';
+ }catch(e){out.textContent=e.message}finally{button.disabled=false}
+};
+</script></body></html>

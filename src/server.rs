@@ -26,6 +26,10 @@ pub fn serve(
     let code = Arc::new(code);
     let app = Router::new()
         .route(
+            "/",
+            get(|| async { axum::response::Html(include_str!("playground.html")) }),
+        )
+        .route(
             "/health",
             get(move || async move {
                 let free = health

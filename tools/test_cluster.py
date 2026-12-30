@@ -1,6 +1,5 @@
 import http.client
 import json
-import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -33,6 +32,9 @@ def check(binary):
             raise RuntimeError(rows)
         for node in nodes:
             c=http.client.HTTPConnection(node.split("//")[1],timeout=5)
+            c.request("GET","/")
+            if b"JSON input" not in c.getresponse().read():
+                raise RuntimeError("missing playground")
             c.request("GET","/health")
             if json.load(c.getresponse())!={"instances":2,"available":2}:
                 raise RuntimeError("VM pool did not recover")

@@ -25,6 +25,11 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --release
+      - if: runner.os == 'Linux'
+        run: |
+          python3 tools/reference.py target/release/nexa --check
+          python3 tools/test_cluster.py target/release/nexa
+          cargo test --locked --release --all-targets
       - run: cargo run --locked --release -- run examples/classify.nx --input examples/features.json
       - run: cargo run --locked --release -- install --locked
         working-directory: examples/sales
@@ -32,8 +37,8 @@ jobs:
         working-directory: examples/sales
       - if: runner.os != 'macOS'
         run: cargo run --locked --release -- jit examples/native.nx --stats --bench
-      - if: runner.os != 'macOS'
-        run: cargo test --locked --release --test simd --test nexajit --test native_functions
+      - if: runner.os != 'Linux'
+        run: cargo test --locked --release --all-targets
       - if: runner.os != 'macOS'
         run: cargo run --locked --release -- jit examples/simd.nx --simd --stats --bench
       - uses: actions/upload-artifact@v4
@@ -44,6 +49,8 @@ jobs:
             target/release/nexa.exe
             README.md
             docs/
+            tools/
+            catalog/dist/
             examples/
           if-no-files-found: error
 
