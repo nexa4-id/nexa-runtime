@@ -38,7 +38,7 @@ pub(super) fn optimize(body: &mut Vec<I>) {
         }
         match &mut op {
             I::Submit(code) | I::Closure(_, _, code) => optimize(std::sync::Arc::make_mut(code)),
-            I::Attempt(code) => optimize(code),
+            I::Attempt(code) | I::Catch(_, code) => optimize(code),
             I::Match(arms) => {
                 for arm in arms {
                     optimize(&mut arm.body)

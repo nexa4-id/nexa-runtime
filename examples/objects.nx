@@ -1,0 +1,25 @@
+interface Priced {
+    fn price() -> int;
+}
+
+class Product implements Priced {
+    cents: int;
+    fn price() -> int { return self.cents; }
+    fn twice() -> int { return self.price() * 2; }
+}
+
+class Sale extends Product {
+    discount: int;
+    fn price() -> int { return self.cents - self.discount; }
+}
+
+fn charge(item: Priced) -> int {
+    return item.price();
+}
+
+fn main() {
+    let item = Sale(50, 8);
+    print(charge(Product(50)));
+    print(charge(item));
+    print(item.twice());
+}

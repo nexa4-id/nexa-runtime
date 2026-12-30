@@ -1,4 +1,6 @@
-# Nexa Runtime 0.23.0-alpha.1
+# Nexa Runtime 0.24.0-alpha.1
+
+[0.24 language independence](docs/independence-0.24.md) covers the direct Wasm backend, bootstrap compiler in Nexa, objects, exceptions, modules, HTTP and ODBC.
 
 See [0.23 methods, training in Nexa, SQLite and JIT applications](docs/language-0.23.md) and the [draft language specification](docs/specification.md). Try `nexa run examples/train-xor.nx`.
 

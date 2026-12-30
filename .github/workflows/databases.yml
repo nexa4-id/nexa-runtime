@@ -42,3 +42,33 @@ jobs:
           NEXA_DB_NAME: nexa
           NEXA_DB_USER: nexa
           NEXA_DB_PASSWORD: local-ci-only
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install unixODBC and database drivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc odbc-postgresql odbc-mariadb
+          odbcinst -q -d
+          cat > "$HOME/.odbc.ini" <<'DSN'
+          [nexapg]
+          Driver=PostgreSQL Unicode
+          Servername=127.0.0.1
+          Port=5432
+          Database=nexa
+
+          [nexamysql]
+          Driver=MariaDB Unicode
+          Server=127.0.0.1
+          Port=3306
+          Database=nexa
+          DSN
+      - run: cargo build --locked --features odbc
+      - run: python tools/test_24.py target/debug/nexa
+        env:
+          NEXA_TEST_ODBC: '1'
+          NEXA_POSTGRES_DSN: nexapg
+          NEXA_MYSQL_DSN: nexamysql
+          NEXA_DB_USER: nexa
+          NEXA_DB_PASSWORD: local-ci-only

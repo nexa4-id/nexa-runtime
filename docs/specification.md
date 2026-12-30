@@ -1,4 +1,6 @@
-# Nexa language specification draft 0.23
+# Nexa language specification draft 0.24
+
+See the [0.24 extensions](independence-0.24.md) for class dispatch, function namespaces and expression recovery.
 
 This draft documents the portable language surface for compatibility tests. The source grammar, runtime diagnostics and host API remain subject to change during alpha. Internal instruction encoding and native caches are implementation details.
 
@@ -22,10 +24,11 @@ block = "{" {statement} "}" ;
 statement = "let" parameter "=" expression ";"
           | name "=" expression ";"
           | "print" "(" expression ")" ";"
-          | "return" expression ";"
+          | "return" expression ";" | "throw" expression ";"
           | "break" ";" | "continue" ";"
           | "while" "(" expression ")" block | conditional ;
 conditional = "if" "(" expression ")" block ["else" (block | conditional)] ;
+recovery = "try" "{" expression "}" "catch" "(" name ")" "{" expression "}" ;
 postfix = primary { "[" expression "]" | "." name ["(" [arguments] ")"] } ;
 arguments = expression {"," expression} ;
 ```

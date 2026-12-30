@@ -328,6 +328,9 @@ impl Vm {
                         continue;
                     }
                 }
+                Instruction::Call(name, 1) if name == "@throw" => {
+                    return Err(stack.pop().ok_or("missing exception")?.render()?);
+                }
                 Instruction::Call(name, argc) => {
                     let Some(function) = functions.entries.get(name) else {
                         let start = stack.len().checked_sub(*argc).ok_or("missing arguments")?;
@@ -455,6 +458,32 @@ impl Vm {
                     stack.push(result.pop().ok_or("missing closure result")?);
                     result.clear();
                     frame.clear();
+                }
+                Instruction::Catch(slot, handler) => {
+                    let Some(Value::Data(outcome)) = stack.pop() else {
+                        return Err("expected try outcome".into());
+                    };
+                    if let Some(message) = outcome.get("error").and_then(serde_json::Value::as_str)
+                    {
+                        frame.extend_from_slice(locals.get(..*slot).ok_or("invalid catch scope")?);
+                        frame.push(Value::Text(message.into()));
+                        Self::execute(
+                            handler,
+                            &mut result,
+                            &mut frame,
+                            tasks,
+                            pool,
+                            functions,
+                            output,
+                        )?;
+                        stack.push(result.pop().ok_or("catch returned no value")?);
+                        frame.clear();
+                        result.clear();
+                    } else {
+                        stack.push(Value::decode(
+                            outcome.get("value").ok_or("missing try value")?.clone(),
+                        )?);
+                    }
                 }
                 Instruction::Attempt(body) => {
                     let mut values = Vec::new();

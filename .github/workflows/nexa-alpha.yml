@@ -63,6 +63,7 @@ jobs:
             docs/
             tools/
             catalog/dist/
+            compiler/
             examples/
           if-no-files-found: error
 
@@ -82,6 +83,7 @@ jobs:
       - run: cargo build --release --locked
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python3 tools/test_production.py target/release/nexa
+      - run: python3 tools/test_24.py target/release/nexa
       - run: node tools/test_learn.cjs
       - run: python3 benchmarks/engines.py --require-all
       - run: python3 benchmarks/invoices.py

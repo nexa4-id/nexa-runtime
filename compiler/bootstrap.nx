@@ -1,0 +1,123 @@
+// Nexa stage 1. Compile checked integer print statements to WebAssembly.
+struct Expr { next: int, value: int, bytes: array<int> }
+
+fn join_bytes(a, b) {
+    let i = 0;
+    while (i < len(b)) {
+        a = append(a, b[i]);
+        i = i + 1;
+    }
+    return a;
+}
+
+fn read_char(s, i) {
+    if (i >= len(s)) { return ""; }
+    return std.text.slice(s, i, i + 1);
+}
+
+fn skip(s, i) {
+    while (i < len(s)) {
+        if (std.text.contains(" \t\r\n", read_char(s, i)) == false) { break; }
+        i = i + 1;
+    }
+    return i;
+}
+
+fn expect(s, pos, token) {
+    let i = skip(s, pos);
+    if (i + len(token) > len(s)) { throw "unexpected end of input"; }
+    if (std.text.slice(s, i, i + len(token)) != token) { throw "expected " + token; }
+    return i + len(token);
+}
+
+fn constant(n) {
+    let out = [66];
+    while (n >= 64) {
+        let next = n / 128;
+        out = append(out, 128 + n - next * 128);
+        n = next;
+    }
+    return append(out, n);
+}
+
+fn parse(s, start, minimum, depth) {
+    if (depth > 12) { throw "expression too deep"; }
+    let i = skip(s, start);
+    let left = Expr(i, 0, [66, 0]);
+    if (read_char(s, i) == "(") {
+        let inner = parse(s, i + 1, 1, depth + 1);
+        left = Expr(expect(s, inner.next, ")"), inner.value, inner.bytes);
+    } else {
+        let begin = i;
+        while (i < len(s)) {
+            if (std.text.contains("0123456789", read_char(s, i)) == false) { break; }
+            i = i + 1;
+        }
+        if (begin == i) { throw "expected integer"; }
+        let n = std.convert.int(std.text.slice(s, begin, i));
+        left = Expr(i, n, constant(n));
+    }
+    while (true) {
+        let at = skip(s, left.next);
+        let op = read_char(s, at);
+        let precedence = 0;
+        if (op == "+") { precedence = 1; }
+        if (op == "-") { precedence = 1; }
+        if (op == "*") { precedence = 2; }
+        if (op == "/") { precedence = 2; }
+        if (precedence < minimum) { break; }
+        let right = parse(s, at + 1, precedence + 1, depth + 1);
+        let opcode = 124;
+        let value = 0;
+        if (op == "+") { value = left.value + right.value; }
+        if (op == "-") { value = left.value - right.value; opcode = 125; }
+        if (op == "*") { value = left.value * right.value; opcode = 126; }
+        if (op == "/") { value = left.value / right.value; opcode = 127; }
+        let bytes = append(join_bytes(left.bytes, right.bytes), opcode);
+        if (len(bytes) > 110) { throw "expression too large"; }
+        left = Expr(right.next, value, bytes);
+    }
+    return left;
+}
+
+// Wasm section and body sizes use unsigned LEB128.
+fn size_bytes(n) {
+    let bytes = [];
+    while (n >= 128) {
+        let next = n / 128;
+        bytes = append(bytes, 128 + n - next * 128);
+        n = next;
+    }
+    return append(bytes, n);
+}
+
+fn main() {
+    let s = input();
+    if (len(s) > 1024) { throw "source too long"; }
+    let i = expect(s, 0, "fn");
+    if (skip(s, i) == i) { throw "expected space after fn"; }
+    i = expect(s, i, "main");
+    i = expect(s, i, "(");
+    i = expect(s, i, ")");
+    i = expect(s, i, "{");
+    let body = [0];
+    while (read_char(s, skip(s, i)) != "}") {
+        i = expect(s, i, "print");
+        i = expect(s, i, "(");
+        let expr = parse(s, i, 1, 0);
+        i = expect(s, expr.next, ")");
+        i = expect(s, i, ";");
+        body = join_bytes(join_bytes(body, expr.bytes), [16,0]);
+    }
+    i = expect(s, i, "}");
+    if (skip(s, i) != len(s)) { throw "unexpected trailing input"; }
+
+    // Type table, env.print import, function and main export.
+    let header = [0,97,115,109,1,0,0,0, 1,9,2,96,1,126,0,96,0,1,126,
+        2,13,1,3,101,110,118,5,112,114,105,110,116,0,0,
+        3,2,1,1, 7,8,1,4,109,97,105,110,0,1];
+    body = join_bytes(body, [66,0,11]);
+    let payload = join_bytes(join_bytes([1], size_bytes(len(body))), body);
+    let code = join_bytes(join_bytes([10], size_bytes(len(payload))), payload);
+    print(join_bytes(header, code));
+}

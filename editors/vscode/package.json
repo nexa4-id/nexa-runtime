@@ -2,7 +2,7 @@
   "name": "nexa-language",
   "displayName": "Nexa Language",
   "description": "Syntax highlighting, diagnostics, completions and formatting for Nexa.",
-  "version": "0.18.0",
+  "version": "0.24.0",
   "publisher": "nexa4-id",
   "license": "MIT",
   "engines": {

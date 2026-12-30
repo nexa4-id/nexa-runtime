@@ -48,6 +48,7 @@ jobs:
       - run: cargo build --release --locked --bins
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python tools/test_24.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: node tools/test_learn.cjs
       - run: python tools/test_accelerate.py
       - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}

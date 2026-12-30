@@ -7,6 +7,7 @@ mod formatter;
 mod jit;
 mod lsp;
 mod server;
+mod wasm;
 
 fn report(result: Result<(), String>) -> ExitCode {
     match result {
@@ -30,8 +31,11 @@ fn main() -> ExitCode {
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm]
 nexa db FILE SQL [JSON_ARRAY]
+nexa sql postgres|mysql SQL [JSON_ARRAY]
+nexa http URL [JSON_BODY]
+nexa bootstrap COMPILER.nx INPUT.nx --output FILE.wasm
 nexa fmt [FILE] [--check]
 nexa test [FILE] [--strict]
 nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
@@ -53,7 +57,24 @@ nexa list | verify | update | remove NAME"
         return ExitCode::SUCCESS;
     }
     match command.as_str() {
-        "db" => {
+        "bootstrap" => return report(wasm::bootstrap(args.collect())),
+        "http" => {
+            return report((|| {
+                let url = args.next().ok_or("expected URL")?;
+                let data = args.next();
+                if args.next().is_some() {
+                    return Err("too many HTTP arguments".into());
+                }
+                let value = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| e.to_string())?
+                    .block_on(nexa_runtime::network::request(&url, data.as_deref()))?;
+                println!("{value}");
+                Ok(())
+            })())
+        }
+        "sql" | "db" => {
             return report((|| {
                 let path = args.next().ok_or("expected database path")?;
                 let sql = args.next().ok_or("expected SQL statement")?;
@@ -63,7 +84,14 @@ nexa list | verify | update | remove NAME"
                 if args.next().is_some() {
                     return Err("too many database arguments".into());
                 }
-                println!("{}", nexa_runtime::database::execute(&path, &sql, &params)?);
+                if command == "sql" {
+                    #[cfg(any(windows, feature = "odbc"))]
+                    println!("{}", nexa_runtime::odbc::query(&path, &sql, &params)?);
+                    #[cfg(not(any(windows, feature = "odbc")))]
+                    return Err("rebuild with --features odbc and unixODBC".into());
+                } else {
+                    println!("{}", nexa_runtime::database::execute(&path, &sql, &params)?);
+                }
                 Ok(())
             })())
         }
@@ -120,6 +148,7 @@ nexa list | verify | update | remove NAME"
         return ExitCode::from(2);
     };
     let mut memory = false;
+    let mut wasm = false;
     let mut jit_app = false;
     let mut native = false;
     let mut target = None;
@@ -139,6 +168,10 @@ nexa list | verify | update | remove NAME"
     while let Some(flag) = args.next() {
         if command == "run" && flag == "--memory" {
             memory = true;
+            continue;
+        }
+        if command == "build" && flag == "--wasm" {
+            wasm = true;
             continue;
         }
         if command == "build" && flag == "--jit" {
@@ -206,6 +239,9 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if wasm && (jit_app || native) {
+            return Err("--wasm requires a separate build".into());
+        }
         if jit_app && native {
             return Err("choose either --jit or --native".into());
         }
@@ -226,6 +262,7 @@ nexa list | verify | update | remove NAME"
                 println!("OK");
                 return Ok(());
             }
+            "build" if wasm => return wasm::build(&code, Path::new(&path), output.as_deref()),
             "build" if native => {
                 return aot::build(
                     &code,

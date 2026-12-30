@@ -13,6 +13,7 @@ pub enum Type {
     Array,
     List(Arc<Type>),
     RecordType(Arc<Record>),
+    Object(Name, Vec<Name>),
     Mixed,
     Map,
     Task,
@@ -77,6 +78,7 @@ impl Type {
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Object(name, _) => write!(f, "{name}"),
             List(t) => write!(f, "array<{t}>"),
             RecordType(r) => {
                 write!(f, "{}", r.name)?;
@@ -237,6 +239,17 @@ impl Type {
                 }
                 Ok(())
             }
+            (Object(name, tags), J::Object(fields)) => {
+                if fields
+                    .get("__class")
+                    .and_then(J::as_str)
+                    .is_some_and(|t| tags.iter().any(|s| s == t))
+                {
+                    Ok(())
+                } else {
+                    Err(format!("expected instance of {name}"))
+                }
+            }
             (RecordType(r), J::Object(fields)) => {
                 for (name, ty) in r.fields.iter() {
                     let item = fields
@@ -278,6 +291,8 @@ fn unify(
         return Ok(());
     }
     match (expected, actual) {
+        (Object(_, tags), Object(name, _)) if tags.contains(name) => return Ok(()),
+        (Object(..), Map) | (Map, Object(..)) => return Ok(()),
         (List(a), List(b)) => return unify(a, b, bindings, context),
         (List(_), Array) | (Array, List(_)) | (Map, RecordType(_)) | (RecordType(_), Map) => {
             return Ok(())
@@ -563,6 +578,14 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                 I::Submit(body) => {
                     analyze(body, &locals, table, strict)?;
                     Task
+                }
+                I::Catch(slot, body) => {
+                    stack.pop();
+                    let mut scope = locals.clone();
+                    scope.resize(*slot, Any);
+                    scope.push(String);
+                    analyze(body, &scope, table, strict)?;
+                    Any
                 }
                 I::Attempt(body) => {
                     analyze(body, &locals, table, strict)?;

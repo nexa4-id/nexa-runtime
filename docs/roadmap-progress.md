@@ -38,7 +38,7 @@ The local JSON playground and dynamic and static reference pages are tested. The
 
 ## 7. Stable release — pending
 
-See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.23.0-alpha.1.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.24.0-alpha.1.
 
 ## 0.21 readiness checks
 
@@ -50,4 +50,8 @@ The [0.22 guide](recovery-0.22.md) records alternating VM benchmarks, native mat
 
 ## 0.23 language and host capabilities
 
-[0.23](language-0.23.md) introduces receiver syntax for free functions, strict record field diagnostics, bounded VM job queues, JIT-enabled application bundles, two training programs written in Nexa and a native SQLite driver for trusted hosts. The [language specification](specification.md) is a draft. Class inheritance, fully independent ahead-of-time compilation, native PostgreSQL and MySQL clients and independent safety review are open.
+[0.23](language-0.23.md) introduces receiver syntax for free functions, strict record field diagnostics, bounded VM job queues, JIT-enabled application bundles, two training programs written in Nexa and a native SQLite driver for trusted hosts. The [language specification](specification.md) is a draft.
+
+## 0.24 language independence
+
+[0.24](independence-0.24.md) adds an integer Wasm backend, a first compiler written in Nexa, classes with inheritance, exception expressions, function namespaces and HTTP and SQL host clients. Full self-compilation, independent native machine code generation and direct database wire protocols remain open.

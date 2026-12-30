@@ -1,3 +1,4 @@
+mod declarations;
 mod optimize;
 mod types;
 use crate::lexer::{lex, Token, TokenKind};
@@ -43,6 +44,7 @@ pub enum Instruction {
     Pop,
     Submit(std::sync::Arc<Vec<Instruction>>),
     Attempt(Vec<Instruction>),
+    Catch(usize, Vec<Instruction>),
     Closure(usize, usize, std::sync::Arc<Vec<Instruction>>),
     Invoke(usize, usize),
     Wait,
@@ -62,6 +64,8 @@ pub fn compile_strict(source: &str) -> Result<Vec<Instruction>, String> {
 fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> {
     Parser {
         records: HashMap::new(),
+        objects: HashMap::new(),
+        modules: Default::default(),
         generics: Vec::new(),
         variables: Vec::new(),
         annotations: Vec::new(),
@@ -79,6 +83,8 @@ fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> 
 }
 
 struct Parser {
+    objects: HashMap<String, Vec<String>>,
+    modules: std::collections::BTreeSet<String>,
     records: HashMap<String, Type>,
     generics: Vec<String>,
     variables: Vec<Type>,
@@ -238,6 +244,9 @@ impl Parser {
         if !args.is_empty() {
             return Err(format!("invalid type arguments for '{name}'"));
         }
+        if let Some(tags) = self.objects.get(&name) {
+            return Ok(Type::Object(name, tags.clone()));
+        }
         Type::named(&name)
             .or_else(|| {
                 self.generics
@@ -257,11 +266,13 @@ impl Parser {
         }
     }
     fn program(mut self, strict: bool) -> Result<Vec<Instruction>, String> {
+        self.declarations()?;
         let mut signatures = HashMap::new();
         let mut functions: HashMap<String, usize> = crate::stdlib::BUILTINS
             .iter()
             .map(|(name, n)| (name.to_string(), *n))
             .collect();
+        functions.insert("@throw".into(), 1);
         let mut definitions = Vec::new();
         while *self.kind() != TokenKind::Eof {
             if matches!(self.kind(),TokenKind::Ident(s) if s=="enum") {
@@ -471,7 +482,9 @@ impl Parser {
                 Instruction::Submit(body) | Instruction::Closure(_, _, body) => {
                     Self::validate_calls(body, functions, owner)?
                 }
-                Instruction::Attempt(body) => Self::validate_calls(body, functions, owner)?,
+                Instruction::Attempt(body) | Instruction::Catch(_, body) => {
+                    Self::validate_calls(body, functions, owner)?
+                }
                 _ => {}
             }
         }
@@ -499,6 +512,13 @@ impl Parser {
                 self.annotations[slot] = ty;
                 self.code.push(Instruction::Store(slot));
                 self.eat(TokenKind::Semicolon)
+            }
+            TokenKind::Ident(name) if name == "throw" && *self.kind() != TokenKind::Equal => {
+                self.expression(0)?;
+                self.eat(TokenKind::Semicolon)?;
+                self.code.push(Instruction::Call("@throw".into(), 1));
+                self.code.push(Instruction::Return);
+                Ok(())
             }
             TokenKind::Ident(name) => {
                 self.eat(TokenKind::Equal)?;
@@ -787,7 +807,19 @@ impl Parser {
                 let body = self.expression_block()?;
                 match name.as_str() {
                     "async" => self.code.push(Instruction::Submit(body.into())),
-                    "try" => self.code.push(Instruction::Attempt(body)),
+                    "try" => {
+                        self.code.push(Instruction::Attempt(body));
+                        if self.word("catch") {
+                            self.eat(TokenKind::LParen)?;
+                            let key = self.ident()?;
+                            self.eat(TokenKind::RParen)?;
+                            self.enter_scope();
+                            let slot = self.declare(key)?;
+                            let handler = self.expression_block()?;
+                            self.leave_scope();
+                            self.code.push(Instruction::Catch(slot, handler));
+                        }
+                    }
                     _ => {
                         self.code.extend(
                             body.into_iter()
@@ -820,6 +852,13 @@ impl Parser {
                 }
             }
             TokenKind::Ident(mut name) => {
+                if self.modules.contains(&name)
+                    && self.lookup(&name).is_none()
+                    && *self.kind() == TokenKind::Dot
+                {
+                    self.take();
+                    name = format!("{name}::{}", self.ident()?);
+                }
                 if name == "std" && self.lookup(&name).is_none() && *self.kind() == TokenKind::Dot {
                     self.take();
                     let module = self.ident()?;

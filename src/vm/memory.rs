@@ -74,7 +74,7 @@ pub(super) fn last_use(code: &[I], pc: usize, slot: usize) -> bool {
                 parameter: Some(i), ..
             } => *i != slot,
             I::Closure(n, ..) => *n <= slot,
-            I::Submit(_) | I::Attempt(_) | I::Match(_) => false,
+            I::Submit(_) | I::Attempt(_) | I::Catch(..) | I::Match(_) => false,
             _ => true,
         })
 }
@@ -98,7 +98,7 @@ pub(super) fn capture(locals: &[Value], body: &[I]) -> Vec<Value> {
             | I::Check {
                 parameter: Some(i), ..
             } => copy(*i),
-            I::Closure(..) | I::Submit(_) | I::Attempt(_) | I::Match(_) => {
+            I::Closure(..) | I::Submit(_) | I::Attempt(_) | I::Catch(..) | I::Match(_) => {
                 for i in 0..locals.len() {
                     copy(i);
                 }

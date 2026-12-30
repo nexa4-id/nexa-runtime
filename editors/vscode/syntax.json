@@ -18,7 +18,7 @@
     },
     {
       "name": "keyword.control.nexa",
-      "match": "\\b(fn|if|else|let|enum|struct|match|return|while|continue|break|async|await|try|import)\\b"
+      "match": "\\b(fn|if|else|let|enum|struct|match|return|while|continue|break|async|await|try|catch|throw|import|module|class|interface|extends|implements|self)\\b"
     },
     {
       "name": "storage.type.nexa",
