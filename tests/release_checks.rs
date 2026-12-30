@@ -35,6 +35,7 @@ fn compiler_mutations_do_not_panic() {
         include_str!("../examples/language.nx"),
         include_str!("../examples/science.nx"),
         include_str!("../examples/hot-loop.nx"),
+        include_str!("../examples/generics.nx"),
     ] {
         for _ in 0..1024 {
             let mut buf = source.as_bytes().to_vec();
@@ -49,6 +50,7 @@ fn compiler_mutations_do_not_panic() {
             }
             if let Ok(s) = std::str::from_utf8(&buf) {
                 let _ = compile(s);
+                let _ = nexa_runtime::compiler::compile_strict(s);
             }
         }
     }

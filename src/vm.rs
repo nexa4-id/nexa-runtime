@@ -1,4 +1,4 @@
-use crate::compiler::Instruction;
+use crate::compiler::{Instruction, Type};
 use crate::value::Value;
 use crate::worker::{TaskHandle, WorkerError, WorkerPool};
 use std::collections::HashMap;
@@ -155,6 +155,7 @@ impl Vm {
         let (mut frame, mut result) = (Vec::new(), Vec::new());
         let mut pc = 0;
         let mut offset = None;
+        let mut bindings = Vec::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
         while pc < code.len() {
@@ -179,6 +180,37 @@ impl Vm {
                 Instruction::Text(s) => stack.push(Value::Text(s.as_str().into())),
                 Instruction::Bool(b) => stack.push(Value::Bool(*b)),
                 Instruction::Offset(pos) => offset = Some(*pos),
+                Instruction::Check {
+                    expected,
+                    parameter,
+                    label,
+                } => {
+                    let value = match parameter {
+                        Some(i) => locals.get(*i),
+                        None => stack.last(),
+                    }
+                    .ok_or("missing value for type check")?;
+                    let actual = Type::of(value);
+                    let required = if let Type::Var(i) = expected {
+                        if *i >= locals.len() {
+                            return Err("invalid generic binding".into());
+                        }
+                        if bindings.len() <= *i {
+                            bindings.resize(*i + 1, Type::Any);
+                        }
+                        if bindings[*i] == Type::Any && parameter.is_some() {
+                            bindings[*i] = actual;
+                        }
+                        bindings[*i]
+                    } else {
+                        *expected
+                    };
+                    if required != actual {
+                        return Err(format!(
+                            "type error: {label} expects {required}, got {actual}"
+                        ));
+                    }
+                }
                 Instruction::Load(slot) => {
                     if let Some(next) = integer::step(code, pc, locals) {
                         pc = next;
@@ -186,7 +218,7 @@ impl Vm {
                     }
                     stack.push(locals.get(*slot).ok_or("invalid local slot")?.clone())
                 }
-                Instruction::Store(slot) => {
+                Instruction::Store(slot) | Instruction::Reassign(slot) => {
                     let value = stack.pop().ok_or("stack underflow")?;
                     if *slot >= locals.len() {
                         locals.resize(slot + 1, Value::Int(0));

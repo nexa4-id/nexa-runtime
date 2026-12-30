@@ -1,4 +1,6 @@
-# Nexa Runtime 0.14.0-alpha.1
+# Nexa Runtime 0.15.0-alpha.1
+
+Try [type inference and generic functions](docs/types.md) with `nexa check examples/generics.nx --strict`.
 
 Start with the [language, scientific computing and HTTP guide](docs/alpha-0.14.md). The [release policy](docs/release-policy.md) lists validation requirements for 1.0.
 
@@ -71,7 +73,7 @@ Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed st
 - Build arrays with `[1, 2]` and maps with `put(map(), "key", value)`. Use `len`, `get`, brackets, or field access to read them. `append` and `put` return new collections. A declaration such as `struct Point { x, y }` creates a positional constructor that returns a map.
 - Use `input()`, `json_parse`, `json_stringify`, and `str` for data conversion. Use `dot` and `sigmoid` for numeric inference.
 - Workers capture values on submission. Each task handle can be consumed once. Nested submissions execute inline to avoid waiting on a saturated pool. Tasks cannot transfer handles across workers.
-- The compiler checks names, duplicate declarations, argument counts, and loop control. Operand types are checked at runtime.
+- The compiler checks names, duplicate declarations, argument counts, and loop control. Annotations and `check --strict` enable static type checks. The VM guards dynamic values at typed boundaries.
 
 ## Development
 

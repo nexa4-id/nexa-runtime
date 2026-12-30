@@ -1,6 +1,9 @@
 mod optimize;
+mod types;
 use crate::lexer::{lex, Token, TokenKind};
 use std::collections::HashMap;
+use types::Signature;
+pub use types::Type;
 #[derive(Debug, Clone)]
 pub enum Instruction {
     Const(i64),
@@ -12,6 +15,12 @@ pub enum Instruction {
     Offset(usize),
     Load(usize),
     Store(usize),
+    Reassign(usize),
+    Check {
+        expected: Type,
+        parameter: Option<usize>,
+        label: String,
+    },
     Add,
     Sub,
     Mul,
@@ -37,7 +46,17 @@ pub enum Instruction {
     Halt,
 }
 pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
+    compile_mode(source, false)
+}
+pub fn compile_strict(source: &str) -> Result<Vec<Instruction>, String> {
+    compile_mode(source, true)
+}
+fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> {
     Parser {
+        generics: Vec::new(),
+        annotations: Vec::new(),
+        result: Type::Any,
+        has_types: false,
         enums: HashMap::new(),
         tokens: lex(source)?,
         pos: 0,
@@ -46,10 +65,14 @@ pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
         code: Vec::new(),
         loops: Vec::new(),
     }
-    .program()
+    .program(strict)
 }
 
 struct Parser {
+    generics: Vec<String>,
+    annotations: Vec<Type>,
+    result: Type,
+    has_types: bool,
     enums: HashMap<String, Vec<String>>,
     tokens: Vec<Token>,
     pos: usize,
@@ -92,6 +115,7 @@ impl Parser {
             for name in names.into_iter().rev() {
                 if self.locals.last() == Some(&name) {
                     self.locals.pop();
+                    self.annotations.pop();
                 }
             }
         }
@@ -107,9 +131,34 @@ impl Parser {
         let slot = self.locals.len();
         scope.push(name.clone());
         self.locals.push(name);
+        self.annotations.push(Type::Any);
         Ok(slot)
     }
-    fn program(mut self) -> Result<Vec<Instruction>, String> {
+    fn annotation(&mut self) -> Result<Type, String> {
+        if *self.kind() != TokenKind::Colon {
+            return Ok(Type::Any);
+        }
+        self.take();
+        self.type_name()
+    }
+    fn type_name(&mut self) -> Result<Type, String> {
+        self.has_types = true;
+        let name = self.ident()?;
+        Type::named(&name)
+            .or_else(|| self.generics.iter().position(|s| *s == name).map(Type::Var))
+            .ok_or_else(|| format!("unknown type '{name}'"))
+    }
+    fn guard(&mut self, expected: Type, parameter: Option<usize>, label: &str) {
+        if expected != Type::Any {
+            self.code.push(Instruction::Check {
+                expected,
+                parameter,
+                label: label.into(),
+            });
+        }
+    }
+    fn program(mut self, strict: bool) -> Result<Vec<Instruction>, String> {
+        let mut signatures = HashMap::new();
         let mut functions: HashMap<String, usize> = crate::stdlib::BUILTINS
             .iter()
             .map(|(name, n)| (name.to_string(), *n))
@@ -170,6 +219,23 @@ impl Parser {
             }
             self.eat(TokenKind::Fn)?;
             let name = self.ident()?;
+            self.generics.clear();
+            self.annotations.clear();
+            if *self.kind() == TokenKind::Less {
+                self.take();
+                loop {
+                    let g = self.ident()?;
+                    if Type::named(&g).is_some() || self.generics.contains(&g) {
+                        return Err(format!("invalid or duplicate type parameter '{g}'"));
+                    }
+                    self.generics.push(g);
+                    if *self.kind() != TokenKind::Comma {
+                        break;
+                    }
+                    self.take();
+                }
+                self.eat(TokenKind::Greater)?;
+            }
             self.eat(TokenKind::LParen)?;
             let mut params = Vec::new();
             if *self.kind() != TokenKind::RParen {
@@ -180,6 +246,8 @@ impl Parser {
                             "duplicate parameter '{param}' in function '{name}'"
                         ));
                     }
+                    let ty = self.annotation()?;
+                    self.annotations.push(ty);
                     params.push(param);
                     if *self.kind() != TokenKind::Comma {
                         break;
@@ -188,6 +256,27 @@ impl Parser {
                 }
             }
             self.eat(TokenKind::RParen)?;
+            self.result = if *self.kind() == TokenKind::Minus {
+                self.take();
+                self.eat(TokenKind::Greater)?;
+                self.type_name()?
+            } else {
+                Type::Any
+            };
+            for (index, g) in self.generics.iter().enumerate() {
+                if !self.annotations.contains(&Type::Var(index)) {
+                    return Err(format!(
+                        "cannot infer type parameter '{g}' in '{name}' from arguments"
+                    ));
+                }
+            }
+            signatures.insert(
+                name.clone(),
+                Signature {
+                    params: self.annotations.clone(),
+                    result: self.result,
+                },
+            );
             self.eat(TokenKind::LBrace)?;
             if functions.insert(name.clone(), params.len()).is_some() {
                 return Err(format!("duplicate function '{name}'"));
@@ -195,14 +284,18 @@ impl Parser {
             self.locals = params.clone();
             self.scopes = vec![params.clone()];
             self.code.clear();
+            for (i, p) in params.iter().enumerate() {
+                self.guard(self.annotations[i], Some(i), p);
+            }
             self.loops.clear();
             while *self.kind() != TokenKind::RBrace && *self.kind() != TokenKind::Eof {
                 self.statement()?;
             }
             self.eat(TokenKind::RBrace)?;
-            let mut body = std::mem::take(&mut self.code);
-            body.push(Instruction::Const(0));
-            body.push(Instruction::Return);
+            self.code.push(Instruction::Const(0));
+            self.guard(self.result, None, "implicit return");
+            self.code.push(Instruction::Return);
+            let body = std::mem::take(&mut self.code);
             definitions.push(Instruction::DefineFunction(name, params, body));
             self.locals.clear();
             self.scopes.clear();
@@ -221,6 +314,19 @@ impl Parser {
         for def in &mut definitions {
             if let Instruction::DefineFunction(_, _, body) = def {
                 optimize::optimize(body);
+            }
+        }
+        if self.has_types || strict {
+            types::check(&definitions, &mut signatures, strict)?;
+        }
+        // Preserve the original VM and JIT store pattern once lexical checks finish.
+        for def in &mut definitions {
+            if let Instruction::DefineFunction(_, _, body) = def {
+                for op in body {
+                    if let Instruction::Reassign(slot) = op {
+                        *op = Instruction::Store(*slot);
+                    }
+                }
             }
         }
         Ok(definitions)
@@ -264,9 +370,12 @@ impl Parser {
         match self.take() {
             TokenKind::Let => {
                 let name = self.ident()?;
+                let ty = self.annotation()?;
                 self.eat(TokenKind::Equal)?;
                 self.expression(0)?;
+                self.guard(ty, None, &name);
                 let slot = self.declare(name)?;
+                self.annotations[slot] = ty;
                 self.code.push(Instruction::Store(slot));
                 self.eat(TokenKind::Semicolon)
             }
@@ -276,7 +385,8 @@ impl Parser {
                     .lookup(&name)
                     .ok_or_else(|| format!("assignment to unknown variable '{name}'"))?;
                 self.expression(0)?;
-                self.code.push(Instruction::Store(slot));
+                self.guard(self.annotations[slot], None, &name);
+                self.code.push(Instruction::Reassign(slot));
                 self.eat(TokenKind::Semicolon)
             }
             TokenKind::Print => {
@@ -309,6 +419,7 @@ impl Parser {
             TokenKind::Return => {
                 self.expression(0)?;
                 self.eat(TokenKind::Semicolon)?;
+                self.guard(self.result, None, "return");
                 self.code.push(Instruction::Return);
                 Ok(())
             }

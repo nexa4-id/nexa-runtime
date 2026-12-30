@@ -10,7 +10,7 @@ fn main() -> ExitCode {
         println!("Nexa {}", env!("CARGO_PKG_VERSION"));
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
-nexa check [FILE]
+nexa check [FILE] [--strict]
 nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
 nexa serve FILE [--workers N] [--port PORT] [--instances N]
@@ -68,6 +68,7 @@ nexa list | verify | update | remove NAME"
         eprintln!("expected a program file");
         return ExitCode::from(2);
     };
+    let mut strict = false;
     let mut simd = false;
     let mut bench = false;
     let mut cache = None;
@@ -80,6 +81,10 @@ nexa list | verify | update | remove NAME"
     let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
+        if command == "check" && flag == "--strict" {
+            strict = true;
+            continue;
+        }
         if command == "jit" && flag == "--simd" {
             simd = true;
             continue;
@@ -129,7 +134,11 @@ nexa list | verify | update | remove NAME"
     }
     let run = || -> Result<(), String> {
         let src = package::bundle(Path::new(&path))?;
-        let code = compiler::compile(&src)?;
+        let code = if strict {
+            compiler::compile_strict(&src)?
+        } else {
+            compiler::compile(&src)?
+        };
         let result = match command.as_str() {
             "check" => {
                 println!("OK");

@@ -16,7 +16,7 @@ Baseline 2497cf4 (0.12). Work proceeds in numbered order. Record each new test, 
 
 ## 2. Language — implemented subset, f0bf804
 
-Expression closures, qualified enum constants, worker-backed async and await, and fallible expressions are covered in tests/language_next.rs. Existing structs and imports remain available. Static inference, typed generics and payload variants remain open.
+Expression closures, qualified enum constants, worker-backed async and await, and fallible expressions are covered in tests/language_next.rs. Existing structs and imports remain available. The 0.15 alpha adds [gradual type inference and generic functions](types.md), with per-call runtime guards and strict checks in tests/types.rs. Generic structs, bounds, typed containers and payload variants remain open.
 
 ## 3. AI and numerical computing — implemented subset, e3f1533 and follow-up
 
@@ -36,4 +36,4 @@ The local JSON playground and dynamic and static reference pages are tested. The
 
 ## 7. Stable release — pending
 
-See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.14.0-alpha.1.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.15.0-alpha.1.

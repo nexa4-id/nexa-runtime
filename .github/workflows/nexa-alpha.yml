@@ -31,6 +31,8 @@ jobs:
           python3 tools/test_cluster.py target/release/nexa
           python3 tools/test_catalog.py target/release/nexa
           cargo test --locked --release --all-targets
+      - run: cargo run --locked --release -- check examples/generics.nx --strict
+      - run: cargo run --locked --release -- run examples/generics.nx
       - run: cargo run --locked --release -- run examples/classify.nx --input examples/features.json
       - run: cargo run --locked --release -- install --locked
         working-directory: examples/sales

@@ -41,6 +41,9 @@ fn document(source: &str) -> Result<Vec<Api>, String> {
         if !matches!(token.kind, T::Fn | T::Struct) {
             continue;
         }
+        if token.kind == T::Fn && tokens.get(i + 1).is_some_and(|t| t.kind == T::LParen) {
+            continue;
+        }
         let end = tokens[i..]
             .iter()
             .find(|t| {
@@ -51,7 +54,20 @@ fn document(source: &str) -> Result<Vec<Api>, String> {
                 }
             })
             .ok_or("incomplete declaration")?;
-        let signature = chars[token.offset..=end.offset]
+        let last = if token.kind == T::Fn {
+            tokens[i..]
+                .iter()
+                .take_while(|t| !matches!(t.kind, T::LBrace | T::Eof))
+                .last()
+                .unwrap_or(end)
+        } else {
+            end
+        };
+        let mut last_offset = last.offset;
+        if let T::Ident(name) = &last.kind {
+            last_offset += name.chars().count() - 1;
+        }
+        let signature = chars[token.offset..=last_offset]
             .iter()
             .collect::<String>()
             .split_whitespace()
