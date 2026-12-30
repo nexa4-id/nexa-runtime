@@ -27,6 +27,7 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("std.tensor.transpose", 1),
     ("std.tensor.shape", 1),
     ("std.ai.softmax", 1),
+    ("std.ai.grad", 2),
     ("std.ai.dense", 3),
     ("std.ai.mse_gradient", 3),
     ("std.data.column", 2),

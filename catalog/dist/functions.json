@@ -44,6 +44,10 @@
     "arity": 3
   },
   {
+    "name": "std.ai.grad",
+    "arity": 2
+  },
+  {
     "name": "std.ai.mse_gradient",
     "arity": 3
   },

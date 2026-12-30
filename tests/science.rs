@@ -41,3 +41,19 @@ fn errors() {
         assert!(eval(e).is_err(), "{e}");
     }
 }
+
+#[test]
+fn autodiff_shared_inputs() {
+    assert_eq!(
+        eval(r#"std.ai.grad([3,2],[["mul",0,0],["mul",2,1],["add",3,0]])"#).unwrap(),
+        [13., 9.]
+    );
+    assert_eq!(eval(r#"std.ai.grad([0],[["sigmoid",0]])"#).unwrap(), [0.25]);
+    for bad in [
+        r#"std.ai.grad([1],[[]])"#,
+        r#"std.ai.grad([1],[["add",0,1]])"#,
+        r#"std.ai.grad([1],[["unknown",0]])"#,
+    ] {
+        assert!(eval(bad).is_err());
+    }
+}

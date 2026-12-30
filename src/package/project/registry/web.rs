@@ -183,6 +183,24 @@ pub(in crate::package) fn serve(args: &[String]) -> Result<String, String> {
     let app =
         Router::new()
             .route("/", get(|| async { Html(PAGE) }))
+            .route("/index.html", get(|| async { Html(PAGE) }))
+            .route(
+                "/reference.html",
+                get(|| async { Html(include_str!("../../../../catalog/dist/reference.html")) }),
+            )
+            .route(
+                "/functions.json",
+                get(|| async {
+                    let mut items = crate::standard_functions().to_vec();
+                    items.sort_unstable();
+                    Json(
+                        items
+                            .into_iter()
+                            .map(|(name, arity)| serde_json::json!({"name":name,"arity":arity}))
+                            .collect::<Vec<_>>(),
+                    )
+                }),
+            )
             .route(
                 "/v1/packages/{name}/{version}/api",
                 get(

@@ -1,4 +1,6 @@
-# Nexa Runtime 0.13.0-alpha.1
+# Nexa Runtime 0.14.0-alpha.1
+
+Start with the [language, scientific computing and HTTP guide](docs/alpha-0.14.md). The [release policy](docs/release-policy.md) lists validation requirements for 1.0.
 
 See [roadmap progress](docs/roadmap-progress.md) and [0.13 performance measurements](docs/performance-0.13.md).
 
@@ -58,7 +60,7 @@ nexa serve examples/classify.nx --port 8080 --workers 2
 curl -H "Content-Type: application/json" --data-binary @examples/features.json http://127.0.0.1:8080/run
 ```
 
-Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed strings. Press Ctrl+C to stop the server. It accepts one program execution at a time and can respond with HTTP 503 when busy. Requests are limited to 64 KiB. Only run trusted programs with trusted inputs. The server binds to loopback and has no authentication, execution timeout, or memory quota.
+Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed strings. Press Ctrl+C to stop the server. The default is one VM. Use `--instances N` to serve concurrent requests. A busy pool returns HTTP 503. Requests are limited to 64 KiB. Only run trusted programs with trusted inputs. The server binds to loopback and has no authentication, execution timeout, or memory quota.
 
 ## Language guide
 
@@ -80,6 +82,6 @@ cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-This alpha is for experimentation. Distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. No performance comparison with other languages has been established.
+This alpha is for experimentation. Distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. The recorded 0.13 results are specific to one benchmark.
 
 The Cargo manifest declares the MIT license.

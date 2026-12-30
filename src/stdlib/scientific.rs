@@ -57,6 +57,7 @@ fn check_work(m: usize, k: usize, n: usize) -> Result<(), String> {
 }
 pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
     match (name, args) {
+        ("std.ai.grad", [inputs, graph]) => gradient(vector(inputs)?, data(graph)?),
         ("std.tensor.shape", [x]) => {
             let a = matrix(x)?;
             value([a.len(), a[0].len()])
@@ -136,4 +137,59 @@ pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
         }
         _ => Err(format!("invalid arguments to {name}")),
     }
+}
+
+// Tape indices refer to inputs followed by earlier operations. Store the
+// local derivatives during the forward pass, then accumulate shared paths.
+fn gradient(mut values: Vec<f64>, ops: &[J]) -> Result<V, String> {
+    let inputs = values.len();
+    if ops.is_empty() || ops.len() > 65536 {
+        return Err("expected 1 to 65536 gradient operations".into());
+    }
+    let mut tape = Vec::with_capacity(ops.len());
+    for op in ops {
+        let node = array(op)?;
+        let index = |i: usize| {
+            node.get(i)
+                .and_then(J::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n < values.len())
+                .ok_or("invalid gradient index")
+        };
+        let a = index(1)?;
+        let x = values[a];
+        let (v, da, second) = match (node[0].as_str(), node.len()) {
+            (Some("add"), 3) => {
+                let b = index(2)?;
+                (x + values[b], 1., Some((b, 1.)))
+            }
+            (Some("sub"), 3) => {
+                let b = index(2)?;
+                (x - values[b], 1., Some((b, -1.)))
+            }
+            (Some("mul"), 3) => {
+                let b = index(2)?;
+                (x * values[b], values[b], Some((b, x)))
+            }
+            (Some("relu"), 2) => (x.max(0.), if x > 0. { 1. } else { 0. }, None),
+            (Some("sigmoid"), 2) => {
+                let y = 1. / (1. + (-x).exp());
+                (y, y * (1. - y), None)
+            }
+            _ => return Err("unsupported gradient operation".into()),
+        };
+        values.push(finite(v)?);
+        tape.push((a, da, second));
+    }
+    let mut grad = vec![0.; values.len()];
+    grad[values.len() - 1] = 1.;
+    for (i, (a, da, second)) in tape.into_iter().enumerate().rev() {
+        let g = grad[inputs + i];
+        grad[a] = finite(grad[a] + da * g)?;
+        if let Some((b, db)) = second {
+            grad[b] = finite(grad[b] + db * g)?;
+        }
+    }
+    grad.truncate(inputs);
+    value(grad)
 }

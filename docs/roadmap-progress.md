@@ -14,26 +14,26 @@ Baseline 2497cf4 (0.12). Work proceeds in numbered order. Record each new test, 
 - [ ] Complete the missing Go measurement. With Go installed, run `python benchmarks/engines.py --only-go` from this checkout. It checks the result and writes target/engines/go-only.csv without rewriting earlier samples. A separate Linux comparison job requires every engine. Keep different hosts separate.
 - [ ] Verify Linux x64 and ARM64 CI after network access is restored. Local Windows results cannot establish Linux compatibility.
 
-## 2. Language — 0.14, queued
+## 2. Language — implemented subset, f0bf804
 
-Inventory existing module loading, then implement inference, structs, enums, generics, imports, error handling, closures and async execution with language tests.
+Expression closures, qualified enum constants, worker-backed async and await, and fallible expressions are covered in tests/language_next.rs. Existing structs and imports remain available. Static inference, typed generics and payload variants remain open.
 
-## 3. AI and numerical computing — 0.15, queued
+## 3. AI and numerical computing — implemented subset, e3f1533 and follow-up
 
-Reuse vector primitives. Scope covers tensors, matrix multiplication, autodiff, neural networks, GPU, ONNX and datasets.
+CPU tensor functions, dense layers, softmax, reverse-mode gradients, mean squared error gradients and dataset selection have regression tests. An optional OpenCL matrix adapter matched the CPU reference once on RTX 3050. Repeatability is unconfirmed. The ONNX adapter still needs the optional runtime and a real model fixture. GPU execution is external to the VM.
 
-## 4. Backend and distributed systems — 0.16, queued
+## 4. Backend and distributed systems — implemented subset, c0f3617
 
-Extend the existing HTTP service and worker pool. Cover WebSockets, PostgreSQL, MySQL, SQLite, pooling, remote workers, queues and balancing.
+Two local HTTP processes passed round-robin dispatch, SQLite result storage and error recovery. Multi-host deployment, authentication, durable queues, WebSockets, PostgreSQL, MySQL and production load testing remain open.
 
-## 5. Developer tools — 0.17, queued
+## 5. Developer tools — deferred
 
-Build, format, test, check, bench, REPL, doctor, VS Code and LSP.
+The latest requested sequence went directly from backend to the public ecosystem. Existing check, bundle and benchmark functionality is retained.
 
-## 6. Public ecosystem — 0.18, queued
+## 6. Public ecosystem — local artifacts, 143eca6 and follow-up
 
-Build on the existing catalog, registry client and package lockfile. Cover public hosting, documentation, playground, installers, updates, signing and releases.
+The local JSON playground and dynamic and static reference pages are tested. The manual Pages workflow and CI checks are present. Hosted publication, a multi-user registry, signed packages, installers and automatic updates remain open. No remote deployment is recorded.
 
-## 7. Stable release — 1.0, queued
+## 7. Stable release — pending
 
-Specification, API stability, independent audit, compatibility, compiler fuzzing, backward compatibility policy and contributor guidance. Report final recommendations after the seven stages are verified.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.14.0-alpha.1.
