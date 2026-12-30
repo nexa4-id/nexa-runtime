@@ -16,6 +16,26 @@ struct Tasks {
     pending: HashMap<usize, TaskHandle<Value>>,
 }
 impl Tasks {
+    // Older identifiers can still be held in suspended callers. Newer ones
+    // cannot escape to them before return. JSON and closure environments
+    // never contain transferable task handles.
+    fn sweep(&mut self, floor: usize, stack: &[Value], locals: &[Value]) {
+        let live: std::collections::HashSet<_> = stack
+            .iter()
+            .chain(locals)
+            .filter_map(|v| match v {
+                Value::Task(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let before = self.pending.len();
+        self.pending
+            .retain(|id, _| *id < floor || live.contains(id));
+        if let Some(p) = &mut self.profile {
+            p.task_sweeps += 1;
+            p.reclaimed_tasks += before - self.pending.len();
+        }
+    }
     // Never recycle identifiers: aliases of consumed handles must stay invalid.
     fn insert(&mut self, handle: TaskHandle<Value>) -> Result<usize, String> {
         let id = self.next;
@@ -172,7 +192,15 @@ impl Vm {
         let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
+        let floor = tasks.next;
+        let mut checkpoint = floor;
         while pc < code.len() {
+            if tasks.next - checkpoint >= 64 {
+                if tasks.pending.len() >= 64 {
+                    tasks.sweep(floor, stack, locals);
+                }
+                checkpoint = tasks.next;
+            }
             if let (Some(p), Some(v)) = (&mut tasks.profile, stack.last()) {
                 p.observe(v);
             }

@@ -26,6 +26,8 @@ pub struct MemoryProfile {
     pub observed: usize,
     pub peak_live: usize,
     pub early_releases: usize,
+    pub task_sweeps: usize,
+    pub reclaimed_tasks: usize,
 }
 impl MemoryProfile {
     pub fn survivors(&self) -> usize {

@@ -247,11 +247,11 @@ nexa list | verify | update | remove NAME"
                 if let Some(p) = vm.take_profile() {
                     drop(vm);
                     eprintln!(
-                        "heap observed={} peak_live={} early_releases={} survivors={}",
+                        "heap observed={} peak_live={} early_releases={} survivors={} task_sweeps={} reclaimed_tasks={}",
                         p.observed,
                         p.peak_live,
                         p.early_releases,
-                        p.survivors()
+                        p.survivors(),p.task_sweeps,p.reclaimed_tasks
                     );
                 }
                 result

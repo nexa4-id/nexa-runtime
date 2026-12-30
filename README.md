@@ -1,4 +1,6 @@
-# Nexa Runtime 0.20.0-alpha.1
+# Nexa Runtime 0.21.0-alpha.1
+
+Read the [0.21 guide](docs/production-0.21.md) for task collection, dense neural inference, the WebSocket gateway, SQLite metrics and publisher permissions.
 
 See [memory profiling, native workers and invoice measurements](docs/native-0.20.md). Try `nexa run examples/invoices.nx --workers 2 --memory`.
 

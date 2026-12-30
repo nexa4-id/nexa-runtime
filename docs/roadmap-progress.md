@@ -30,12 +30,16 @@ Two local HTTP processes passed round-robin dispatch, SQLite result storage and 
 
 [Developer tools](developer-tools.md) include standalone VM applications, formatting, tests, benchmarking, REPL, diagnostics, an LSP server and a VS Code extension. A local installer and draft release workflow are included. Cross-platform distribution awaits CI validation.
 
-The [0.19 native compiler](native-0.19.md) supports scalar AOT, integer specialization and explicit Rust targets. The [0.20 update](native-0.20.md) adds reference lifetime optimizations, retention diagnostics, native collections, closures and worker tasks. Linux cross-target verification awaits CI. Tracing collection remains open.
+The [0.19 native compiler](native-0.19.md) supports scalar AOT, integer specialization and explicit Rust targets. The [0.20 update](native-0.20.md) adds reference lifetime optimizations, retention diagnostics, native collections, closures and worker tasks. Linux cross-target verification awaits CI. Version 0.21 traces task table roots. General heap cycles remain outside the supported value model.
 
 ## 6. Public ecosystem — local artifacts, 143eca6 and follow-up
 
-The local JSON playground and dynamic and static reference pages are tested. The manual Pages workflow and CI checks are present. Hosted publication, a multi-user registry, signed packages and automatic updates remain open. No remote deployment is recorded.
+The local JSON playground and dynamic and static reference pages are tested. The manual Pages workflow and CI checks are present. Hosted publication, public publisher enrollment, signed packages and automatic updates remain open. No remote deployment is recorded.
 
 ## 7. Stable release — pending
 
-See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.20.0-alpha.1.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.21.0-alpha.1.
+
+## 0.21 readiness checks
+
+See the [0.21 guide](production-0.21.md). Tests cover task retention across frames, native closure calls, dense inference on CPU and optional OpenCL, HTTP and WebSocket requests with SQLite metrics, package-scoped publishing and read-only registry restarts. Publication and independent review remain outstanding.

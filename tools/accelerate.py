@@ -147,19 +147,57 @@ def product(a,b,mode,timeout):
     columns=list(zip(*b))
     return [[sum(float(x)*float(y) for x,y in zip(row,col)) for col in columns] for row in a]
 
+def infer(model, mode, timeout):
+    """Forward pass over bounded dense layers using the selected matrix backend."""
+    layers = model["layers"]
+    if not isinstance(layers, list) or not 1 <= len(layers) <= 16:
+        raise ValueError("expected 1 to 16 layers")
+    batch = model["inputs"]
+    rows, width = shape(batch)
+    work = 0
+    for layer in layers:
+        k, n = shape(layer["weights"])
+        if k != width or rows*n > 1048576 or shape([layer["bias"]]) != (1,n):
+            raise ValueError("incompatible dense layer")
+        if layer.get("activation", "linear") not in ("linear", "relu", "softmax"):
+            raise ValueError("invalid activation")
+        work += rows*k*n
+        if work > 67108864:
+            raise ValueError("network too large")
+        width = n
+    for layer in layers:
+        batch = product(batch, layer["weights"], mode, timeout)
+        for i, row in enumerate(batch):
+            values = [x+b for x,b in zip(row, layer["bias"])]
+            if not all(math.isfinite(x) for x in values):
+                raise ValueError("non-finite layer output")
+            if layer.get("activation") == "relu":
+                values = [max(0.0,x) for x in values]
+            elif layer.get("activation") == "softmax":
+                peak = max(values)
+                exp = [math.exp(x-peak) for x in values]
+                total = math.fsum(exp)
+                values = [x/total for x in exp]
+            batch[i] = values
+        shape(batch)
+    return batch
+
 def main():
     if sys.argv[1:]==["_opencl"]:
         a,b=json.load(sys.stdin)
         print(json.dumps(matmul(a,b),allow_nan=False))
         return
     parser=argparse.ArgumentParser()
-    parser.add_argument("mode",choices=["test","matmul","auto","cpu","onnx"])
+    parser.add_argument("mode",choices=["test","matmul","auto","cpu","onnx","infer"])
+    parser.add_argument("--backend",choices=["cpu","auto","gpu"],default="auto")
     parser.add_argument("model",nargs="?")
     parser.add_argument("--timeout",type=float,default=15)
     args=parser.parse_args()
     if not 0<args.timeout<=300:
         parser.error("timeout must be in (0, 300]")
-    if args.mode=="onnx":
+    if args.mode=="infer":
+        result=infer(json.load(sys.stdin),args.backend,args.timeout)
+    elif args.mode=="onnx":
         if not args.model:
             parser.error("onnx requires a model path")
         result=predict(args.model,json.load(sys.stdin))

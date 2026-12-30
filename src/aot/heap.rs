@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
 };
-type Callable = dyn Fn(&mut Vec<String>, usize, Vec<Value>) -> R<Value> + Send + Sync;
+type Callable = dyn Fn(&mut Vec<String>, usize, &[Value]) -> R<Value> + Send + Sync;
 
 enum Job {
     Running(std::thread::JoinHandle<R<Value>>),
@@ -27,9 +27,12 @@ fn reserve(max: usize) -> bool {
     false
 }
 fn submit(work: impl FnOnce() -> R<Value> + Send + 'static) -> R<Value> {
-    let max = std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(64);
+    static LIMIT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let max = *LIMIT.get_or_init(|| {
+        std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(64)
+    });
     let run = move || match work()? {
         Task(_) | Unavailable => Err("cannot transfer task handles between workers"),
         other => Ok(other),
@@ -69,7 +72,7 @@ fn capture(v: &Value) -> Value {
         _ => v.clone(),
     }
 }
-fn invoke(v: &Value, out: &mut Vec<String>, depth: usize, args: Vec<Value>) -> R<Value> {
+fn invoke(v: &Value, out: &mut Vec<String>, depth: usize, args: &[Value]) -> R<Value> {
     match v {
         Closure(n, f) if *n == args.len() => f(out, depth, args),
         _ => Err("invalid closure call"),

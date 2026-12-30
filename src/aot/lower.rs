@@ -81,7 +81,11 @@ pub(super) fn block(
         });
         if used {
             setup += &format!("let cap{i}=capture(&l{i});");
-            args += &format!(",cap{i}.clone()");
+            if arity.is_some() {
+                args += &format!(",cap{i}.clone()");
+            } else {
+                args += &format!(",cap{i}");
+            }
         } else {
             args += ",Int(0)";
         }

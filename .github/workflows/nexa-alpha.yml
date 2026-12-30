@@ -80,6 +80,8 @@ jobs:
         with:
           node-version: 22
       - run: cargo build --release --locked
+      - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
+      - run: python3 tools/test_production.py target/release/nexa
       - run: python3 benchmarks/engines.py --require-all
       - run: python3 benchmarks/invoices.py
       - uses: actions/upload-artifact@v4

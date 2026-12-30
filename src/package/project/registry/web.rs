@@ -127,22 +127,76 @@ pub(super) fn upload(base: &str, r: &Release) -> Result<(), String> {
     }
     Ok(())
 }
+enum Publishers {
+    ReadOnly,
+    Single(String),
+    Scoped(std::collections::BTreeMap<String, String>),
+}
+fn fingerprint(token: &str) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let mut digest = String::with_capacity(64);
+    for b in Sha256::digest(token.as_bytes()) {
+        write!(&mut digest, "{b:02x}").unwrap();
+    }
+    digest
+}
+impl Publishers {
+    fn load() -> Result<Self, String> {
+        match (env::var_os("NEXA_PUBLISHERS"), env::var_os("NEXA_TOKEN")) {
+            (None, None) => Ok(Self::ReadOnly),
+            (None, Some(_)) => Ok(Self::Single(fingerprint(&token()?))),
+            (Some(_), Some(_)) => Err("choose NEXA_PUBLISHERS or NEXA_TOKEN, not both".into()),
+            (Some(path), None) => {
+                let scopes: std::collections::BTreeMap<String, String> =
+                    read(&PathBuf::from(path))?;
+                for (name, key) in &scopes {
+                    valid_name(name)?;
+                    if key.len() != 64
+                        || !key
+                            .bytes()
+                            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+                    {
+                        return Err("expected lowercase SHA-256 publisher fingerprints".into());
+                    }
+                }
+                Ok(Self::Scoped(scopes))
+            }
+        }
+    }
+    fn allows(&self, name: &str, headers: &HeaderMap) -> bool {
+        let Some(secret) = headers
+            .get("authorization")
+            .and_then(|h| h.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+        else {
+            return false;
+        };
+        if secret.len() < 24 || !secret.bytes().all(|c| c.is_ascii_graphic()) {
+            return false;
+        }
+        let digest = fingerprint(secret);
+        match self {
+            Self::ReadOnly => false,
+            Self::Single(key) => key == &digest,
+            Self::Scoped(keys) => keys.get(name) == Some(&digest),
+        }
+    }
+}
 struct Store {
     file: PathBuf,
     items: Mutex<Catalog>,
-    token: Option<String>,
+    publishers: Publishers,
 }
 async fn publish(
     State(s): State<Arc<Store>>,
     headers: HeaderMap,
     Json(r): Json<Release>,
 ) -> Result<(StatusCode, String), (StatusCode, String)> {
-    let Some(secret) = &s.token else {
+    if matches!(s.publishers, Publishers::ReadOnly) {
         return Err((StatusCode::FORBIDDEN, "read only".into()));
-    };
-    if headers.get("authorization").and_then(|v| v.to_str().ok())
-        != Some(&format!("Bearer {secret}"))
-    {
+    }
+    if !s.publishers.allows(&r.name, &headers) {
         return Err((StatusCode::UNAUTHORIZED, "invalid token".into()));
     }
     let mut items = s
@@ -158,6 +212,17 @@ async fn publish(
     let receipt = r.digest();
     let mut next = items.clone();
     accept(&mut next, r).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    if serde_json::to_vec_pretty(&next)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .len()
+        + 1
+        > 4194304
+    {
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "registry index capacity reached".into(),
+        ));
+    }
     save(&s.file, &next).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     *items = next;
     Ok((StatusCode::CREATED, receipt))
@@ -174,11 +239,11 @@ pub(in crate::package) fn serve(args: &[String]) -> Result<String, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join("index.json");
     let items: Catalog = if file.exists() { read(&file)? } else { vec![] };
-    let token = env::var_os("NEXA_TOKEN").map(|_| token()).transpose()?;
+    let publishers = Publishers::load()?;
     let store = Arc::new(Store {
         file,
         items: Mutex::new(items),
-        token,
+        publishers,
     });
     let app =
         Router::new()

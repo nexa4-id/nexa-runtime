@@ -136,7 +136,7 @@ fn function(id: &str, arity: usize, code: &[I], symbols: &Symbols) -> Result<Str
                         .checked_sub(*n)
                         .ok_or("invalid closure arguments")?;
                     format!(
-                        "invoke(&l{i},output,depth+1,vec![{}])?",
+                        "invoke(&l{i},output,depth+1,&[{}])?",
                         stack.split_off(start).join(",")
                     )
                 }

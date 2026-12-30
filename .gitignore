@@ -3,3 +3,8 @@
 /catalog/.openai/
 *.log
 .DS_Store
+
+/tools/gateway/node_modules/
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite

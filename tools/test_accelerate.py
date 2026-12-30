@@ -14,6 +14,21 @@ class AcceleratorTests(unittest.TestCase):
             b=[list(range(n)),list(reversed(range(n)))]
             self.assertEqual(accelerate.gpu_request(a,b,20),accelerate.product(a,b,"cpu",1))
 
+    def test_network(self):
+        network={"inputs":[[2,-1],[0,1]],"layers":[
+            {"weights":[[1,0],[0,1]],"bias":[0,0],"activation":"relu"},
+            {"weights":[[1,0],[0,1]],"bias":[1000,1000],"activation":"softmax"}]}
+        result=accelerate.infer(network,"cpu",10)
+        self.assertAlmostEqual(result[0][0],0.88079707798)
+        self.assertAlmostEqual(result[1][1],0.73105857863)
+        if os.getenv("NEXA_TEST_OPENCL")=="1":
+            self.assertEqual(accelerate.infer(network,"gpu",20),result)
+        network["layers"][1]["bias"]=[]
+        with patch("accelerate.gpu_request") as request:
+            with self.assertRaises(ValueError):
+                accelerate.infer(network,"gpu",1)
+            request.assert_not_called()
+
     def test_cpu(self):
         self.assertEqual(accelerate.product([[2, 3]], [[4], [5]], "cpu", 1), [[23.0]])
 
