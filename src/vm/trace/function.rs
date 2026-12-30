@@ -82,9 +82,35 @@ impl Function {
         let mut stack = Vec::new();
         let mut steps = Vec::new();
         let expanded = inline(code, functions)?;
+        let mut checked_vars = std::collections::HashMap::new();
         for op in expanded {
             match *op {
                 I::Offset(_) => continue,
+                I::Check {
+                    ref expected,
+                    parameter,
+                    ..
+                } => {
+                    // The caller already verified that every argument has this
+                    // specialization's numeric type. Constants may still be ints.
+                    use crate::compiler::Type;
+                    let slot = match parameter {
+                        Some(i) if i < arity => i,
+                        Some(_) => return None,
+                        None => *stack.last()?,
+                    };
+                    let actual = if typed[slot] { Type::Float } else { Type::Int };
+                    if let Type::Var(i) | Type::Numeric(i) = expected {
+                        if parameter.is_some() {
+                            checked_vars.insert(*i, actual.clone());
+                        }
+                        if checked_vars.get(i) != Some(&actual) {
+                            return None;
+                        }
+                    } else if *expected != actual {
+                        return None;
+                    }
+                }
                 I::Load(s) => stack.push((*bindings.get(s)?)?),
                 I::Store(s) => *bindings.get_mut(s)? = Some(stack.pop()?),
                 I::Const(n) if next < SLOTS => {

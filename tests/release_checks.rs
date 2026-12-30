@@ -36,6 +36,7 @@ fn compiler_mutations_do_not_panic() {
         include_str!("../examples/science.nx"),
         include_str!("../examples/hot-loop.nx"),
         include_str!("../examples/generics.nx"),
+        include_str!("../examples/typed-data.nx"),
     ] {
         for _ in 0..1024 {
             let mut buf = source.as_bytes().to_vec();

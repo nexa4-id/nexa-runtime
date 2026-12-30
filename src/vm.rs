@@ -1,4 +1,4 @@
-use crate::compiler::{Instruction, Type};
+use crate::compiler::Instruction;
 use crate::value::Value;
 use crate::worker::{TaskHandle, WorkerError, WorkerPool};
 use std::collections::HashMap;
@@ -155,7 +155,7 @@ impl Vm {
         let (mut frame, mut result) = (Vec::new(), Vec::new());
         let mut pc = 0;
         let mut offset = None;
-        let mut bindings = Vec::new();
+        let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
         while pc < code.len() {
@@ -190,26 +190,7 @@ impl Vm {
                         None => stack.last(),
                     }
                     .ok_or("missing value for type check")?;
-                    let actual = Type::of(value);
-                    let required = if let Type::Var(i) = expected {
-                        if *i >= locals.len() {
-                            return Err("invalid generic binding".into());
-                        }
-                        if bindings.len() <= *i {
-                            bindings.resize(*i + 1, Type::Any);
-                        }
-                        if bindings[*i] == Type::Any && parameter.is_some() {
-                            bindings[*i] = actual;
-                        }
-                        bindings[*i]
-                    } else {
-                        *expected
-                    };
-                    if required != actual {
-                        return Err(format!(
-                            "type error: {label} expects {required}, got {actual}"
-                        ));
-                    }
+                    expected.guard(value, &mut bindings, parameter.is_some(), label)?;
                 }
                 Instruction::Load(slot) => {
                     if let Some(next) = integer::step(code, pc, locals) {

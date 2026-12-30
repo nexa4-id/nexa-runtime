@@ -1,9 +1,9 @@
 //! Gradual type checking over reachable bytecode. Unknown inputs retain VM guards.
 use super::{HashMap, Instruction as I};
 use crate::value::Value;
-use std::fmt;
+use std::{fmt, sync::Arc};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Type {
     Any,
     Int,
@@ -11,11 +11,15 @@ pub enum Type {
     Bool,
     String,
     Array,
+    List(Arc<Type>),
+    RecordType(Arc<Record>),
+    Mixed,
     Map,
     Task,
     Closure,
     Null,
     Var(usize),
+    Numeric(usize),
 }
 use Type::*;
 impl Type {
@@ -46,9 +50,20 @@ impl Type {
             Value::Data(_) => Null,
         }
     }
-    fn join(self, other: Self) -> Self {
+    fn numeric(&self) -> bool {
+        matches!(self, Int | Float | Numeric(_))
+    }
+    fn element_union(&self, other: &Type) -> Type {
+        match (self, other) {
+            (Any, x) | (x, Any) => x.clone(),
+            (List(a), List(b)) => List(a.element_union(b).into()),
+            _ if self == other => self.clone(),
+            _ => Mixed,
+        }
+    }
+    fn join(&self, other: &Self) -> Self {
         if self == other {
-            self
+            self.clone()
         } else {
             Any
         }
@@ -57,6 +72,22 @@ impl Type {
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            List(t) => write!(f, "array<{t}>"),
+            RecordType(r) => {
+                write!(f, "{}", r.name)?;
+                if !r.args.is_empty() {
+                    write!(f, "<")?;
+                    for (i, arg) in r.args.iter().enumerate() {
+                        if i > 0 {
+                            write!(f, ", ")?;
+                        }
+                        write!(f, "{arg}")?;
+                    }
+                    write!(f, ">")?;
+                }
+                Ok(())
+            }
+            Numeric(i) => write!(f, "numeric parameter #{}", i + 1),
             Var(i) => write!(f, "type parameter #{}", i + 1),
             _ => write!(f, "{}", format!("{self:?}").to_ascii_lowercase()),
         }
@@ -69,14 +100,215 @@ pub(super) struct Signature {
 }
 type Table = HashMap<Name, Signature>;
 
-fn compatible(expected: Type, actual: Type, context: &str) -> Result<(), Name> {
-    if expected != Any && actual != Any && expected != actual {
-        return Err(format!("{context} expects {expected}, got {actual}"));
-    }
-    Ok(())
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    name: Name,
+    args: Vec<Type>,
+    fields: Arc<Vec<(Name, Type)>>,
 }
-fn call(name: &str, args: &[Type], table: &Table) -> Result<Type, Name> {
+impl Record {
+    fn field(&self, key: &str) -> Option<Type> {
+        self.fields
+            .iter()
+            .find(|(s, _)| s == key)
+            .map(|(_, ty)| ty.substitute(&self.args))
+    }
+}
+impl Type {
+    pub(super) fn record(name: &str, variables: &[Type], fields: &[Name], types: &[Type]) -> Self {
+        RecordType(Arc::new(Record {
+            name: name.into(),
+            args: variables.to_vec(),
+            fields: Arc::new(fields.iter().cloned().zip(types.iter().cloned()).collect()),
+        }))
+    }
+    pub(super) fn uses(&self, index: usize) -> bool {
+        match self {
+            Var(i) | Numeric(i) => *i == index,
+            List(t) => t.uses(index),
+            RecordType(r) => r.args.iter().any(|a| a.uses(index)),
+            _ => false,
+        }
+    }
+    pub(super) fn instantiate(&self, args: &[Type]) -> Result<Type, Name> {
+        let RecordType(r) = self else {
+            return Err("expected record".into());
+        };
+        if args.len() != r.args.len() {
+            return Err(format!(
+                "'{}' expects {} type arguments, got {}",
+                r.name,
+                r.args.len(),
+                args.len()
+            ));
+        }
+        for (template, arg) in r.args.iter().zip(args) {
+            if matches!(template, Numeric(_)) && !arg.numeric() {
+                return Err(format!("'{}' requires number, got {arg}", r.name));
+            }
+        }
+        Ok(self.substitute(args))
+    }
+    fn substitute(&self, args: &[Type]) -> Type {
+        match self {
+            Var(i) | Numeric(i) => args.get(*i).cloned().unwrap_or(Any),
+            List(elem) => List(Arc::new(elem.substitute(args))),
+            RecordType(r) => RecordType(Arc::new(Record {
+                name: r.name.clone(),
+                args: r.args.iter().map(|t| t.substitute(args)).collect(),
+                fields: r.fields.clone(),
+            })),
+            other => other.clone(),
+        }
+    }
+    pub(crate) fn guard(
+        &self,
+        value: &Value,
+        bindings: &mut HashMap<usize, Type>,
+        parameter: bool,
+        label: &str,
+    ) -> Result<(), Name> {
+        if let Value::Data(data) = value {
+            return self.guard_json(data, bindings, parameter, label);
+        }
+        self.guard_kind(Type::of(value), bindings, parameter, label)
+    }
+    fn guard_kind(
+        &self,
+        actual: Type,
+        bindings: &mut HashMap<usize, Type>,
+        parameter: bool,
+        label: &str,
+    ) -> Result<(), Name> {
+        if *self == Any {
+            return Ok(());
+        }
+        if matches!(self, Numeric(_)) && !actual.numeric() {
+            return Err(format!("type error: {label} expects number, got {actual}"));
+        }
+        let required = if let Var(i) | Numeric(i) = self {
+            if parameter {
+                bindings.entry(*i).or_insert_with(|| actual.clone());
+            }
+            bindings
+                .get(i)
+                .ok_or_else(|| format!("cannot infer type for {label} from empty input"))?
+        } else {
+            self
+        };
+        if required != &actual {
+            return Err(format!(
+                "type error: {label} expects {required}, got {actual}"
+            ));
+        }
+        Ok(())
+    }
+    fn guard_json(
+        &self,
+        data: &serde_json::Value,
+        bindings: &mut HashMap<usize, Type>,
+        parameter: bool,
+        label: &str,
+    ) -> Result<(), Name> {
+        use serde_json::Value as J;
+        match (self, data) {
+            (List(t), J::Array(items)) => {
+                for (index, item) in items.iter().enumerate() {
+                    t.guard_json(item, bindings, parameter, label)
+                        .map_err(|e| format!("{e} at index {index}"))?;
+                }
+                Ok(())
+            }
+            (RecordType(r), J::Object(fields)) => {
+                for (name, ty) in r.fields.iter() {
+                    let item = fields
+                        .get(name)
+                        .ok_or_else(|| format!("type error: {label} missing field '{name}'"))?;
+                    ty.substitute(&r.args)
+                        .guard_json(item, bindings, parameter, name)?;
+                }
+                Ok(())
+            }
+            _ => self.guard_kind(
+                match data {
+                    J::Array(_) => Array,
+                    J::Object(_) => Map,
+                    J::String(_) => String,
+                    J::Bool(_) => Bool,
+                    J::Number(n) if n.is_i64() => Int,
+                    J::Number(n) if n.is_f64() => Float,
+                    J::Number(_) => return Err("integer outside signed range".into()),
+                    J::Null => Null,
+                },
+                bindings,
+                parameter,
+                label,
+            ),
+        }
+    }
+}
+
+// A missing type is deferred to the runtime. Declared type parameters are
+// rigid in a function body, but freshly bound at each constructor or call.
+fn unify(
+    expected: &Type,
+    actual: &Type,
+    bindings: &mut Option<Vec<Type>>,
+    context: &str,
+) -> Result<(), Name> {
+    if *expected == Any || *actual == Any {
+        return Ok(());
+    }
+    match (expected, actual) {
+        (List(a), List(b)) => return unify(a, b, bindings, context),
+        (List(_), Array) | (Array, List(_)) | (Map, RecordType(_)) | (RecordType(_), Map) => {
+            return Ok(())
+        }
+        (RecordType(a), RecordType(b)) if a.name == b.name => {
+            for (x, y) in a.args.iter().zip(&b.args) {
+                unify(x, y, bindings, context)?;
+            }
+            return Ok(());
+        }
+        (Numeric(_), _) if !actual.numeric() => {
+            return Err(format!("{context} expects number, got {actual}"))
+        }
+        (Var(i) | Numeric(i), _) if bindings.is_some() && *actual != Mixed => {
+            let slots = bindings.as_mut().unwrap();
+            if slots.len() <= *i {
+                slots.resize(*i + 1, Any);
+            }
+            if slots[*i] == Any {
+                slots[*i] = actual.clone();
+                return Ok(());
+            }
+            return unify(&slots[*i], actual, &mut None, context);
+        }
+        _ => {}
+    }
+    if expected == actual {
+        Ok(())
+    } else {
+        Err(format!("{context} expects {expected}, got {actual}"))
+    }
+}
+fn compatible(expected: &Type, actual: &Type, context: &str) -> Result<(), Name> {
+    unify(expected, actual, &mut None, context)
+}
+fn call(name: &str, args: &[Type], table: &Table, key: Option<&str>) -> Result<Type, Name> {
     let Some(sig) = table.get(name) else {
+        if matches!(name, "get" | "std.array.get" | "std.map.get") {
+            match args.first() {
+                Some(List(element)) => return Ok((**element).clone()),
+                Some(RecordType(r)) if key.is_some() => {
+                    return Ok(r.field(key.unwrap()).unwrap_or(Any))
+                }
+                _ => {}
+            }
+        }
+        if let ("std.array.append" | "append", [List(elem), item]) = (name, args) {
+            return Ok(List(elem.element_union(item).into()));
+        }
         return Ok(match name {
             "len" | "std.text.len" | "std.array.len" | "std.map.len" | "std.convert.int" => Int,
             "str" | "std.json.stringify" | "json_stringify" | "std.convert.string" => String,
@@ -95,37 +327,36 @@ fn call(name: &str, args: &[Type], table: &Table) -> Result<Type, Name> {
     };
     // Each call has an independent substitution. A caller's Var is rigid,
     // even if its numeric index is the same as the callee's parameter.
-    let mut bound = HashMap::new();
-    for (pos, (&param, &actual)) in sig.params.iter().zip(args).enumerate() {
-        if actual == Any {
-            continue;
-        }
-        let expected = match param {
-            Var(i) => *bound.entry(i).or_insert(actual),
-            _ => param,
-        };
-        if expected != Any && expected != actual {
-            return Err(format!(
-                "'{name}' argument {} expects {expected}, got {actual}",
-                pos + 1
-            ));
-        }
+    let mut bound = Some(Vec::new());
+    for (pos, (param, actual)) in sig.params.iter().zip(args).enumerate() {
+        unify(
+            param,
+            actual,
+            &mut bound,
+            &format!("'{name}' argument {}", pos + 1),
+        )?;
     }
-    Ok(match sig.result {
-        Var(i) => bound.get(&i).copied().unwrap_or(Any),
-        other => other,
-    })
+    Ok(sig.result.substitute(&bound.unwrap()))
 }
 
 fn binary(op: &I, a: Type, b: Type, strict: bool) -> Result<Type, Name> {
     if matches!(a, Any) || matches!(b, Any) {
         return Ok(Any);
     }
-    let numeric = matches!(a, Int | Float) && matches!(b, Int | Float);
+    let numeric = a.numeric() && b.numeric();
     if numeric {
         return Ok(match op {
-            I::Add | I::Sub | I::Mul | I::Div if a == Int && b == Int => Int,
-            I::Add | I::Sub | I::Mul | I::Div => Float,
+            I::Add | I::Sub | I::Mul | I::Div => {
+                if a == b || b == Int {
+                    a
+                } else if a == Int {
+                    b
+                } else if a == Float || b == Float {
+                    Float
+                } else {
+                    Any
+                }
+            }
             _ => Bool,
         });
     }
@@ -162,7 +393,7 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                 } else {
                     let mut changed = false;
                     for (slot, ty) in prev.iter_mut().enumerate() {
-                        let next = ty.join(*locals.get(slot).unwrap_or(&Any));
+                        let next = ty.join(locals.get(slot).unwrap_or(&Any));
                         changed |= next != *ty;
                         *ty = next;
                     }
@@ -180,14 +411,22 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                 I::Bool(_) => Bool,
                 I::Offset(_) => continue,
                 I::Array(n) => {
-                    stack.truncate(stack.len() - n);
-                    Array
+                    let start = stack.len() - n;
+                    let mut elem = Any;
+                    for item in &stack[start..] {
+                        elem = elem.element_union(item);
+                        if elem == Mixed {
+                            break;
+                        }
+                    }
+                    stack.truncate(start);
+                    List(elem.into())
                 }
-                I::Load(s) => *locals.get(*s).unwrap_or(&Any),
+                I::Load(s) => locals.get(*s).cloned().unwrap_or(Any),
                 I::Store(s) | I::Reassign(s) => {
                     let val = stack.pop().unwrap_or(Any);
                     if strict && matches!(op, I::Reassign(_)) {
-                        compatible(*locals.get(*s).unwrap_or(&Any), val, "reassignment")?;
+                        compatible(locals.get(*s).unwrap_or(&Any), &val, "reassignment")?;
                     }
                     if *s >= locals.len() {
                         locals.resize(*s + 1, Any);
@@ -202,20 +441,24 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                 } => {
                     if parameter.is_none() {
                         let actual = stack.last_mut().ok_or("missing checked value")?;
-                        compatible(*expected, *actual, label)?;
-                        *actual = *expected;
+                        compatible(expected, actual, label)?;
+                        *actual = expected.clone();
                     }
                     continue;
                 }
                 I::Call(name, n) => {
                     let start = stack.len() - n;
-                    let ret = call(name, &stack[start..], table)?;
+                    let key = match pc.checked_sub(2).and_then(|i| code.get(i)) {
+                        Some(I::Text(key)) => Some(key.as_str()),
+                        _ => None,
+                    };
+                    let ret = call(name, &stack[start..], table, key)?;
                     stack.truncate(start);
                     ret
                 }
                 I::Invoke(s, n) => {
                     if strict {
-                        compatible(Closure, *locals.get(*s).unwrap_or(&Any), "call")?;
+                        compatible(&Closure, locals.get(*s).unwrap_or(&Any), "call")?;
                     }
                     stack.truncate(stack.len() - n);
                     Any
@@ -256,13 +499,14 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                 }
                 I::Return | I::Halt => {
                     let result = stack.pop().unwrap_or(Any);
-                    returned = Some(returned.map_or(result, |prev| prev.join(result)));
+                    returned =
+                        Some(returned.map_or_else(|| result.clone(), |prev| prev.join(&result)));
                     break;
                 }
                 I::Wait => {
                     let x = stack.pop().unwrap_or(Any);
                     if strict {
-                        compatible(Task, x, "await")?;
+                        compatible(&Task, &x, "await")?;
                     }
                     Any
                 }

@@ -53,7 +53,9 @@ pub fn compile_strict(source: &str) -> Result<Vec<Instruction>, String> {
 }
 fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> {
     Parser {
+        records: HashMap::new(),
         generics: Vec::new(),
+        variables: Vec::new(),
         annotations: Vec::new(),
         result: Type::Any,
         has_types: false,
@@ -69,7 +71,9 @@ fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> 
 }
 
 struct Parser {
+    records: HashMap<String, Type>,
     generics: Vec<String>,
+    variables: Vec<Type>,
     annotations: Vec<Type>,
     result: Type,
     has_types: bool,
@@ -141,11 +145,97 @@ impl Parser {
         self.take();
         self.type_name()
     }
+    fn type_parameters(&mut self) -> Result<(), String> {
+        self.generics.clear();
+        self.variables.clear();
+        self.annotations.clear();
+        if *self.kind() == TokenKind::Less {
+            self.take();
+            loop {
+                let g = self.ident()?;
+                if Type::named(&g).is_some()
+                    || self.generics.contains(&g)
+                    || self.records.contains_key(&g)
+                {
+                    return Err(format!("invalid or duplicate type parameter '{g}'"));
+                }
+                let i = self.generics.len();
+                let var = if *self.kind() == TokenKind::Colon {
+                    self.take();
+                    let bound = self.ident()?;
+                    if bound != "number" {
+                        return Err(format!("unknown type bound '{bound}'"));
+                    }
+                    Type::Numeric(i)
+                } else {
+                    Type::Var(i)
+                };
+                self.variables.push(var);
+                self.generics.push(g);
+                if *self.kind() != TokenKind::Comma {
+                    break;
+                }
+                self.take();
+            }
+            self.eat(TokenKind::Greater)?;
+        }
+
+        Ok(())
+    }
+    fn check_generics(&self, name: &str) -> Result<(), String> {
+        for (index, g) in self.generics.iter().enumerate() {
+            if !self.annotations.iter().any(|t| t.uses(index)) {
+                return Err(format!(
+                    "cannot infer type parameter '{g}' in '{name}' from arguments"
+                ));
+            }
+        }
+
+        Ok(())
+    }
     fn type_name(&mut self) -> Result<Type, String> {
+        self.nested_type(0)
+    }
+    fn nested_type(&mut self, depth: usize) -> Result<Type, String> {
+        if depth >= 32 {
+            return Err("type nesting exceeds 32 levels".into());
+        }
         self.has_types = true;
         let name = self.ident()?;
+        let mut args = Vec::new();
+        if *self.kind() == TokenKind::Less {
+            self.take();
+            loop {
+                args.push(self.nested_type(depth + 1)?);
+                if *self.kind() != TokenKind::Comma {
+                    break;
+                }
+                self.take();
+            }
+            // In an annotation the closing angle may touch the assignment.
+            if *self.kind() == TokenKind::GreaterEqual {
+                self.tokens[self.pos].kind = TokenKind::Equal;
+                self.tokens[self.pos].offset += 1;
+            } else {
+                self.eat(TokenKind::Greater)?;
+            }
+        }
+        if let Some(record) = self.records.get(&name) {
+            return record.instantiate(&args);
+        }
+        if name == "array" && args.len() == 1 {
+            return Ok(Type::List(args.remove(0).into()));
+        }
+        if !args.is_empty() {
+            return Err(format!("invalid type arguments for '{name}'"));
+        }
         Type::named(&name)
-            .or_else(|| self.generics.iter().position(|s| *s == name).map(Type::Var))
+            .or_else(|| {
+                self.generics
+                    .iter()
+                    .position(|s| *s == name)
+                    .map(|i| self.variables[i].clone())
+            })
             .ok_or_else(|| format!("unknown type '{name}'"))
     }
     fn guard(&mut self, expected: Type, parameter: Option<usize>, label: &str) {
@@ -190,6 +280,7 @@ impl Parser {
             if *self.kind() == TokenKind::Struct {
                 self.take();
                 let name = self.ident()?;
+                self.type_parameters()?;
                 self.eat(TokenKind::LBrace)?;
                 let mut fields = Vec::new();
                 let mut body = vec![Instruction::Call("map".into(), 0)];
@@ -198,6 +289,15 @@ impl Parser {
                     if fields.contains(&field) {
                         return Err(format!("duplicate field {field}"));
                     }
+                    let ty = self.annotation()?;
+                    if ty != Type::Any {
+                        body.push(Instruction::Check {
+                            expected: ty.clone(),
+                            parameter: Some(fields.len()),
+                            label: format!("{name}.{field}"),
+                        });
+                    }
+                    self.annotations.push(ty);
                     body.extend([
                         Instruction::Text(field.clone()),
                         Instruction::Load(fields.len()),
@@ -213,29 +313,28 @@ impl Parser {
                 if name == "main" || functions.insert(name.clone(), fields.len()).is_some() {
                     return Err(format!("invalid or duplicate struct {name}"));
                 }
+                self.check_generics(&name)?;
+                if !self.generics.is_empty() || self.annotations.iter().any(|ty| *ty != Type::Any) {
+                    if Type::named(&name).is_some() || self.generics.contains(&name) {
+                        return Err(format!("invalid struct type '{name}'"));
+                    }
+                    let record = Type::record(&name, &self.variables, &fields, &self.annotations);
+                    self.records.insert(name.clone(), record.clone());
+                    signatures.insert(
+                        name.clone(),
+                        Signature {
+                            params: self.annotations.clone(),
+                            result: record,
+                        },
+                    );
+                }
                 body.push(Instruction::Return);
                 definitions.push(Instruction::DefineFunction(name, fields, body));
                 continue;
             }
             self.eat(TokenKind::Fn)?;
             let name = self.ident()?;
-            self.generics.clear();
-            self.annotations.clear();
-            if *self.kind() == TokenKind::Less {
-                self.take();
-                loop {
-                    let g = self.ident()?;
-                    if Type::named(&g).is_some() || self.generics.contains(&g) {
-                        return Err(format!("invalid or duplicate type parameter '{g}'"));
-                    }
-                    self.generics.push(g);
-                    if *self.kind() != TokenKind::Comma {
-                        break;
-                    }
-                    self.take();
-                }
-                self.eat(TokenKind::Greater)?;
-            }
+            self.type_parameters()?;
             self.eat(TokenKind::LParen)?;
             let mut params = Vec::new();
             if *self.kind() != TokenKind::RParen {
@@ -263,18 +362,12 @@ impl Parser {
             } else {
                 Type::Any
             };
-            for (index, g) in self.generics.iter().enumerate() {
-                if !self.annotations.contains(&Type::Var(index)) {
-                    return Err(format!(
-                        "cannot infer type parameter '{g}' in '{name}' from arguments"
-                    ));
-                }
-            }
+            self.check_generics(&name)?;
             signatures.insert(
                 name.clone(),
                 Signature {
                     params: self.annotations.clone(),
-                    result: self.result,
+                    result: self.result.clone(),
                 },
             );
             self.eat(TokenKind::LBrace)?;
@@ -285,7 +378,7 @@ impl Parser {
             self.scopes = vec![params.clone()];
             self.code.clear();
             for (i, p) in params.iter().enumerate() {
-                self.guard(self.annotations[i], Some(i), p);
+                self.guard(self.annotations[i].clone(), Some(i), p);
             }
             self.loops.clear();
             while *self.kind() != TokenKind::RBrace && *self.kind() != TokenKind::Eof {
@@ -293,7 +386,7 @@ impl Parser {
             }
             self.eat(TokenKind::RBrace)?;
             self.code.push(Instruction::Const(0));
-            self.guard(self.result, None, "implicit return");
+            self.guard(self.result.clone(), None, "implicit return");
             self.code.push(Instruction::Return);
             let body = std::mem::take(&mut self.code);
             definitions.push(Instruction::DefineFunction(name, params, body));
@@ -373,7 +466,7 @@ impl Parser {
                 let ty = self.annotation()?;
                 self.eat(TokenKind::Equal)?;
                 self.expression(0)?;
-                self.guard(ty, None, &name);
+                self.guard(ty.clone(), None, &name);
                 let slot = self.declare(name)?;
                 self.annotations[slot] = ty;
                 self.code.push(Instruction::Store(slot));
@@ -385,7 +478,7 @@ impl Parser {
                     .lookup(&name)
                     .ok_or_else(|| format!("assignment to unknown variable '{name}'"))?;
                 self.expression(0)?;
-                self.guard(self.annotations[slot], None, &name);
+                self.guard(self.annotations[slot].clone(), None, &name);
                 self.code.push(Instruction::Reassign(slot));
                 self.eat(TokenKind::Semicolon)
             }
@@ -419,7 +512,7 @@ impl Parser {
             TokenKind::Return => {
                 self.expression(0)?;
                 self.eat(TokenKind::Semicolon)?;
-                self.guard(self.result, None, "return");
+                self.guard(self.result.clone(), None, "return");
                 self.code.push(Instruction::Return);
                 Ok(())
             }

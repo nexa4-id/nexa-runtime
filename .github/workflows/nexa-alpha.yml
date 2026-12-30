@@ -33,6 +33,10 @@ jobs:
           cargo test --locked --release --all-targets
       - run: cargo run --locked --release -- check examples/generics.nx --strict
       - run: cargo run --locked --release -- run examples/generics.nx
+      - run: cargo run --locked --release -- check examples/typed-data.nx --strict
+      - run: cargo run --locked --release -- run examples/typed-data.nx
+      - if: runner.os != 'macOS'
+        run: cargo run --locked --release -- jit examples/typed-data.nx --bench --workers 1
       - run: cargo run --locked --release -- run examples/classify.nx --input examples/features.json
       - run: cargo run --locked --release -- install --locked
         working-directory: examples/sales

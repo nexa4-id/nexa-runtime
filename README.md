@@ -1,6 +1,6 @@
-# Nexa Runtime 0.15.0-alpha.1
+# Nexa Runtime 0.16.0-alpha.1
 
-Try [type inference and generic functions](docs/types.md) with `nexa check examples/generics.nx --strict`.
+Try [generic structs, typed arrays and numeric functions](docs/types.md) with `nexa jit examples/typed-data.nx --stats`. See [typed-call measurements](docs/performance-0.16.md) for the Windows comparison with 0.15.
 
 Start with the [language, scientific computing and HTTP guide](docs/alpha-0.14.md). The [release policy](docs/release-policy.md) lists validation requirements for 1.0.
 
