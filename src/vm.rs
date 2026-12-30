@@ -287,6 +287,55 @@ impl Vm {
                     result.clear();
                 }
                 Instruction::Return => return Ok(()),
+                Instruction::Closure(n, arity, body) => {
+                    let mut captured = locals.get(..*n).ok_or("invalid capture")?.to_vec();
+                    for x in &mut captured {
+                        if matches!(x, Value::Task(_)) {
+                            *x = Value::UnavailableTask;
+                        }
+                    }
+                    stack.push(Value::Closure(*arity, body.clone().into(), captured.into()));
+                }
+                Instruction::Invoke(slot, argc) => {
+                    let Some(Value::Closure(arity, body, captures)) = locals.get(*slot) else {
+                        return Err("value is not callable".into());
+                    };
+                    if arity != argc {
+                        return Err(format!("closure expects {arity} arguments"));
+                    }
+                    let index = stack
+                        .len()
+                        .checked_sub(*argc)
+                        .ok_or("missing closure arguments")?;
+                    frame.extend_from_slice(captures);
+                    frame.extend(stack.drain(index..));
+                    Self::execute(
+                        body,
+                        &mut result,
+                        &mut frame,
+                        tasks,
+                        pool,
+                        functions,
+                        output,
+                    )?;
+                    stack.push(result.pop().ok_or("missing closure result")?);
+                    result.clear();
+                    frame.clear();
+                }
+                Instruction::Attempt(body) => {
+                    let mut values = Vec::new();
+                    let outcome =
+                        Self::execute(body, &mut values, locals, tasks, pool, functions, output)
+                            .and_then(|_| {
+                                values.pop().ok_or_else(|| "missing try result".to_string())
+                            })
+                            .and_then(Value::json);
+                    let value = match outcome {
+                        Ok(v) => serde_json::json!({"ok":true,"value":v}),
+                        Err(e) => serde_json::json!({"ok":false,"error":e}),
+                    };
+                    stack.push(Value::Data(Arc::new(value)));
+                }
                 Instruction::Submit(body) => {
                     // Task indices are valid only within the submitting VM's task table.
                     let mut captures = locals.clone();

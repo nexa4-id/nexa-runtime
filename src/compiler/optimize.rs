@@ -36,7 +36,7 @@ pub(super) fn optimize(body: &mut Vec<I>) {
         if targets[i] {
             block = out.len();
         }
-        if let I::Submit(code) = &mut op {
+        if let I::Submit(code) | I::Closure(_, _, code) | I::Attempt(code) = &mut op {
             optimize(code);
         }
         if let [.., I::Const(a), I::Const(b), I::Offset(_)] = &out[block..] {

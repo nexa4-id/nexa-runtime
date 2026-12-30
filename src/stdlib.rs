@@ -78,6 +78,7 @@ impl V {
             Self::Bool(b) => Ok(b.into()),
             Self::Float(f) => Ok(f.into()),
             Self::Data(d) => Ok(std::sync::Arc::unwrap_or_clone(d)),
+            Self::Closure(..) => Err("cannot serialize a closure".into()),
             _ => Err("cannot serialize a task handle".into()),
         }
     }

@@ -25,6 +25,9 @@ pub enum Instruction {
     Print,
     Pop,
     Submit(Vec<Instruction>),
+    Attempt(Vec<Instruction>),
+    Closure(usize, usize, Vec<Instruction>),
+    Invoke(usize, usize),
     Wait,
     Jump(usize),
     JumpIfFalse(usize),
@@ -35,6 +38,7 @@ pub enum Instruction {
 }
 pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
     Parser {
+        enums: HashMap::new(),
         tokens: lex(source)?,
         pos: 0,
         locals: Vec::new(),
@@ -46,6 +50,7 @@ pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
 }
 
 struct Parser {
+    enums: HashMap<String, Vec<String>>,
     tokens: Vec<Token>,
     pos: usize,
     locals: Vec<String>,
@@ -111,6 +116,28 @@ impl Parser {
             .collect();
         let mut definitions = Vec::new();
         while *self.kind() != TokenKind::Eof {
+            if matches!(self.kind(),TokenKind::Ident(s) if s=="enum") {
+                self.take();
+                let name = self.ident()?;
+                self.eat(TokenKind::LBrace)?;
+                let mut variants = Vec::new();
+                loop {
+                    let variant = self.ident()?;
+                    if variants.contains(&variant) {
+                        return Err(format!("duplicate variant {variant}"));
+                    }
+                    variants.push(variant);
+                    if *self.kind() != TokenKind::Comma {
+                        break;
+                    }
+                    self.take();
+                }
+                self.eat(TokenKind::RBrace)?;
+                if self.enums.insert(name.clone(), variants).is_some() {
+                    return Err(format!("duplicate enum {name}"));
+                }
+                continue;
+            }
             if *self.kind() == TokenKind::Struct {
                 self.take();
                 let name = self.ident()?;
@@ -215,7 +242,9 @@ impl Parser {
                         ));
                     }
                 }
-                Instruction::Submit(body) => Self::validate_calls(body, functions, owner)?,
+                Instruction::Submit(body)
+                | Instruction::Closure(_, _, body)
+                | Instruction::Attempt(body) => Self::validate_calls(body, functions, owner)?,
                 _ => {}
             }
         }
@@ -338,6 +367,14 @@ impl Parser {
         }
         Ok(())
     }
+    fn expression_block(&mut self) -> Result<Vec<Instruction>, String> {
+        self.eat(TokenKind::LBrace)?;
+        let outer = std::mem::take(&mut self.code);
+        self.expression(0)?;
+        self.eat(TokenKind::RBrace)?;
+        self.code.push(Instruction::Halt);
+        Ok(std::mem::replace(&mut self.code, outer))
+    }
     fn expression(&mut self, min_precedence: u8) -> Result<(), String> {
         match self.take() {
             TokenKind::Float(n) => self.code.push(Instruction::Float(n)),
@@ -361,6 +398,55 @@ impl Parser {
             TokenKind::Text(s) => self.code.push(Instruction::Text(s)),
             TokenKind::Bool(b) => self.code.push(Instruction::Bool(b)),
             TokenKind::Number(value) => self.code.push(Instruction::Const(value)),
+            TokenKind::Fn => {
+                self.eat(TokenKind::LParen)?;
+                let captures = self.locals.len();
+                self.enter_scope();
+                if *self.kind() != TokenKind::RParen {
+                    loop {
+                        let p = self.ident()?;
+                        self.declare(p)?;
+                        if *self.kind() != TokenKind::Comma {
+                            break;
+                        }
+                        self.take();
+                    }
+                }
+                let argc = self.locals.len() - captures;
+                self.eat(TokenKind::RParen)?;
+                let body = self.expression_block()?;
+                self.leave_scope();
+                self.code.push(Instruction::Closure(captures, argc, body));
+            }
+            TokenKind::Ident(name)
+                if *self.kind() == TokenKind::LBrace
+                    && matches!(name.as_str(), "async" | "await" | "try") =>
+            {
+                let body = self.expression_block()?;
+                match name.as_str() {
+                    "async" => self.code.push(Instruction::Submit(body)),
+                    "try" => self.code.push(Instruction::Attempt(body)),
+                    _ => {
+                        self.code.extend(
+                            body.into_iter()
+                                .take_while(|i| !matches!(i, Instruction::Halt)),
+                        );
+                        self.code.push(Instruction::Wait);
+                    }
+                }
+            }
+            TokenKind::Ident(name)
+                if self.lookup(&name).is_none()
+                    && self.enums.contains_key(&name)
+                    && *self.kind() == TokenKind::Dot =>
+            {
+                self.take();
+                let field = self.ident()?;
+                if !self.enums[&name].contains(&field) {
+                    return Err(format!("unknown variant {name}.{field}"));
+                }
+                self.code.push(Instruction::Text(format!("{name}.{field}")));
+            }
             TokenKind::Ident(mut name) => {
                 if name == "std" && self.lookup(&name).is_none() && *self.kind() == TokenKind::Dot {
                     self.take();
@@ -383,7 +469,11 @@ impl Parser {
                         }
                     }
                     self.eat(TokenKind::RParen)?;
-                    self.code.push(Instruction::Call(name, argc));
+                    if let Some(slot) = self.lookup(&name) {
+                        self.code.push(Instruction::Invoke(slot, argc));
+                    } else {
+                        self.code.push(Instruction::Call(name, argc));
+                    }
                 } else {
                     let slot = self
                         .lookup(&name)
