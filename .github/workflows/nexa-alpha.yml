@@ -46,3 +46,23 @@ jobs:
             docs/
             examples/
           if-no-files-found: error
+
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --release --locked
+      - run: python3 benchmarks/engines.py --require-all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: process-benchmark
+          path: target/engines/samples.csv

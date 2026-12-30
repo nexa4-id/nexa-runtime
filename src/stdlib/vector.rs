@@ -58,8 +58,14 @@ fn num(v: &J) -> Result<f64, String> {
     }
     V::decode(v.clone())?.number()
 }
-pub(super) fn dot(a: &[J], b: &[J]) -> Result<f64, String> {
-    let mut total = 0.0;
+fn products(
+    a: &[J],
+    b: &[J],
+    mut emit: impl FnMut(f64) -> Result<(), String>,
+) -> Result<(), String> {
+    if a.len() != b.len() {
+        return Err("vector length mismatch".into());
+    }
     let mul = select();
     let mut i = 0;
     while i + 4 <= a.len() {
@@ -69,13 +75,29 @@ pub(super) fn dot(a: &[J], b: &[J]) -> Result<f64, String> {
             y[k] = num(&b[i + k])?;
         }
         for n in mul(x, y) {
-            total += n
+            emit(n)?;
         }
         i += 4;
     }
     for k in i..a.len() {
-        total += num(&a[k])? * num(&b[k])?;
+        emit(num(&a[k])? * num(&b[k])?)?;
     }
+    Ok(())
+}
+pub(super) fn multiply(a: &[J], b: &[J]) -> Result<V, String> {
+    let mut result = Vec::with_capacity(a.len());
+    products(a, b, |n| {
+        result.push(V::finite(n)?.json()?);
+        Ok(())
+    })?;
+    Ok(V::Data(J::Array(result).into()))
+}
+pub(super) fn dot(a: &[J], b: &[J]) -> Result<f64, String> {
+    let mut total = 0.;
+    products(a, b, |n| {
+        total += n;
+        Ok(())
+    })?;
     Ok(total)
 }
 #[test]
@@ -89,4 +111,18 @@ fn covers_tails_and_rounding() {
             data[..n].iter().fold(0.0_f64, |s, x| s + x).to_bits()
         );
     }
+}
+
+#[test]
+fn large_unaligned_vector() {
+    let a: Vec<_> = (0..65539).map(J::from).collect();
+    let b = vec![J::from(0.25); a.len()];
+    let product = multiply(&a, &b).unwrap().json().unwrap();
+    let values = product.as_array().unwrap();
+    assert_eq!(values.len(), a.len());
+    for (i, v) in values.iter().enumerate() {
+        assert_eq!(v.as_f64(), Some(i as f64 * 0.25));
+    }
+    assert!(multiply(&a, &b[1..]).is_err());
+    assert!(multiply(&[J::from(f64::MAX)], &[J::from(2)]).is_err());
 }

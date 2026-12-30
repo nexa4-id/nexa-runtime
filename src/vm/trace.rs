@@ -292,7 +292,13 @@ pub(super) use function::Specializations;
 pub(super) struct Specializations {}
 #[cfg(not(nexa_native))]
 impl Specializations {
-    pub(super) fn call(&self, _: &Engine, _: &[I], _: &[Value]) -> Option<Value> {
+    pub(super) fn call(
+        &self,
+        _: &Engine,
+        _: &[I],
+        _: &[Value],
+        _: &crate::vm::Functions,
+    ) -> Option<Value> {
         None
     }
 }

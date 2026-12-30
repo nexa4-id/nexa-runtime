@@ -1,3 +1,4 @@
+mod optimize;
 use crate::lexer::{lex, Token, TokenKind};
 use std::collections::HashMap;
 #[derive(Debug, Clone)]
@@ -188,6 +189,11 @@ impl Parser {
         for definition in &definitions {
             if let Instruction::DefineFunction(name, _, body) = definition {
                 Self::validate_calls(body, &functions, name)?;
+            }
+        }
+        for def in &mut definitions {
+            if let Instruction::DefineFunction(_, _, body) = def {
+                optimize::optimize(body);
             }
         }
         Ok(definitions)

@@ -22,6 +22,7 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("std.math.max", 2),
     ("std.math.pow", 2),
     ("std.math.dot", 2),
+    ("std.math.multiply", 2),
     ("std.math.sigmoid", 1),
     ("std.array.len", 1),
     ("std.array.append", 2),
@@ -267,6 +268,10 @@ pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
         ("json_parse", [Text(s)]) => V::decode(serde_json::from_str(s).map_err(|e| e.to_string())?),
         ("json_stringify", [v]) => Ok(Text(v.clone().json()?.to_string().into())),
         ("sigmoid", [n]) => V::finite(1.0 / (1.0 + (-n.number()?).exp())),
+        ("std.math.multiply", [Data(a), Data(b)]) => vector::multiply(
+            a.as_array().ok_or("expected vector")?,
+            b.as_array().ok_or("expected vector")?,
+        ),
         ("dot", [Data(a), Data(b)]) => {
             let a = a.as_array().ok_or("expected vector")?;
             let b = b.as_array().ok_or("expected vector")?;

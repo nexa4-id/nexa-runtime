@@ -151,6 +151,8 @@ impl Vm {
         functions: &Arc<Functions>,
         output: &mut Vec<String>,
     ) -> Result<(), String> {
+        // Sibling calls can reuse capacity. Recursive calls own separate buffers.
+        let (mut frame, mut result) = (Vec::new(), Vec::new());
         let mut pc = 0;
         let mut offset = None;
         let mut back_edge = usize::MAX;
@@ -262,7 +264,7 @@ impl Vm {
                         if let Some(value) =
                             function
                                 .native
-                                .call(engine, &function.code, &stack[start..])
+                                .call(engine, &function.code, &stack[start..], functions)
                         {
                             stack.truncate(start);
                             stack.push(value);
@@ -270,8 +272,7 @@ impl Vm {
                             continue;
                         }
                     }
-                    let mut frame = stack.split_off(start);
-                    let mut result = Vec::new();
+                    frame.extend(stack.drain(start..));
                     Self::execute(
                         &function.code,
                         &mut result,
@@ -282,6 +283,8 @@ impl Vm {
                         output,
                     )?;
                     stack.push(result.pop().unwrap_or(Value::Int(0)));
+                    frame.clear();
+                    result.clear();
                 }
                 Instruction::Return => return Ok(()),
                 Instruction::Submit(body) => {
