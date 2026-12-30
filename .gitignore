@@ -1,3 +1,5 @@
 /target
+.nexa/
+/catalog/.openai/
 *.log
 .DS_Store

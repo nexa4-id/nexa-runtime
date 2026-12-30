@@ -1,1 +1,176 @@
-use std::{env,fs,process::ExitCode};use nexa_runtime::{compiler,Vm};fn main()->ExitCode{let mut a=env::args().skip(1);let cmd=a.next().unwrap_or_else(||"help".into());let r=match cmd.as_str(){"run"=>{let path=match a.next(){Some(x)=>x,None=>{eprintln!("usage: nexa run <file.nx> [--workers N]");return ExitCode::from(2)}};let mut n=std::thread::available_parallelism().map(|x|x.get()).unwrap_or(2);while let Some(x)=a.next(){if x=="--workers"{n=match a.next().and_then(|v|v.parse::<usize>().ok()){Some(v)if v>0=>v,_=>{eprintln!("invalid worker count");return ExitCode::from(2)}}}}match fs::read_to_string(path){Ok(s)=>match compiler::compile(&s){Ok(c)=>match Vm::new(n){Ok(mut vm)=>match vm.run(&c){Ok(lines)=>{for line in lines{println!("{line}")}Ok(())},Err(e)=>Err(e)},Err(e)=>Err(e.to_string())},Err(e)=>Err(e)},Err(e)=>Err(e.to_string())}},"help"|"--help"=>{println!("Nexa 0.3\nUsage: nexa run <file.nx> [--workers N]");Ok(())},_=>Err(format!("unknown command: {cmd}"))};match r{Ok(())=>ExitCode::SUCCESS,Err(e)=>{eprintln!("error: {e}");ExitCode::FAILURE}}}
+use nexa_runtime::{compiler, package, Vm};
+use std::{env, fs, io::Write, path::Path, process::ExitCode};
+mod jit;
+mod server;
+
+fn main() -> ExitCode {
+    let mut args = env::args().skip(1);
+    let command = args.next().unwrap_or_else(|| "help".into());
+    if matches!(command.as_str(), "help" | "--help" | "--version") {
+        println!("Nexa {}", env!("CARGO_PKG_VERSION"));
+        println!(
+            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
+nexa check [FILE]
+nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
+nexa bundle FILE --output NEW_FILE
+nexa serve FILE [--workers N] [--port PORT]
+nexa std
+nexa init [--lib] [DIRECTORY]
+nexa registry DIRECTORY [PORT]
+nexa publish [--dry-run]
+nexa doc
+nexa install NAME[@RANGE]
+nexa add NAME@VERSION MODULE.nx
+nexa install [--locked]
+nexa install MODULE.nx NAME@VERSION
+nexa list | verify | update | remove NAME"
+        );
+        return ExitCode::SUCCESS;
+    }
+    if command == "std" {
+        for (name, n) in nexa_runtime::standard_functions() {
+            println!("{name} ({n})");
+        }
+        return ExitCode::SUCCESS;
+    }
+    if matches!(
+        command.as_str(),
+        "init"
+            | "add"
+            | "install"
+            | "remove"
+            | "list"
+            | "verify"
+            | "update"
+            | "registry"
+            | "publish"
+            | "doc"
+    ) {
+        return match package::command(&command, &args.collect::<Vec<_>>()) {
+            Ok(msg) => {
+                println!("{msg}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let mut args = args.peekable();
+    let path = if matches!(command.as_str(), "run" | "check")
+        && args.peek().is_none_or(|s| s.starts_with("--"))
+    {
+        "main.nx".to_owned()
+    } else if let Some(path) = args.next() {
+        path
+    } else {
+        eprintln!("expected a program file");
+        return ExitCode::from(2);
+    };
+    let mut simd = false;
+    let mut bench = false;
+    let mut cache = None;
+    let mut stats = false;
+    let mut n = std::thread::available_parallelism()
+        .map_or(2, usize::from)
+        .min(64);
+    let mut input = None;
+    let mut output = None;
+    let mut port = 8080u16;
+    while let Some(flag) = args.next() {
+        if command == "jit" && flag == "--simd" {
+            simd = true;
+            continue;
+        }
+        if command == "jit" && flag == "--stats" {
+            stats = true;
+            continue;
+        }
+        if command == "jit" && flag == "--bench" {
+            bench = true;
+            continue;
+        }
+        let Some(value) = args.next() else {
+            eprintln!("missing value for {flag}");
+            return ExitCode::from(2);
+        };
+        match (flag.as_str(), command.as_str()) {
+            ("--workers", "run" | "serve" | "jit") => match value.parse() {
+                Ok(v @ 1..=256) => n = v,
+                _ => {
+                    eprintln!("invalid worker count");
+                    return ExitCode::from(2);
+                }
+            },
+            ("--cache-dir", "jit") => cache = Some(std::path::PathBuf::from(value)),
+            ("--input", "run" | "jit") => input = Some(value),
+            ("--output", "run" | "bundle") => output = Some(value),
+            ("--port", "serve") => match value.parse() {
+                Ok(v) => port = v,
+                _ => {
+                    eprintln!("invalid port");
+                    return ExitCode::from(2);
+                }
+            },
+            _ => {
+                eprintln!("invalid option: {flag}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let run = || -> Result<(), String> {
+        let src = package::bundle(Path::new(&path))?;
+        let code = compiler::compile(&src)?;
+        let result = match command.as_str() {
+            "check" => {
+                println!("OK");
+                return Ok(());
+            }
+            "bundle" => {
+                if output.is_none() {
+                    return Err("bundle requires --output".into());
+                }
+                src
+            }
+            "serve" => return server::serve(code, n, port),
+            "jit" | "run" => {
+                let data = match input {
+                    Some(p) => fs::read_to_string(p).map_err(|e| e.to_string())?,
+                    None => "null".into(),
+                };
+                serde_json::from_str::<serde_json::Value>(&data).map_err(|e| e.to_string())?;
+                if command == "jit" {
+                    let lines = jit::execute(&code, &data, n, bench, stats, cache, simd)?;
+                    for line in lines {
+                        println!("{line}");
+                    }
+                    return Ok(());
+                }
+                let mut vm = Vm::new(n).map_err(|e| e.to_string())?;
+                let mut result = String::new();
+                for line in vm.run_input(&code, &data)? {
+                    result.push_str(line);
+                    result.push('\n');
+                }
+                result
+            }
+            _ => return Err(format!("unknown command: {command}")),
+        };
+        if let Some(p) = output {
+            fs::File::create_new(p)
+                .and_then(|mut f| f.write_all(result.as_bytes()))
+                .map_err(|e| e.to_string())?;
+        } else {
+            print!("{result}");
+        }
+        Ok(())
+    };
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,8 @@
+import "lib/model.nx";
+
+fn main() {
+    let features = input().features;
+    let task = worker.submit { predict(features) };
+    let result = worker.wait(task);
+    print(json_stringify(result));
+}

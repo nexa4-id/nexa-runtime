@@ -1,0 +1,6 @@
+struct Receipt { store, orders, total }
+
+fn receipt(name, prices) {
+    let store = std.text.upper(std.text.trim(name));
+    return Receipt(store, std.array.len(prices), std.array.sum(prices));
+}

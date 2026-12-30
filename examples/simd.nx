@@ -1,0 +1,9 @@
+fn weighted(x, y, a, b) {
+    let left = x * a;
+    let right = y * b;
+    return left + right;
+}
+
+fn main() {
+    print(weighted(1.5, 2.25, 4.0, 2.0));
+}

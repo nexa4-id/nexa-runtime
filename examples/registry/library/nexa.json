@@ -1,0 +1,7 @@
+{
+  "name": "greeting",
+  "version": "1.0.0",
+  "description": "A friendly greeting.",
+  "dependencies": {},
+  "requires": {}
+}

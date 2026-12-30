@@ -1,31 +1,83 @@
-# Nexa 0.3
+# Nexa Runtime 0.12.0-alpha.1
 
-A Rust-hosted language runtime with a lexer, compiler, stack VM, and native worker pool.
+[NexaJIT](docs/performance.md) compiles eligible integer loops and numeric functions. With the experimental `--simd` option the compiler automatically pairs eligible independent float operations. Try `nexa jit examples/simd.nx --simd --stats` on Windows x64. Linux x64 and ARM64 backends await hardware verification. Read the [native compiler review](docs/native-safety.md) before enabling the JIT. Run `nexa jit examples/hot-loop.nx --bench --workers 1` for a measured example, or `nexa run examples/hot-loop.nx` to use the portable VM. Both print `500000500000`. Neither command requires Node.js.
 
-## Run
+The [registry guide](docs/registry.md) covers publishing, installing from HTTPS, resolving version ranges, and generating API documentation. Try the bundled catalog with `nexa registry catalog/dist` and open [the local package explorer](http://127.0.0.1:7878/).
+
+Explore the [standard library and project manager](docs/packages.md). Run `nexa std` to see the built-in functions. The [sales example](examples/sales) uses a local package, a lockfile, and a worker to summarize three orders.
+
+Nexa compiles small programs to a stack VM with a native worker pool. This alpha lets you run the same classification function from a JSON file or a local HTTP request. The [model](examples/lib/model.nx) uses two fixed weights to demonstrate logistic inference.
+
+## Try it
+
+Install stable Rust with rustup. From the project root run the following commands.
 
 ```sh
-cargo run -- run examples/worker-basic.nx --workers 4
-cargo run -- run examples/control-flow.nx --workers 4
+cargo build --release --locked
+cargo run --locked -- run examples/classify.nx --input examples/features.json --workers 2
 ```
 
-Expected output for `worker-basic.nx` is `42`; expected output for `control-flow.nx` is `15`. These are examples and intended outputs; consult CI for verified results.
+The expected output is `{"positive":true,"score":0.5}`. Change the features to `[0,4]` to get a negative prediction. The example loads a module, sends the features to a worker, and prints the returned record.
 
-## Language subset
+```text
+import "lib/model.nx";
 
-- Functions: `fn name(params) { ... }`, positional integer arguments, calls, `return expression;`, and recursion.
-- Locals: integer `let` declarations, reassignment, lexical block scopes, and nested shadowing.
-- Branching: `if`, `else if`, and `else`.
-- Loops: `while`, `break`, and `continue`.
-- Operators: `== != < <= > >=`, `+ - * /`.
-- Output: `print(expression);`.
-- Native tasks: `worker.submit { expression }` captures active integer locals by value; `worker.wait(task)` consumes a task handle once.
-- Compile-time semantic checks: duplicate declarations/functions/parameters, unknown variables/functions, invalid function arity, and loop control outside a loop are rejected.
+fn main() {
+    let features = input().features;
+    let task = worker.submit { predict(features) };
+    let result = worker.wait(task);
+    print(json_stringify(result));
+}
+```
 
-## Current limitations
+After building, use `target/release/nexa` on Linux and macOS or `.\target\release\nexa.exe` on Windows. The following commands assume that executable is on PATH.
 
-The language is intentionally integer-only. There are no strings, booleans as a separate type, explicit type annotations, closures, modules, structs, exceptions, or break-values. Conditions use zero as false and non-zero as true. Worker task failures are surfaced through `worker.wait`. The current worker implementation creates a small nested pool for worker tasks that themselves execute nested worker operations; this is correct for the supported subset but is a future optimization target.
+| Command | Purpose |
+| --- | --- |
+| `nexa run examples/worker-basic.nx --workers 4` | Double 21 on a worker and print 42 |
+| `nexa run examples/control-flow.nx` | Sum 1 through 5 and print 15 |
+| `nexa run examples/values.nx` | Check string capture and boolean expressions |
+| `nexa check examples/classify.nx` | Resolve imports and compile without executing |
+| `nexa bundle examples/classify.nx --output standalone.nx` | Combine local imports into one source file |
+| `nexa run standalone.nx --input examples/features.json --output report.json` | Process JSON into a new file |
+| `nexa install examples/lib/model.nx model@1.0.0` | Copy a validated local library and its imports to `packages/model@1.0.0.nx` |
 
-## Validation
+Output paths must be new. To use an installed library, put `import "packages/model@1.0.0.nx";` at the top of a script in the project root. Imports occupy their own lines, share a namespace, and stay within the entry file's directory tree. Commit the installed source alongside your application. Use nexa install NAME for registry packages.
 
-`cargo fmt --all -- --check`, `cargo check --all-targets`, `cargo test --all-targets`, and `cargo clippy --all-targets -- -D warnings` run in the GitHub Actions matrix on Linux, Windows, and macOS.
+## Local HTTP example
+
+Start the service and send a request from a second terminal.
+
+```sh
+nexa serve examples/classify.nx --port 8080 --workers 2
+```
+
+```sh
+curl -H "Content-Type: application/json" --data-binary @examples/features.json http://127.0.0.1:8080/run
+```
+
+Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed strings. Press Ctrl+C to stop the server. It accepts one program execution at a time and can respond with HTTP 503 when busy. Requests are limited to 64 KiB. Only run trusted programs with trusted inputs. The server binds to loopback and has no authentication, execution timeout, or memory quota.
+
+## Language guide
+
+- Use `fn main() {}` as the entry point. Functions take positional arguments and support recursion and `return`. Variables use `let`, assignment, and lexical block scope.
+- Use `if`, `else if`, `else`, `while`, `break`, and `continue`. Conditions accept booleans and integers. Zero is false.
+- Signed 64-bit integer arithmetic is checked. Decimal literals use finite 64-bit floats. Integer division truncates. Mixed float arithmetic rejects integers outside the exact range ±2^53.
+- Comparisons return booleans. This changes 0.3 programs that treated comparisons as numbers. Strings support Unicode and concatenation with `+`.
+- Build arrays with `[1, 2]` and maps with `put(map(), "key", value)`. Use `len`, `get`, brackets, or field access to read them. `append` and `put` return new collections. A declaration such as `struct Point { x, y }` creates a positional constructor that returns a map.
+- Use `input()`, `json_parse`, `json_stringify`, and `str` for data conversion. Use `dot` and `sigmoid` for numeric inference.
+- Workers capture values on submission. Each task handle can be consumed once. Nested submissions execute inline to avoid waiting on a saturated pool. Tasks cannot transfer handles across workers.
+- The compiler checks names, duplicate declarations, argument counts, and loop control. Operand types are checked at runtime.
+
+## Development
+
+```sh
+cargo fmt --all -- --check
+cargo check --locked --all-targets
+cargo test --locked --all-targets
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+This alpha is for experimentation. Distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. No performance comparison with other languages has been established.
+
+The Cargo manifest declares the MIT license.
