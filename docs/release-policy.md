@@ -1,6 +1,6 @@
 # Release requirements
 
-0.22.0-alpha.1 is an experimental build. It carries no production or long-term compatibility guarantee.
+0.23.0-alpha.1 is an experimental build. It carries no production or long-term compatibility guarantee.
 
 ## Compatibility and contributions
 

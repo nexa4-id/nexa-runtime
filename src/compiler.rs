@@ -884,6 +884,24 @@ impl Parser {
             if *self.kind() == TokenKind::LBracket || *self.kind() == TokenKind::Dot {
                 if self.take() == TokenKind::Dot {
                     let key = self.ident()?;
+                    // The receiver is already on the stack as argument zero.
+                    if *self.kind() == TokenKind::LParen {
+                        self.take();
+                        let mut argc = 1;
+                        if *self.kind() != TokenKind::RParen {
+                            loop {
+                                self.expression(0)?;
+                                argc += 1;
+                                if *self.kind() != TokenKind::Comma {
+                                    break;
+                                }
+                                self.take();
+                            }
+                        }
+                        self.eat(TokenKind::RParen)?;
+                        self.code.push(Instruction::Call(key, argc));
+                        continue;
+                    }
                     self.code.push(Instruction::Text(key));
                 } else {
                     self.expression(0)?;

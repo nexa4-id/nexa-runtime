@@ -46,10 +46,18 @@ pub struct WorkerPool {
 }
 impl WorkerPool {
     pub fn new(count: usize) -> Result<Self, WorkerError> {
+        Self::create(count, None)
+    }
+    // VM jobs execute nested submissions inline. Only the interpreter
+    // producer waits for room, so a full queue cannot block a worker.
+    pub(crate) fn for_vm(count: usize) -> Result<Self, WorkerError> {
+        Self::create(count, Some(count.saturating_mul(8).clamp(32, 2048)))
+    }
+    fn create(count: usize, capacity: Option<usize>) -> Result<Self, WorkerError> {
         if count == 0 {
             return Err(WorkerError::ZeroWorkers);
         }
-        let (sender, receiver) = queue::unbounded();
+        let (sender, receiver) = capacity.map_or_else(queue::unbounded, queue::bounded);
         let mut threads = Vec::with_capacity(count);
         for index in 0..count {
             let shared = receiver.clone();

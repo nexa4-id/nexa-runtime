@@ -1,0 +1,33 @@
+struct Line { weight: float, bias: float }
+
+fn predict(self: Line, x: float) -> float {
+    return self.weight * x + self.bias;
+}
+
+fn step(self: Line, xs: array<float>, ys: array<float>, rate: float) -> Line {
+    let dw = 0.0;
+    let db = 0.0;
+    let i = 0;
+    while (i < len(xs)) {
+        let error = self.predict(xs[i]) - ys[i];
+        dw = dw + error * xs[i];
+        db = db + error;
+        i = i + 1;
+    }
+    let scale = 2.0 * rate / len(xs);
+    return Line(self.weight - scale * dw, self.bias - scale * db);
+}
+
+fn main() {
+    let xs = [-2.0, -1.0, 0.0, 1.0, 2.0];
+    let ys = [-3.0, -1.0, 1.0, 3.0, 5.0];
+    let model = Line(0.0, 0.0);
+    let epoch = 0;
+    while (epoch < 100) {
+        model = model.step(xs, ys, 0.25);
+        epoch = epoch + 1;
+    }
+    print(model.weight);
+    print(model.bias);
+    print(model.predict(3.0));
+}

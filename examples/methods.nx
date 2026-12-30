@@ -1,0 +1,17 @@
+struct Pair<T> { left: T, right: T }
+
+fn swap<T>(self: Pair<T>) -> Pair<T> {
+    return Pair(self.right, self.left);
+}
+
+fn total<T: number>(self: Pair<T>) -> T {
+    return self.left + self.right;
+}
+
+fn main() {
+    let pair: Pair<int> = Pair(17, 25);
+    print(pair.swap().left);
+    print(pair.total());
+    let labels = Pair("Nexa", "Runtime");
+    print(labels.swap().right);
+}

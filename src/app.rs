@@ -8,9 +8,10 @@ use std::{
     path::Path,
 };
 const MAGIC: &[u8; 16] = b"NEXA-APP-018-END";
+const JIT_MAGIC: &[u8; 16] = b"NEXA-JIT-023-END";
 const FOOTER: u64 = 56;
 const LIMIT: u64 = 64 * 1024 * 1024;
-pub fn embedded() -> io::Result<Option<String>> {
+pub fn embedded() -> io::Result<Option<(String, bool)>> {
     let mut file = fs::File::open(env::current_exe()?)?;
     let size = file.metadata()?.len();
     if size < FOOTER {
@@ -19,7 +20,8 @@ pub fn embedded() -> io::Result<Option<String>> {
     file.seek(SeekFrom::End(-(FOOTER as i64)))?;
     let mut tail = [0; FOOTER as usize];
     file.read_exact(&mut tail)?;
-    if &tail[40..] != MAGIC {
+    let jit = &tail[40..] == JIT_MAGIC;
+    if !jit && &tail[40..] != MAGIC {
         return Ok(None);
     }
     let len = u64::from_le_bytes(tail[..8].try_into().unwrap());
@@ -38,9 +40,9 @@ pub fn embedded() -> io::Result<Option<String>> {
     if Sha256::digest(&src)[..] != tail[8..40] {
         return Err(invalid());
     }
-    Ok(Some(String::from_utf8(src).map_err(|_| invalid())?))
+    Ok(Some((String::from_utf8(src).map_err(|_| invalid())?, jit)))
 }
-pub fn build(source: &str, input: &Path, output: Option<&str>) -> Result<(), String> {
+pub fn build(source: &str, input: &Path, output: Option<&str>, jit: bool) -> Result<(), String> {
     if source.len() as u64 > LIMIT {
         return Err("application exceeds the 64 MiB source limit".into());
     }
@@ -59,7 +61,7 @@ pub fn build(source: &str, input: &Path, output: Option<&str>) -> Result<(), Str
         stage.write_all(source.as_bytes())?;
         stage.write_all(&(source.len() as u64).to_le_bytes())?;
         stage.write_all(&Sha256::digest(source.as_bytes()))?;
-        stage.write_all(MAGIC)?;
+        stage.write_all(if jit { JIT_MAGIC } else { MAGIC })?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -75,11 +77,16 @@ pub fn build(source: &str, input: &Path, output: Option<&str>) -> Result<(), Str
     println!("Built {}", path.display());
     Ok(())
 }
-pub fn execute(source: &str) -> Result<(), String> {
+pub fn execute(source: &str, jit: bool) -> Result<(), String> {
     let mut args = env::args().skip(1);
+    let mut stats = false;
     let mut workers = 1;
     let mut data = "null".to_owned();
     while let Some(flag) = args.next() {
+        if jit && flag == "--stats" {
+            stats = true;
+            continue;
+        }
         let arg = args
             .next()
             .ok_or_else(|| format!("missing value for {flag}"))?;
@@ -98,9 +105,17 @@ pub fn execute(source: &str) -> Result<(), String> {
             _ => return Err(format!("unknown application option {flag}")),
         }
     }
-    let mut vm = Vm::new(workers).map_err(|e| e.to_string())?;
+    let mut vm = if jit {
+        Vm::with_jit(workers)
+    } else {
+        Vm::new(workers)
+    }
+    .map_err(|e| e.to_string())?;
     for line in vm.run_input(&compiler::compile(source)?, &data)? {
         println!("{line}");
+    }
+    if stats {
+        eprintln!("native completed={}", vm.jit_stats().completed);
     }
     Ok(())
 }

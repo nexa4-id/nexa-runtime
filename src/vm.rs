@@ -86,7 +86,7 @@ pub struct Vm {
 impl Vm {
     pub fn new(workers: usize) -> Result<Self, WorkerError> {
         Ok(Self {
-            pool: WorkerPool::new(workers)?,
+            pool: WorkerPool::for_vm(workers)?,
             profile: None,
             jit: None,
             output: Vec::new(),

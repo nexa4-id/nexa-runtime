@@ -137,6 +137,8 @@ fn heap_and_worker_parity() {
         "math",
         "typed-data",
         "worker-basic",
+        "methods",
+        "fit",
         "values",
         "invoices",
         "collections",

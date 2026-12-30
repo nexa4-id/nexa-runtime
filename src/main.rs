@@ -19,7 +19,7 @@ fn report(result: Result<(), String>) -> ExitCode {
 }
 fn main() -> ExitCode {
     match app::embedded() {
-        Ok(Some(source)) => return report(app::execute(&source)),
+        Ok(Some((source, jit))) => return report(app::execute(&source, jit)),
         Err(e) => return report(Err(e.to_string())),
         Ok(None) => {}
     }
@@ -30,7 +30,8 @@ fn main() -> ExitCode {
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE]]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit]
+nexa db FILE SQL [JSON_ARRAY]
 nexa fmt [FILE] [--check]
 nexa test [FILE] [--strict]
 nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
@@ -52,6 +53,20 @@ nexa list | verify | update | remove NAME"
         return ExitCode::SUCCESS;
     }
     match command.as_str() {
+        "db" => {
+            return report((|| {
+                let path = args.next().ok_or("expected database path")?;
+                let sql = args.next().ok_or("expected SQL statement")?;
+                let params: Vec<serde_json::Value> =
+                    serde_json::from_str(&args.next().unwrap_or_else(|| "[]".into()))
+                        .map_err(|e| e.to_string())?;
+                if args.next().is_some() {
+                    return Err("too many database arguments".into());
+                }
+                println!("{}", nexa_runtime::database::execute(&path, &sql, &params)?);
+                Ok(())
+            })())
+        }
         "fmt" => return report(formatter::command(args.collect())),
         "repl" | "doctor" | "lsp" if args.len() != 0 => {
             return report(Err(format!("{command} does not accept arguments")))
@@ -105,6 +120,7 @@ nexa list | verify | update | remove NAME"
         return ExitCode::from(2);
     };
     let mut memory = false;
+    let mut jit_app = false;
     let mut native = false;
     let mut target = None;
     let mut bench_jit = false;
@@ -123,6 +139,10 @@ nexa list | verify | update | remove NAME"
     while let Some(flag) = args.next() {
         if command == "run" && flag == "--memory" {
             memory = true;
+            continue;
+        }
+        if command == "build" && flag == "--jit" {
+            jit_app = true;
             continue;
         }
         if command == "build" && flag == "--native" {
@@ -186,6 +206,9 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if jit_app && native {
+            return Err("choose either --jit or --native".into());
+        }
         if target.is_some() && !native {
             return Err("--target requires --native".into());
         }
@@ -211,7 +234,7 @@ nexa list | verify | update | remove NAME"
                     target.as_deref(),
                 )
             }
-            "build" => return app::build(&src, Path::new(&path), output.as_deref()),
+            "build" => return app::build(&src, Path::new(&path), output.as_deref(), jit_app),
             "bundle" => {
                 if output.is_none() {
                     return Err("bundle requires --output".into());

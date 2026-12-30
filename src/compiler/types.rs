@@ -317,13 +317,24 @@ fn unify(
 fn compatible(expected: &Type, actual: &Type, context: &str) -> Result<(), Name> {
     unify(expected, actual, &mut None, context)
 }
-fn call(name: &str, args: &[Type], table: &Table, key: Option<&str>) -> Result<Type, Name> {
+fn call(
+    name: &str,
+    args: &[Type],
+    table: &Table,
+    key: Option<&str>,
+    strict: bool,
+) -> Result<Type, Name> {
     let Some(sig) = table.get(name) else {
         if matches!(name, "get" | "std.array.get" | "std.map.get") {
             match args.first() {
                 Some(List(element)) => return Ok((**element).clone()),
                 Some(RecordType(r)) if key.is_some() => {
-                    return Ok(r.field(key.unwrap()).unwrap_or(Any))
+                    let field = key.unwrap();
+                    return match r.field(field) {
+                        Some(t) => Ok(t),
+                        None if strict => Err(format!("unknown field '{field}' on {}", r.name)),
+                        None => Ok(Any),
+                    };
                 }
                 _ => {}
             }
@@ -474,7 +485,7 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                         Some(I::Text(key)) => Some(key.as_str()),
                         _ => None,
                     };
-                    let ret = call(name, &stack[start..], table, key)?;
+                    let ret = call(name, &stack[start..], table, key, strict)?;
                     stack.truncate(start);
                     ret
                 }

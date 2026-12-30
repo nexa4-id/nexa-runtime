@@ -1,4 +1,5 @@
 pub mod compiler;
+pub mod database;
 pub mod lexer;
 mod value;
 pub mod vm;
