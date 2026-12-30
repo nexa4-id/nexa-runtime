@@ -1,0 +1,139 @@
+use super::{J, V};
+const LIMIT: usize = 1_048_576;
+fn array(x: &J) -> Result<&[J], String> {
+    x.as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| "expected array".into())
+}
+fn data(x: &V) -> Result<&[J], String> {
+    if let V::Data(v) = x {
+        return array(v);
+    }
+    Err("expected array".into())
+}
+fn number(x: &J) -> Result<f64, String> {
+    V::decode(x.clone())?.number()
+}
+fn finite(x: f64) -> Result<f64, String> {
+    if x.is_finite() {
+        Ok(x)
+    } else {
+        Err("non-finite tensor result".into())
+    }
+}
+fn vector(x: &V) -> Result<Vec<f64>, String> {
+    let items = data(x)?;
+    if items.is_empty() || items.len() > LIMIT {
+        return Err("invalid vector length".into());
+    }
+    items.iter().map(number).collect()
+}
+fn matrix(x: &V) -> Result<Vec<Vec<f64>>, String> {
+    let rows = data(x)?;
+    let cols = array(rows.first().ok_or("empty matrix")?)?.len();
+    if cols == 0 || rows.len() > LIMIT / cols {
+        return Err("invalid matrix shape".into());
+    }
+    rows.iter()
+        .map(|r| {
+            let row = array(r)?;
+            if row.len() != cols {
+                return Err("ragged matrix".into());
+            }
+            row.iter().map(number).collect()
+        })
+        .collect()
+}
+fn value(x: impl serde::Serialize) -> Result<V, String> {
+    Ok(V::Data(
+        serde_json::to_value(x).map_err(|e| e.to_string())?.into(),
+    ))
+}
+fn check_work(m: usize, k: usize, n: usize) -> Result<(), String> {
+    if m > LIMIT / n || m * n > 64 * LIMIT / k {
+        return Err("tensor operation too large".into());
+    }
+    Ok(())
+}
+pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
+    match (name, args) {
+        ("std.tensor.shape", [x]) => {
+            let a = matrix(x)?;
+            value([a.len(), a[0].len()])
+        }
+        ("std.tensor.transpose", [x]) => {
+            let a = matrix(x)?;
+            value(
+                (0..a[0].len())
+                    .map(|i| a.iter().map(|row| row[i]).collect::<Vec<_>>())
+                    .collect::<Vec<_>>(),
+            )
+        }
+        ("std.tensor.matmul", [x, y]) | ("std.ai.dense", [x, y, _]) => {
+            let (a, b) = (matrix(x)?, matrix(y)?);
+            let n = b[0].len();
+            if a[0].len() != b.len() {
+                return Err("incompatible tensor shapes".into());
+            }
+            check_work(a.len(), b.len(), n)?;
+            let bias = if args.len() == 3 {
+                vector(&args[2])?
+            } else {
+                vec![0.; n]
+            };
+            if bias.len() != n {
+                return Err("bias length mismatch".into());
+            }
+            let mut out = Vec::with_capacity(a.len());
+            for row in a {
+                let mut dst = vec![0.; n];
+                for (x, weights) in row.iter().zip(&b) {
+                    for (acc, w) in dst.iter_mut().zip(weights) {
+                        *acc += x * w;
+                    }
+                }
+                for (v, b) in dst.iter_mut().zip(&bias) {
+                    *v = finite(*v + b)?;
+                }
+                out.push(dst);
+            }
+            value(out)
+        }
+        ("std.ai.softmax", [x]) => {
+            let mut v = vector(x)?;
+            let max = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            for item in &mut v {
+                *item = (*item - max).exp();
+            }
+            let sum: f64 = v.iter().sum();
+            for item in &mut v {
+                *item /= sum;
+            }
+            value(v)
+        }
+        ("std.ai.mse_gradient", [x, w, y]) => {
+            let (x, w, y) = (matrix(x)?, vector(w)?, vector(y)?);
+            if x.len() != y.len() || x[0].len() != w.len() {
+                return Err("training shape mismatch".into());
+            }
+            let mut grad = vec![0.; w.len()];
+            let scale = 2. / x.len() as f64;
+            for (row, target) in x.iter().zip(y) {
+                let err = finite(row.iter().zip(&w).map(|(a, b)| a * b).sum::<f64>() - target)?;
+                for (g, x) in grad.iter_mut().zip(row) {
+                    *g = finite(*g + scale * err * x)?;
+                }
+            }
+            value(grad)
+        }
+        ("std.data.column", [x, V::Text(key)]) => {
+            let rows = data(x)?;
+            let values = rows
+                .iter()
+                .map(|r| r.get(key.as_ref()).ok_or("missing dataset field"))
+                .collect::<Result<Vec<_>, _>>()?;
+            value(values)
+        }
+        _ => Err(format!("invalid arguments to {name}")),
+    }
+}

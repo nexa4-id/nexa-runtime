@@ -1,3 +1,4 @@
+mod scientific;
 mod vector;
 use crate::value::Value as V;
 use serde_json::Value as J;
@@ -22,6 +23,13 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("std.math.max", 2),
     ("std.math.pow", 2),
     ("std.math.dot", 2),
+    ("std.tensor.matmul", 2),
+    ("std.tensor.transpose", 1),
+    ("std.tensor.shape", 1),
+    ("std.ai.softmax", 1),
+    ("std.ai.dense", 3),
+    ("std.ai.mse_gradient", 3),
+    ("std.data.column", 2),
     ("std.math.multiply", 2),
     ("std.math.sigmoid", 1),
     ("std.array.len", 1),
@@ -117,6 +125,12 @@ pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
         ("std.convert.string", _) => "str",
         _ => name,
     };
+    if name.starts_with("std.ai.")
+        || name.starts_with("std.tensor.")
+        || name.starts_with("std.data.")
+    {
+        return scientific::call(name, &args);
+    }
     match (name, args.as_slice()) {
         ("std.text.trim", [Text(s)]) => Ok(Text(s.trim().into())),
         ("std.text.lower", [Text(s)]) => Ok(Text(s.to_lowercase().into())),
