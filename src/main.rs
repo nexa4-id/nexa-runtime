@@ -13,7 +13,7 @@ fn main() -> ExitCode {
 nexa check [FILE]
 nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
-nexa serve FILE [--workers N] [--port PORT]
+nexa serve FILE [--workers N] [--port PORT] [--instances N]
 nexa std
 nexa init [--lib] [DIRECTORY]
 nexa registry DIRECTORY [PORT]
@@ -77,6 +77,7 @@ nexa list | verify | update | remove NAME"
         .min(64);
     let mut input = None;
     let mut output = None;
+    let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
         if command == "jit" && flag == "--simd" {
@@ -106,6 +107,13 @@ nexa list | verify | update | remove NAME"
             ("--cache-dir", "jit") => cache = Some(std::path::PathBuf::from(value)),
             ("--input", "run" | "jit") => input = Some(value),
             ("--output", "run" | "bundle") => output = Some(value),
+            ("--instances", "serve") => match value.parse() {
+                Ok(v @ 1..=32) => instances = v,
+                _ => {
+                    eprintln!("invalid instance count");
+                    return ExitCode::from(2);
+                }
+            },
             ("--port", "serve") => match value.parse() {
                 Ok(v) => port = v,
                 _ => {
@@ -133,7 +141,7 @@ nexa list | verify | update | remove NAME"
                 }
                 src
             }
-            "serve" => return server::serve(code, n, port),
+            "serve" => return server::serve(code, n, port, instances),
             "jit" | "run" => {
                 let data = match input {
                     Some(p) => fs::read_to_string(p).map_err(|e| e.to_string())?,

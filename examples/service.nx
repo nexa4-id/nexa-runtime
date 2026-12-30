@@ -1,0 +1,4 @@
+fn main() {
+    let request = input();
+    print(request["a"] + request["b"]);
+}
