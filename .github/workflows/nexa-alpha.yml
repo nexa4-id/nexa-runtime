@@ -35,7 +35,7 @@ jobs:
       - if: runner.os != 'macOS'
         run: cargo test --locked --release --test simd --test nexajit --test native_functions
       - if: runner.os != 'macOS'
-        run: cargo run --locked --release -- jit examples/simd.nx --stats --bench
+        run: cargo run --locked --release -- jit examples/simd.nx --simd --stats --bench
       - uses: actions/upload-artifact@v4
         with:
           name: nexa-${{ matrix.os }}

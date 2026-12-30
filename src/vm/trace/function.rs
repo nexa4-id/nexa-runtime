@@ -13,7 +13,6 @@ struct Function {
     constants: Vec<(usize, i64)>,
     result: usize,
     used: usize,
-    pairs: usize,
 }
 impl Specializations {
     pub(in crate::vm) fn call(&self, engine: &Engine, code: &[I], args: &[Value]) -> Option<Value> {
@@ -52,9 +51,6 @@ impl Specializations {
         engine.functions.fetch_add(1, Relaxed);
         engine.completed.fetch_add(1, Relaxed);
         if fp {
-            if f.pairs > 0 {
-                engine.simd_pairs.fetch_add(f.pairs, Relaxed);
-            }
             engine.floats.fetch_add(1, Relaxed);
             Some(Value::Float(f64::from_bits(frame[f.result] as u64)))
         } else {
@@ -124,14 +120,15 @@ impl Function {
                     if fp && !typed[result] {
                         return None;
                     }
-                    let pairs = if fp { vectorize(&mut steps) } else { 0 };
+                    if fp && engine.simd {
+                        vectorize(&mut steps);
+                    }
                     steps.push(Step::Jump(steps.len() + 1));
                     return Some(Self {
                         kernel: engine.kernel(&steps)?,
                         constants,
                         result,
                         used: next,
-                        pairs,
                     });
                 }
                 _ => return None,
@@ -143,10 +140,10 @@ impl Function {
 
 // This pass runs before insertion of any jumps, on a straight-line SSA sequence.
 // Both source pairs must precede the first destination, ruling out dependencies.
-fn vectorize(steps: &mut Vec<Step>) -> usize {
+fn vectorize(steps: &mut Vec<Step>) {
     #[cfg(target_arch = "aarch64")]
     if !std::arch::is_aarch64_feature_detected!("neon") {
-        return 0;
+        return;
     }
     let mut i = 0;
     let mut out = 0;
@@ -165,5 +162,4 @@ fn vectorize(steps: &mut Vec<Step>) -> usize {
         i += 1;
     }
     steps.truncate(out);
-    i - out
 }

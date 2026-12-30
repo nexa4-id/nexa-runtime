@@ -26,11 +26,13 @@ Each function can specialize on first call for homogeneous integer or float argu
 
 The standard library batches products in `std.math.dot` with AVX or NEON when available and preserves scalar addition order. Short tails and unsupported CPUs use scalar arithmetic. General loop auto-vectorization is still open.
 
-### Automatic pairing in numeric functions
+### Experimental automatic pairing in numeric functions
 
-Run `nexa jit examples/simd.nx --stats`. On a supported host the result is 10.5 and `simd_pairs=1`. The counter records successfully executed pairs, including repeated calls. This optimization uses SSE2 on x64 and NEON on supported ARM64 hosts. It can combine adjacent independent operations of the same kind (+, -, *, /) when their destinations and corresponding operands occupy consecutive slots. An operation that consumes the previous result remains scalar. Nexa checks both results before returning and replays the original bytecode on a non-finite value.
+Pairing is opt-in because short functions can run more slowly. The default is scalar JIT. Rust callers can enable pairing via `Vm::with_jit_options(1, None, true)`. This switch does not affect the standard library dot product.
 
-Use `cargo run --locked --release --example simd_compare` for 21 paired measurements after three warmups. The benchmark changes parameter order to enable or prevent pairing while keeping the computation and input values equal. Each timed sample includes the calling loop and 100,000 function calls. Dynamic-code restrictions may prevent native compilation.
+Run `nexa jit examples/simd.nx --simd --stats`. On a supported host the result is 10.5 and `simd_pairs=1`. The counter records pairs in newly compiled kernels once, regardless of execution count or bailout. This optimization uses SSE2 on x64 and NEON on supported ARM64 hosts. It can combine adjacent independent operations of the same kind (+, -, *, /) when their destinations and corresponding operands occupy consecutive slots. An operation that consumes the previous result remains scalar. Nexa checks both results before returning and replays the original bytecode on a non-finite value.
+
+Use `cargo run --locked --release --example simd_compare` for 21 paired measurements after three warmups. The benchmark runs the same bytecode with pairing disabled and enabled. Each timed sample includes the calling loop and 100,000 function calls. Dynamic-code restrictions may prevent native compilation.
 
 Each VM retains at most 128 compiled kernels keyed by their lowered instructions. Cache entries are shared across worker threads. Each invocation uses separate scratch storage. Pages transition from writable to executable/read-only before use. Only successful native exits commit local values. Arithmetic overflow discards tentative writes so the VM can replay the loop with its usual source diagnostics. The native backend includes unsafe platform calls and has not undergone independent security review. Use trusted programs only.
 

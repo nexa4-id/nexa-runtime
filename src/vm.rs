@@ -68,16 +68,23 @@ impl Vm {
         })
     }
     pub fn with_jit(workers: usize) -> Result<Self, WorkerError> {
-        let mut vm = Self::new(workers)?;
-        vm.jit = Some(Arc::default());
-        Ok(vm)
+        Self::with_jit_options(workers, None, false)
     }
     pub fn with_jit_cache(
         workers: usize,
         path: impl Into<std::path::PathBuf>,
     ) -> Result<Self, WorkerError> {
+        Self::with_jit_options(workers, Some(path.into()), false)
+    }
+    pub fn with_jit_options(
+        workers: usize,
+        cache: Option<std::path::PathBuf>,
+        simd: bool,
+    ) -> Result<Self, WorkerError> {
         let mut vm = Self::new(workers)?;
-        vm.jit = Some(Arc::new(trace::Engine::persistent(path.into())));
+        let mut engine = cache.map(trace::Engine::persistent).unwrap_or_default();
+        engine.simd = simd;
+        vm.jit = Some(Arc::new(engine));
         Ok(vm)
     }
     pub fn jit_stats(&self) -> JitStats {

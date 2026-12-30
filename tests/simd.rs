@@ -3,7 +3,7 @@ fn compare(body: &str, args: &str, pairs: usize, error: bool) {
     let src = format!("fn f(p,a,b,c,d){{{body}}}fn main(){{print(f({args}));}}");
     let code = compiler::compile(&src).unwrap();
     let mut vm = Vm::new(1).unwrap();
-    let mut jit = Vm::with_jit(1).unwrap();
+    let mut jit = Vm::with_jit_options(1, None, true).unwrap();
     let expected = vm.run(&code);
     assert_eq!(expected.is_err(), error);
     assert_eq!(jit.run(&code), expected, "{src}");
@@ -48,7 +48,7 @@ fn invalid_lane_replays_first_error() {
         "0.0,1.0,2.0,1.0,0.0",
         "0.0,1.0,2.0,0.0,0.0",
     ] {
-        compare("let x=a/c;let y=b/d;return x+p;", args, 0, true);
+        compare("let x=a/c;let y=b/d;return x+p;", args, 1, true);
     }
 }
 #[test]
@@ -59,4 +59,12 @@ fn final_slot_is_in_bounds() {
     }
     body += "let x=a*c;let y=b*d;return y;";
     compare(&body, ARGS, 1, false);
+}
+
+#[test]
+fn default_is_scalar() {
+    let code = compiler::compile(include_str!("../examples/simd.nx")).unwrap();
+    let mut vm = Vm::with_jit(1).unwrap();
+    assert_eq!(vm.run(&code).unwrap(), ["10.5"]);
+    assert_eq!(vm.jit_stats().simd_pairs, 0);
 }

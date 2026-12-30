@@ -8,12 +8,9 @@ pub fn execute(
     bench: bool,
     stats: bool,
     cache: Option<std::path::PathBuf>,
+    simd: bool,
 ) -> Result<Vec<String>, String> {
-    let mut vm = match cache {
-        Some(dir) => Vm::with_jit_cache(workers, dir),
-        None => Vm::with_jit(workers),
-    }
-    .map_err(|e| e.to_string())?;
+    let mut vm = Vm::with_jit_options(workers, cache, simd).map_err(|e| e.to_string())?;
     let start = Instant::now();
     let expected = vm.run_input(code, input)?.to_vec();
     let first = start.elapsed();

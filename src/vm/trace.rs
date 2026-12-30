@@ -304,6 +304,7 @@ type Cache = std::collections::HashMap<Vec<Step>, std::sync::Arc<native::Kernel>
 
 #[derive(Default)]
 pub(super) struct Engine {
+    pub(super) simd: bool,
     #[cfg(nexa_native)]
     cache: std::sync::Mutex<Cache>,
     disk: Option<std::path::PathBuf>,
@@ -365,6 +366,8 @@ impl Engine {
         }
         let kernel = std::sync::Arc::new(native::Kernel::compile(steps, self)?);
         cache.insert(steps.to_owned(), kernel.clone());
+        let pairs = steps.iter().filter(|s| matches!(s, Step::Pair(..))).count();
+        self.simd_pairs.fetch_add(pairs, Relaxed);
         self.compiled.fetch_add(1, Relaxed);
         Some(kernel)
     }

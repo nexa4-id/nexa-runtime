@@ -11,7 +11,7 @@ fn main() -> ExitCode {
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
 nexa check [FILE]
-nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
+nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
 nexa serve FILE [--workers N] [--port PORT]
 nexa std
@@ -68,6 +68,7 @@ nexa list | verify | update | remove NAME"
         eprintln!("expected a program file");
         return ExitCode::from(2);
     };
+    let mut simd = false;
     let mut bench = false;
     let mut cache = None;
     let mut stats = false;
@@ -78,6 +79,10 @@ nexa list | verify | update | remove NAME"
     let mut output = None;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
+        if command == "jit" && flag == "--simd" {
+            simd = true;
+            continue;
+        }
         if command == "jit" && flag == "--stats" {
             stats = true;
             continue;
@@ -136,7 +141,7 @@ nexa list | verify | update | remove NAME"
                 };
                 serde_json::from_str::<serde_json::Value>(&data).map_err(|e| e.to_string())?;
                 if command == "jit" {
-                    let lines = jit::execute(&code, &data, n, bench, stats, cache)?;
+                    let lines = jit::execute(&code, &data, n, bench, stats, cache, simd)?;
                     for line in lines {
                         println!("{line}");
                     }

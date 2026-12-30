@@ -126,6 +126,7 @@ impl Emitter {
         }
         let mut skip = false;
         let mut xmm0 = None;
+        let mut upper = None;
         for (i, &step) in steps.iter().enumerate() {
             labels.push(e.bytes.len());
             if skip {
@@ -135,9 +136,12 @@ impl Emitter {
             // Reuse XMM0 only across straight-line, single-predecessor updates.
             if targets[i] || !matches!(step, Float(..)) {
                 xmm0 = None;
+                upper = None;
             }
             match step {
                 Pair(d, s, b, op) => {
+                    xmm0 = Some(d);
+                    upper = Some(d + 1);
                     // The frame guarantees 8-byte alignment only. Use MOVUPD for both operands.
                     e.bytes.extend([0x66, 0x0f, 0x10, 0x81]);
                     e.bytes.extend(((s * 8) as i32).to_le_bytes());
@@ -164,8 +168,14 @@ impl Emitter {
                         Math::Mul => 0x59,
                         Math::Div => 0x5e,
                     };
-                    e.bytes.extend([0xf2, 0x0f, op, 0x81]);
-                    e.bytes.extend(((b * 8) as i32).to_le_bytes());
+                    if xmm0 == Some(s) && upper == Some(b) {
+                        // MOVHLPS extracts the second lane without reading back the pair.
+                        e.bytes.extend([0x0f, 0x12, 0xc8, 0xf2, 0x0f, op, 0xc1]);
+                    } else {
+                        e.bytes.extend([0xf2, 0x0f, op, 0x81]);
+                        e.bytes.extend(((b * 8) as i32).to_le_bytes());
+                    }
+                    upper = None;
                     e.bytes.extend([0xf2, 0x0f, 0x11, 0x81]);
                     e.bytes.extend(((d * 8) as i32).to_le_bytes());
                     xmm0 = Some(d);
