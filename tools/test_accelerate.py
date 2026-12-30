@@ -29,6 +29,21 @@ class AcceleratorTests(unittest.TestCase):
                 accelerate.infer(network,"gpu",1)
             request.assert_not_called()
 
+    def test_training(self):
+        data={"inputs":[[-1],[1]],"labels":[0,1],"steps":1,
+              "learning_rate":1.0,"layers":[{"weights":[[0,0]],"bias":[0,0],"activation":"softmax"}]}
+        model=accelerate.train(data,"cpu",10)
+        self.assertEqual(model["layers"][0]["weights"],[[-0.5,0.5]])
+        self.assertLess(model["loss"][-1],model["loss"][0])
+        self.assertEqual(data["layers"][0]["weights"],[[0,0]])
+        if os.getenv("NEXA_TEST_OPENCL")=="1":
+            self.assertEqual(accelerate.train(data,"gpu",20),model)
+        with patch("accelerate.gpu_request") as gpu:
+            for bad in ({"labels":[0,-1]},{"steps":0},{"learning_rate":float("nan")}):
+                with self.assertRaises(ValueError):
+                    accelerate.train(dict(data,**bad),"gpu",1)
+            gpu.assert_not_called()
+
     def test_cpu(self):
         self.assertEqual(accelerate.product([[2, 3]], [[4], [5]], "cpu", 1), [[23.0]])
 

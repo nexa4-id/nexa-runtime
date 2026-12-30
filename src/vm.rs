@@ -192,6 +192,7 @@ impl Vm {
         let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
+        let direct_fields = tasks.profile.is_none() && !functions.entries.contains_key("get");
         let floor = tasks.next;
         let mut checkpoint = floor;
         while pc < code.len() {
@@ -241,6 +242,23 @@ impl Vm {
                     if let Some(next) = integer::step(code, pc, locals) {
                         pc = next;
                         continue;
+                    }
+                    // Borrow the literal field name directly. Leave misses to the
+                    // ordinary call path for the same validation and diagnostics.
+                    if direct_fields {
+                        if let [Instruction::Text(key), Instruction::Call(name, 2), ..] =
+                            &code[pc + 1..]
+                        {
+                            if name == "get" {
+                                if let Some(Value::Data(data)) = locals.get(*slot) {
+                                    if let Some(item) = data.get(key.as_str()) {
+                                        stack.push(Value::decode(item.clone())?);
+                                        pc += 3;
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
                     }
                     let v = locals.get_mut(*slot).ok_or("invalid local slot")?;
                     if matches!(v, Value::Data(_) | Value::Text(_) | Value::Closure(..))
@@ -313,8 +331,9 @@ impl Vm {
                 Instruction::Call(name, argc) => {
                     let Some(function) = functions.entries.get(name) else {
                         let start = stack.len().checked_sub(*argc).ok_or("missing arguments")?;
-                        let args = stack.split_off(start);
-                        stack.push(crate::stdlib::call(name, args)?);
+                        let value = crate::stdlib::call(name, &stack[start..])?;
+                        stack.truncate(start);
+                        stack.push(value);
                         pc += 1;
                         continue;
                     };

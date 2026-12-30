@@ -250,6 +250,10 @@ pub(in crate::package) fn serve(args: &[String]) -> Result<String, String> {
             .route("/", get(|| async { Html(PAGE) }))
             .route("/index.html", get(|| async { Html(PAGE) }))
             .route(
+                "/learn.html",
+                get(|| async { Html(include_str!("../../../../catalog/dist/learn.html")) }),
+            )
+            .route(
                 "/reference.html",
                 get(|| async { Html(include_str!("../../../../catalog/dist/reference.html")) }),
             )

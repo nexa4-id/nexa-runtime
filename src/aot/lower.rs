@@ -49,7 +49,9 @@ pub(super) fn builtin(name: &str, args: &[String]) -> Result<String, String> {
         ("get", 2) => "get",
         ("append" | "std.array.append", 2) => "append",
         ("len", 1) => "len",
-        _ if name.starts_with("std.array.")
+        _ if name.starts_with("std.math.")
+            || matches!(name, "dot" | "sigmoid")
+            || name.starts_with("std.array.")
             || name.starts_with("std.text.")
             || matches!(name, "std.map.get" | "std.map.len") =>
         {

@@ -48,6 +48,9 @@ jobs:
       - run: cargo build --release --locked --bins
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: node tools/test_learn.cjs
+      - run: python tools/test_accelerate.py
+      - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: node --check editors/vscode/extension.js
       - run: node tools/test_editor.cjs target/release/nexa
       - name: Package and test installation
@@ -59,6 +62,7 @@ jobs:
           python -m zipfile -e "$archive" unpack
           python unpack/tools/install.py --prefix local
           local/bin/nexa doctor
+          python tools/check_candidate.py local/bin/nexa${{ runner.os == 'Windows' && '.exe' || '' }} unpack
           local/bin/nexa test unpack/examples/unit.nx --strict
           if [ "${{ matrix.platform }}" = linux-x64 ]; then
             cp nexa-language.vsix* dist/

@@ -38,8 +38,12 @@ The local JSON playground and dynamic and static reference pages are tested. The
 
 ## 7. Stable release — pending
 
-See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.21.0-alpha.1.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.22.0-alpha.1.
 
 ## 0.21 readiness checks
 
 See the [0.21 guide](production-0.21.md). Tests cover task retention across frames, native closure calls, dense inference on CPU and optional OpenCL, HTTP and WebSocket requests with SQLite metrics, package-scoped publishing and read-only registry restarts. Publication and independent review remain outstanding.
+
+## 0.22 performance and ecosystem
+
+The [0.22 guide](recovery-0.22.md) records alternating VM benchmarks, native math, classifier training, gateway metrics export, interactive examples and packaged candidate checks. Live PostgreSQL and MySQL tests require the database workflow. Public deployment and multi-platform validation remain open.

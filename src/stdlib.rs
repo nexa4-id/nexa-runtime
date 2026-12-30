@@ -108,9 +108,9 @@ impl V {
         }
     }
 }
-pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
+pub fn call(name: &str, args: &[V]) -> Result<V, String> {
     use V::*;
-    let name = match (name, args.as_slice()) {
+    let name = match (name, args) {
         ("std.text.len", [Text(_)]) => "len",
         ("std.array.len", [Data(v)]) if v.is_array() => "len",
         ("std.map.len", [Data(v)]) if v.is_object() => "len",
@@ -130,9 +130,9 @@ pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
         || name.starts_with("std.tensor.")
         || name.starts_with("std.data.")
     {
-        return scientific::call(name, &args);
+        return scientific::call(name, args);
     }
-    match (name, args.as_slice()) {
+    match (name, args) {
         ("std.text.trim", [Text(s)]) => Ok(Text(s.trim().into())),
         ("std.text.lower", [Text(s)]) => Ok(Text(s.to_lowercase().into())),
         ("std.text.upper", [Text(s)]) => Ok(Text(s.to_uppercase().into())),

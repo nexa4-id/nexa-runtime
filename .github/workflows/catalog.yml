@@ -20,6 +20,8 @@ jobs:
       - run: cargo test --locked --lib curated_catalog_is_valid
       - run: cargo build --locked
       - run: python3 tools/reference.py target/debug/nexa --check
+      - run: python3 tools/test_catalog.py target/debug/nexa
+      - run: node tools/test_learn.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

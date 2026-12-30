@@ -1,4 +1,5 @@
 """Optional JSON adapter for Nexa. Use only local, trusted ONNX models."""
+import copy
 import ctypes as c
 import json
 import math
@@ -147,7 +148,7 @@ def product(a,b,mode,timeout):
     columns=list(zip(*b))
     return [[sum(float(x)*float(y) for x,y in zip(row,col)) for col in columns] for row in a]
 
-def infer(model, mode, timeout):
+def infer(model, mode, timeout, tape=None):
     """Forward pass over bounded dense layers using the selected matrix backend."""
     layers = model["layers"]
     if not isinstance(layers, list) or not 1 <= len(layers) <= 16:
@@ -166,6 +167,8 @@ def infer(model, mode, timeout):
             raise ValueError("network too large")
         width = n
     for layer in layers:
+        if tape is not None:
+            tape.append(batch)
         batch = product(batch, layer["weights"], mode, timeout)
         for i, row in enumerate(batch):
             values = [x+b for x,b in zip(row, layer["bias"])]
@@ -182,20 +185,80 @@ def infer(model, mode, timeout):
         shape(batch)
     return batch
 
+def train(spec, mode, timeout):
+    """Full-batch gradient descent with softmax cross-entropy."""
+    model = copy.deepcopy({"inputs":spec["inputs"],"layers":spec["layers"]})
+    layers = model["layers"]
+    labels = spec["labels"]
+    steps = spec.get("steps", 10)
+    rate = spec.get("learning_rate", 0.1)
+    if type(steps) is not int or not 1 <= steps <= 1000:
+        raise ValueError("steps must be in 1..1000")
+    if type(rate) not in (int,float) or not 0 < rate <= 10:
+        raise ValueError("invalid learning rate")
+    if not isinstance(layers,list) or not 1 <= len(layers) <= 16 or not all(isinstance(x,dict) for x in layers):
+        raise ValueError("invalid dense layers")
+    if layers[-1].get("activation") != "softmax" or any(
+            x.get("activation","linear") not in ("linear","relu") for x in layers[:-1]):
+        raise ValueError("training requires linear or relu hidden layers and softmax output")
+    rows,width = shape(model["inputs"])
+    work = 0
+    for layer in layers:
+        k,n = shape(layer["weights"])
+        if k != width or not isinstance(layer["bias"],list) or shape([layer["bias"]]) != (1,n):
+            raise ValueError("invalid training shape")
+        work += rows*k*n
+        width = n
+    if work*(3*steps+1) > 268435456:
+        raise ValueError("training work limit exceeded")
+    if not isinstance(labels,list) or len(labels)!=rows or any(type(y) is not int or not 0<=y<width for y in labels):
+        raise ValueError("one valid label per row required")
+
+    def transpose(a):
+        return [list(col) for col in zip(*a)]
+
+    losses=[]
+    for step in range(steps+1):
+        tape=[]
+        prob=infer(model,mode,timeout,tape)
+        loss=-math.fsum(math.log(max(p[y],1e-300)) for p,y in zip(prob,labels))/rows
+        losses.append(loss)
+        if step==steps:
+            break
+        delta=[[(v-(j==y))/rows for j,v in enumerate(row)] for row,y in zip(prob,labels)]
+        for index in reversed(range(len(layers))):
+            layer=layers[index]
+            weights=layer["weights"]
+            gradient=product(transpose(tape[index]),delta,mode,timeout)
+            if index:
+                previous=product(delta,transpose(weights),mode,timeout)
+                if layers[index-1].get("activation")=="relu":
+                    previous=[[v if a>0 else 0.0 for v,a in zip(ds,x)]
+                              for ds,x in zip(previous,tape[index])]
+            layer["weights"]=[[w-rate*g for w,g in zip(line,grad)]
+                              for line,grad in zip(weights,gradient)]
+            layer["bias"]=[b-rate*math.fsum(col) for b,col in zip(layer["bias"],zip(*delta))]
+            if index:
+                delta=previous
+    model["loss"]=losses
+    return model
+
 def main():
     if sys.argv[1:]==["_opencl"]:
         a,b=json.load(sys.stdin)
         print(json.dumps(matmul(a,b),allow_nan=False))
         return
     parser=argparse.ArgumentParser()
-    parser.add_argument("mode",choices=["test","matmul","auto","cpu","onnx","infer"])
+    parser.add_argument("mode",choices=["test","matmul","auto","cpu","onnx","infer","train"])
     parser.add_argument("--backend",choices=["cpu","auto","gpu"],default="auto")
     parser.add_argument("model",nargs="?")
     parser.add_argument("--timeout",type=float,default=15)
     args=parser.parse_args()
     if not 0<args.timeout<=300:
         parser.error("timeout must be in (0, 300]")
-    if args.mode=="infer":
+    if args.mode=="train":
+        result=train(json.load(sys.stdin),args.backend,args.timeout)
+    elif args.mode=="infer":
         result=infer(json.load(sys.stdin),args.backend,args.timeout)
     elif args.mode=="onnx":
         if not args.model:

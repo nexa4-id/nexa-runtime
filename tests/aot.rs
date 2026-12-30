@@ -133,6 +133,8 @@ fn branch_targets_inside_and_outside_loop() {
 fn heap_and_worker_parity() {
     let dir = tempfile::tempdir().unwrap();
     for example in [
+        "native",
+        "math",
         "typed-data",
         "worker-basic",
         "values",

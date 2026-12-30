@@ -68,7 +68,7 @@ def main():
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         archive.write(binary, name)
         archive.write(args.vsix, args.vsix.name)
-        for pattern in ["README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
+        for pattern in ["README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
             for path in sorted(root.glob(pattern)):
                 if path.is_file() and not path.is_symlink():
                     archive.write(path, path.relative_to(root))

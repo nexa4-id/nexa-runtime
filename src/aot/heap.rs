@@ -181,8 +181,46 @@ fn append(mut a: Value, v: Value) -> R<Value> {
     Arc::make_mut(items).push(v);
     Ok(a)
 }
+fn finite(x: f64) -> R<Value> {
+    if x.is_finite() {
+        Ok(Float(x))
+    } else {
+        Err("non-finite float")
+    }
+}
 fn library(name: &str, args: &[Value]) -> R<Value> {
     match (name, args) {
+        ("std.math.abs", [Int(i)]) => i.checked_abs().map(Int).ok_or(OVERFLOW),
+        ("std.math.abs", [Float(x)]) => finite(x.abs()),
+        ("std.math.sqrt", [x]) => finite(x.clone().number()?.sqrt()),
+        ("std.math.floor" | "std.math.ceil" | "std.math.round", [Int(x)]) => Ok(Int(*x)),
+        ("std.math.floor", [Float(x)]) => finite(x.floor()),
+        ("std.math.ceil", [Float(x)]) => finite(x.ceil()),
+        ("std.math.round", [Float(x)]) => finite(x.round()),
+        ("std.math.min", [Int(x), Int(y)]) => Ok(Int(*x.min(y))),
+        ("std.math.max", [Int(x), Int(y)]) => Ok(Int(*x.max(y))),
+        ("std.math.min", [a, b]) => finite(a.clone().number()?.min(b.clone().number()?)),
+        ("std.math.max", [a, b]) => finite(a.clone().number()?.max(b.clone().number()?)),
+        ("std.math.pow", [a, b]) => finite(a.clone().number()?.powf(b.clone().number()?)),
+        ("std.math.sigmoid" | "sigmoid", [x]) => finite(1.0 / (1.0 + (-x.clone().number()?).exp())),
+        ("dot" | "std.math.dot" | "std.math.multiply", [Array(a), Array(b)]) => {
+            if a.len() != b.len() {
+                return Err("vector length mismatch");
+            }
+            let mut products = a
+                .iter()
+                .zip(b.iter())
+                .map(|(x, y)| Ok(x.clone().number()? * y.clone().number()?));
+            if name == "std.math.multiply" {
+                array(
+                    products
+                        .map(|p: R<f64>| finite(p?))
+                        .collect::<R<Vec<_>>>()?,
+                )
+            } else {
+                finite(products.try_fold(0.0, |sum, x| Ok(sum + x?))?)
+            }
+        }
         ("std.text.len", [Text(t)]) => Ok(Int(t.chars().count() as i64)),
         ("std.array.len", [Array(a)]) => Ok(Int(a.len() as i64)),
         ("std.map.len", [Map(m)]) => Ok(Int(m.len() as i64)),

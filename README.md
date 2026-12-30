@@ -1,4 +1,6 @@
-# Nexa Runtime 0.21.0-alpha.1
+# Nexa Runtime 0.22.0-alpha.1
+
+Start with [0.22 performance, native math, training and database export](docs/recovery-0.22.md). Run `nexa registry catalog/dist 7878` and open [Learn Nexa](http://127.0.0.1:7878/learn.html).
 
 Read the [0.21 guide](docs/production-0.21.md) for task collection, dense neural inference, the WebSocket gateway, SQLite metrics and publisher permissions.
 

@@ -1,6 +1,6 @@
 # Release requirements
 
-0.21.0-alpha.1 is an experimental build. It carries no production or long-term compatibility guarantee.
+0.22.0-alpha.1 is an experimental build. It carries no production or long-term compatibility guarantee.
 
 ## Compatibility and contributions
 
@@ -20,6 +20,9 @@ python tools/test_cluster.py target/release/nexa
 python tools/test_accelerate.py
 npm ci --prefix tools/gateway --ignore-scripts --no-audit
 python tools/test_production.py target/release/nexa
+node tools/test_learn.cjs
+python tools/test_metrics.py
+python tools/check_candidate.py target/release/nexa .
 ```
 
 Append .exe on Windows. The mutation smoke test compiles 6,144 deterministic edits in dynamic and strict modes without executing mutated code. It complements sustained coverage-guided fuzzing. It does not establish memory safety.
