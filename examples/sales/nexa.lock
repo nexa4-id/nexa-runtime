@@ -1,0 +1,9 @@
+{
+  "receipt": {
+    "source": {
+      "version": "1.0.0",
+      "path": "lib/receipt.nx"
+    },
+    "sha256": "cb2aecda7ef04cd35ad17223923ceaa9ec5d1339c2b59a611710134b9e18d0a5"
+  }
+}

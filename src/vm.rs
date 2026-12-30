@@ -1,95 +1,333 @@
 use crate::compiler::Instruction;
+use crate::value::Value;
 use crate::worker::{TaskHandle, WorkerError, WorkerPool};
 use std::collections::HashMap;
+use std::sync::Arc;
 
-type Functions = HashMap<String, (Vec<String>, Vec<Instruction>)>;
+mod integer;
+mod trace;
 
-pub struct Vm { pool: WorkerPool, output: Vec<String> }
+#[derive(Default)]
+struct Tasks {
+    next: usize,
+    pending: HashMap<usize, TaskHandle<Value>>,
+}
+impl Tasks {
+    // Never recycle identifiers: aliases of consumed handles must stay invalid.
+    fn insert(&mut self, handle: TaskHandle<Value>) -> Result<usize, String> {
+        let id = self.next;
+        self.next = id.checked_add(1).ok_or("task identifier overflow")?;
+        self.pending.insert(id, handle);
+        Ok(id)
+    }
+}
+
+struct Function {
+    arity: usize,
+    code: Vec<Instruction>,
+    native: trace::Specializations,
+}
+impl Function {
+    fn new(arity: usize, code: Vec<Instruction>) -> Self {
+        Self {
+            arity,
+            code,
+            native: Default::default(),
+        }
+    }
+}
+struct Functions {
+    entries: HashMap<String, Function>,
+    jit: Option<Arc<trace::Engine>>,
+}
+#[derive(Debug, Default, Clone, Copy)]
+pub struct JitStats {
+    pub compiled: usize,
+    pub functions: usize,
+    pub floats: usize,
+    pub simd_pairs: usize,
+    pub disk_hits: usize,
+    pub disk_writes: usize,
+    pub disk_rejects: usize,
+    pub hits: usize,
+    pub completed: usize,
+    pub bailouts: usize,
+    pub fallback: usize,
+}
+pub struct Vm {
+    pool: WorkerPool,
+    jit: Option<Arc<trace::Engine>>,
+    output: Vec<String>,
+}
 impl Vm {
     pub fn new(workers: usize) -> Result<Self, WorkerError> {
-        Ok(Self { pool: WorkerPool::new(workers)?, output: Vec::new() })
+        Ok(Self {
+            pool: WorkerPool::new(workers)?,
+            jit: None,
+            output: Vec::new(),
+        })
+    }
+    pub fn with_jit(workers: usize) -> Result<Self, WorkerError> {
+        let mut vm = Self::new(workers)?;
+        vm.jit = Some(Arc::default());
+        Ok(vm)
+    }
+    pub fn with_jit_cache(
+        workers: usize,
+        path: impl Into<std::path::PathBuf>,
+    ) -> Result<Self, WorkerError> {
+        let mut vm = Self::new(workers)?;
+        vm.jit = Some(Arc::new(trace::Engine::persistent(path.into())));
+        Ok(vm)
+    }
+    pub fn jit_stats(&self) -> JitStats {
+        self.jit
+            .as_ref()
+            .map(|engine| engine.stats())
+            .unwrap_or_default()
     }
     pub fn run(&mut self, code: &[Instruction]) -> Result<&[String], String> {
+        self.run_input(code, "null")
+    }
+    pub fn run_input(&mut self, code: &[Instruction], input: &str) -> Result<&[String], String> {
         self.output.clear();
-        let mut functions = Functions::new();
+        let mut functions = HashMap::new();
+        functions.insert(
+            "input".into(),
+            Function::new(
+                0,
+                vec![
+                    Instruction::Text(input.into()),
+                    Instruction::Call("json_parse".into(), 1),
+                ],
+            ),
+        );
         for instruction in code {
             if let Instruction::DefineFunction(name, params, body) = instruction {
-                if functions.insert(name.clone(), (params.clone(), body.clone())).is_some() {
+                if functions
+                    .insert(name.clone(), Function::new(params.len(), body.clone()))
+                    .is_some()
+                {
                     return Err(format!("duplicate function '{name}'"));
                 }
             }
         }
-        let (params, main) = functions.get("main").ok_or("missing main function")?;
-        if !params.is_empty() { return Err("main function must not take parameters".into()); }
-        let (mut tasks, mut stack) = (Vec::new(), Vec::new());
-        Self::execute(main, &mut stack, &mut Vec::new(), &mut tasks, &self.pool, &functions, &mut self.output)?;
+        let functions = Arc::new(Functions {
+            entries: functions,
+            jit: self.jit.clone(),
+        });
+        let main = functions
+            .entries
+            .get("main")
+            .ok_or("missing main function")?;
+        if main.arity != 0 {
+            return Err("main function must not take parameters".into());
+        }
+        let (mut tasks, mut stack) = (Tasks::default(), Vec::new());
+        Self::execute(
+            &main.code,
+            &mut stack,
+            &mut Vec::new(),
+            &mut tasks,
+            Some(&self.pool),
+            &functions,
+            &mut self.output,
+        )?;
         Ok(&self.output)
     }
-    fn execute(code: &[Instruction], stack: &mut Vec<i64>, locals: &mut Vec<i64>,
-        tasks: &mut Vec<Option<TaskHandle<i64>>>, pool: &WorkerPool, functions: &Functions,
-        output: &mut Vec<String>) -> Result<(), String> {
+    fn execute(
+        code: &[Instruction],
+        stack: &mut Vec<Value>,
+        locals: &mut Vec<Value>,
+        tasks: &mut Tasks,
+        pool: Option<&WorkerPool>,
+        functions: &Arc<Functions>,
+        output: &mut Vec<String>,
+    ) -> Result<(), String> {
         let mut pc = 0;
+        let mut offset = None;
+        let mut back_edge = usize::MAX;
+        let mut visits = 0u8;
         while pc < code.len() {
             match &code[pc] {
-                Instruction::Const(value) => stack.push(*value),
-                Instruction::Load(slot) => stack.push(*locals.get(*slot).ok_or("invalid local slot")?),
+                Instruction::Float(n) => stack.push(Value::Float(*n)),
+                Instruction::Neg => {
+                    let v = stack.pop().ok_or("missing operand")?;
+                    stack.push(Value::Int(0).binary(&Instruction::Sub, v)?);
+                }
+                Instruction::Array(count) => {
+                    let start = stack
+                        .len()
+                        .checked_sub(*count)
+                        .ok_or("missing array items")?;
+                    let items = stack
+                        .drain(start..)
+                        .map(Value::json)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    stack.push(Value::Data(serde_json::Value::Array(items).into()));
+                }
+                Instruction::Const(value) => stack.push(Value::Int(*value)),
+                Instruction::Text(s) => stack.push(Value::Text(s.as_str().into())),
+                Instruction::Bool(b) => stack.push(Value::Bool(*b)),
+                Instruction::Offset(pos) => offset = Some(*pos),
+                Instruction::Load(slot) => {
+                    if let Some(next) = integer::step(code, pc, locals) {
+                        pc = next;
+                        continue;
+                    }
+                    stack.push(locals.get(*slot).ok_or("invalid local slot")?.clone())
+                }
                 Instruction::Store(slot) => {
                     let value = stack.pop().ok_or("stack underflow")?;
-                    if *slot >= locals.len() { locals.resize(slot + 1, 0); }
+                    if *slot >= locals.len() {
+                        locals.resize(slot + 1, Value::Int(0));
+                    }
                     locals[*slot] = value;
                 }
-                Instruction::Add | Instruction::Sub | Instruction::Mul | Instruction::Div |
-                Instruction::Eq | Instruction::Ne | Instruction::Lt | Instruction::Le |
-                Instruction::Gt | Instruction::Ge => {
+                Instruction::Add
+                | Instruction::Sub
+                | Instruction::Mul
+                | Instruction::Div
+                | Instruction::Eq
+                | Instruction::Ne
+                | Instruction::Lt
+                | Instruction::Le
+                | Instruction::Gt
+                | Instruction::Ge => {
                     let right = stack.pop().ok_or("stack underflow")?;
                     let left = stack.pop().ok_or("stack underflow")?;
-                    let value = match &code[pc] {
-                        Instruction::Add => left.checked_add(right), Instruction::Sub => left.checked_sub(right),
-                        Instruction::Mul => left.checked_mul(right),
-                        Instruction::Div => if right == 0 { None } else { left.checked_div(right) },
-                        Instruction::Eq => Some((left == right) as i64), Instruction::Ne => Some((left != right) as i64),
-                        Instruction::Lt => Some((left < right) as i64), Instruction::Le => Some((left <= right) as i64),
-                        Instruction::Gt => Some((left > right) as i64), Instruction::Ge => Some((left >= right) as i64),
-                        _ => None,
-                    }.ok_or("arithmetic overflow or division by zero")?;
+                    let value =
+                        left.binary(&code[pc], right)
+                            .map_err(|err| match offset.take() {
+                                Some(pos) => format!("{err} at offset {pos}"),
+                                None => err,
+                            })?;
                     stack.push(value);
                 }
-                Instruction::Print => output.push(stack.pop().ok_or("stack underflow")?.to_string()),
-                Instruction::Pop => { stack.pop().ok_or("stack underflow")?; }
-                Instruction::Jump(target) => { pc = *target; continue; }
+                Instruction::Print => output.push(stack.pop().ok_or("stack underflow")?.render()?),
+                Instruction::Pop => {
+                    stack.pop().ok_or("stack underflow")?;
+                }
+                Instruction::Jump(target) => {
+                    if *target < pc {
+                        if back_edge != pc {
+                            back_edge = pc;
+                            visits = 0;
+                        }
+                        visits = visits.saturating_add(1);
+                        if visits == 16 {
+                            if let Some(exit) =
+                                trace::run(code, *target, pc, locals, functions.jit.as_deref())
+                            {
+                                pc = exit;
+                                continue;
+                            }
+                        }
+                    }
+                    pc = *target;
+                    continue;
+                }
                 Instruction::JumpIfFalse(target) => {
-                    if stack.pop().ok_or("stack underflow")? == 0 { pc = *target; continue; }
+                    if !stack.pop().ok_or("stack underflow")?.condition()? {
+                        pc = *target;
+                        continue;
+                    }
                 }
                 Instruction::Call(name, argc) => {
-                    let (params, body) = functions.get(name).ok_or_else(|| format!("unknown function '{name}'"))?;
-                    if params.len() != *argc { return Err(format!("function '{name}' expects {} argument(s), got {argc}", params.len())); }
-                    let start = stack.len().checked_sub(*argc).ok_or("stack underflow in function call")?;
+                    let Some(function) = functions.entries.get(name) else {
+                        let start = stack.len().checked_sub(*argc).ok_or("missing arguments")?;
+                        let args = stack.split_off(start);
+                        stack.push(crate::stdlib::call(name, args)?);
+                        pc += 1;
+                        continue;
+                    };
+                    if function.arity != *argc {
+                        return Err(format!(
+                            "function '{name}' expects {} argument(s), got {argc}",
+                            function.arity
+                        ));
+                    }
+                    let start = stack
+                        .len()
+                        .checked_sub(*argc)
+                        .ok_or("stack underflow in function call")?;
+                    if let Some(engine) = functions.jit.as_deref() {
+                        if let Some(value) =
+                            function
+                                .native
+                                .call(engine, &function.code, &stack[start..])
+                        {
+                            stack.truncate(start);
+                            stack.push(value);
+                            pc += 1;
+                            continue;
+                        }
+                    }
                     let mut frame = stack.split_off(start);
                     let mut result = Vec::new();
-                    Self::execute(body, &mut result, &mut frame, tasks, pool, functions, output)?;
-                    stack.push(result.pop().unwrap_or(0));
+                    Self::execute(
+                        &function.code,
+                        &mut result,
+                        &mut frame,
+                        tasks,
+                        pool,
+                        functions,
+                        output,
+                    )?;
+                    stack.push(result.pop().unwrap_or(Value::Int(0)));
                 }
                 Instruction::Return => return Ok(()),
                 Instruction::Submit(body) => {
-                    let captures = locals.clone();
+                    // Task indices are valid only within the submitting VM's task table.
+                    let mut captures = locals.clone();
+                    for v in &mut captures {
+                        if matches!(v, Value::Task(_)) {
+                            *v = Value::UnavailableTask;
+                        }
+                    }
                     let task_code = body.clone();
-                    let function_table = functions.clone();
-                    let handle = pool.submit(move || {
-                        let nested_pool = WorkerPool::new(1)?;
-                        let (mut task_stack, mut task_handles, mut ignored_output) = (Vec::new(), Vec::new(), Vec::new());
+                    let function_table = Arc::clone(functions);
+                    let job = move || {
+                        let (mut task_stack, mut task_handles, mut ignored_output) =
+                            (Vec::new(), Tasks::default(), Vec::new());
                         let mut task_locals = captures;
-                        Self::execute(&task_code, &mut task_stack, &mut task_locals, &mut task_handles,
-                            &nested_pool, &function_table, &mut ignored_output)
-                            .map_err(WorkerError::TaskFailed)?;
-                        task_stack.pop().ok_or_else(|| WorkerError::TaskFailed("worker block produced no value".into()))
-                    }).map_err(|error| error.to_string())?;
-                    tasks.push(Some(handle));
-                    stack.push((tasks.len() - 1) as i64);
+                        Self::execute(
+                            &task_code,
+                            &mut task_stack,
+                            &mut task_locals,
+                            &mut task_handles,
+                            None,
+                            &function_table,
+                            &mut ignored_output,
+                        )
+                        .map_err(WorkerError::TaskFailed)?;
+                        match task_stack.pop() {
+                            Some(Value::Task(_) | Value::UnavailableTask) => {
+                                Err(WorkerError::TaskFailed(
+                                    "cannot transfer task handles between workers".into(),
+                                ))
+                            }
+                            Some(value) => Ok(value),
+                            None => Err(WorkerError::TaskFailed(
+                                "worker block produced no value".into(),
+                            )),
+                        }
+                    };
+                    let handle = match pool {
+                        Some(p) => p.submit(job).map_err(|error| error.to_string())?,
+                        None => TaskHandle::ready(job()),
+                    };
+                    stack.push(Value::Task(tasks.insert(handle)?));
                 }
                 Instruction::Wait => {
                     let raw = stack.pop().ok_or("stack underflow")?;
-                    let index = usize::try_from(raw).map_err(|_| "invalid task handle")?;
-                    let handle = tasks.get_mut(index).and_then(Option::take).ok_or("invalid or reused task handle")?;
+                    let Value::Task(index) = raw else {
+                        return Err("invalid task handle".into());
+                    };
+                    let handle = tasks
+                        .pending
+                        .remove(&index)
+                        .ok_or("invalid or reused task handle")?;
                     stack.push(handle.wait().map_err(|error| error.to_string())?);
                 }
                 Instruction::DefineFunction(..) => {}

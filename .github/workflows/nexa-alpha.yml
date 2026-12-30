@@ -1,0 +1,48 @@
+name: Nexa alpha
+on:
+  push:
+    branches: [main, 'feature/nexa-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo check --locked --all-targets
+      - run: cargo test --locked --all-targets
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo build --locked --release
+      - run: cargo run --locked --release -- run examples/classify.nx --input examples/features.json
+      - run: cargo run --locked --release -- install --locked
+        working-directory: examples/sales
+      - run: cargo run --locked --release -- run
+        working-directory: examples/sales
+      - if: runner.os != 'macOS'
+        run: cargo run --locked --release -- jit examples/native.nx --stats --bench
+      - if: runner.os != 'macOS'
+        run: cargo test --locked --release --test simd --test nexajit --test native_functions
+      - if: runner.os != 'macOS'
+        run: cargo run --locked --release -- jit examples/simd.nx --stats --bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexa-${{ matrix.os }}
+          path: |
+            target/release/nexa
+            target/release/nexa.exe
+            README.md
+            docs/
+            examples/
+          if-no-files-found: error

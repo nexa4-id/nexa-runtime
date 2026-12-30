@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nexa Packages</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192e32;background:#f5f7f6;font:1rem/1.55 system-ui,sans-serif}
+.wrap{width:min(1110px,92%);margin:auto}header{background:#102b30;color:white}nav,.line{display:flex;align-items:center;gap:1rem;justify-content:space-between;flex-wrap:wrap}
+nav{padding:1.4rem 0;border-bottom:1px solid #355057}nav strong{display:flex;align-items:center;gap:.75rem;font-size:1.15rem}nav a{color:#b2eee2;text-decoration:none;font-size:.94rem}
+h1{font-size:clamp(2.2rem,5vw,3.7rem);line-height:1.05;letter-spacing:-.05em;margin:0 0 1rem}h2,h3{letter-spacing:-.035em;margin:0}h2{font-size:2rem}h3{font-size:1.2rem}
+.hero{padding:2.6rem 0 2.3rem;display:grid;grid-template-columns:1fr 150px;align-items:center}.hero p{color:#bad4d5;margin:0 0 1.4rem}
+input,select,button{font:inherit;color:inherit;border-radius:.5rem;border:1px solid #d6dfdc;background:white;padding:.65rem .9rem}input{width:min(640px,100%);padding:.95rem 1rem;color:#173338}button,select{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #ffac43}
+main{display:grid;grid-template-columns:31% 1fr;gap:1.4rem;padding:2rem 0}article,aside{min-width:0}article{background:white;border:1px solid #dae2df;border-radius:1rem;padding:clamp(1rem,3vw,2rem)}
+#list{display:grid;gap:.55rem;margin-top:1rem}#list button{display:block;width:100%;text-align:left;padding:1rem}#list button:hover{border-color:#209078}#list button[aria-current=true]{background:#daf5eb;border-color:#168267;color:#105d50}small,#count{font-size:.88rem;color:#4a6161}#list small{display:block;margin-top:.3rem}
+pre,code{font: .94rem/1.6 Consolas,monospace;overflow-wrap:anywhere}pre{padding:1rem;background:#edf4f2;white-space:pre-wrap;border-radius:.5rem}
+.install{display:flex;align-items:center;justify-content:space-between;gap:.8rem;background:#102b30;color:#adf5dc;border-radius:.6rem;padding:1rem}.install button{color:#122f2a;background:#9debcf;border:0;font-size:.9rem}
+.tabs{display:flex;gap:1rem;margin-top:1.5rem;border-bottom:1px solid #dce5e2;flex-wrap:wrap}.tabs button{border:0;border-radius:0;padding:.65rem 0;background:none}.tabs [aria-pressed=true]{font-weight:650;color:#006a54;border-bottom:3px solid}
+section{padding:1.1rem 0;border-bottom:1px solid #e4eae8}section code{color:#006951;font-weight:bold}section p{margin:.45rem 0}footer{padding-bottom:3rem}footer a{color:#006951}
+@media(max-width:720px){main{grid-template-columns:1fr}.hero{grid-template-columns:1fr}.hero svg{display:none}#list{display:flex;overflow:auto;padding-bottom:.6rem}#list button{min-width:155px}#list small{display:none}.tabs{gap:.75rem}.install{flex-wrap:wrap}}
+</style></head><body>
+<header><div class="wrap"><nav><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28V5l24 22V4" stroke="#89f2c6" stroke-width="6" fill="none"/></svg>Nexa Packages</strong><a href="index.json">Registry JSON</a></nav>
+<div class="hero"><div><h1>Package explorer</h1><p>Find Nexa libraries, inspect their source and read the API.</p><input type="search" id="search" aria-label="Search packages and functions" placeholder="Search packages and functions…" autocomplete="off"></div>
+<svg aria-hidden="true" viewBox="0 0 140 148" fill="none" stroke="#8aefc8" stroke-width="2"><path d="M70 8 130 40 70 72 10 40Z" fill="#255b56"/><path d="M10 40V106L70 138V72M70 138L130 106V40M10 62L70 94L130 62M10 84L70 116L130 84M40 24L100 56M100 24L40 56" /><path fill="#b2f8cb" d="M70 40 100 56 70 72 40 56Z"/></svg></div></div></header>
+<main class="wrap"><aside><b id="count" aria-live="polite">Loading packages…</b><div id="list"></div></aside>
+<article id="panel" hidden><div class="line"><h2 id="title"></h2><select id="versions" aria-label="Version"></select></div><p id="desc"></p>
+<div class="install"><code id="cmd"></code><button id="copy">Copy</button></div>
+<div class="tabs"><button>API</button><button>Source</button><button>Dependencies</button></div><div id="content"></div></article></main>
+<footer class="wrap"><small>CLI registry address · </small><code id="base"></code></footer>
+<script>
+const $=id=>document.getElementById(id),tabs=[...document.querySelectorAll('.tabs button')];
+function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+let items=[],active='',tab=0;
+$('base').textContent=new URL('.',location.href).href;
+function render(){
+ const p=items.find(p=>p.name===active&&p.version===$('versions').value);
+ if(!p)return;
+ $('desc').textContent=p.description;$('cmd').textContent='nexa install '+p.name+'@'+p.version;
+ $('copy').textContent='Copy';const c=$('content');c.replaceChildren();
+ tabs.forEach((t,i)=>t.setAttribute('aria-pressed',i===tab));
+ if(tab===0){add(c,'pre','import "pkg:'+p.name+'";');for(const entry of p.api){const row=add(c,'section','');add(row,'code',entry.signature);add(row,'p',entry.description)}}
+ if(tab===1)add(c,'pre',p.source);
+ if(tab===2){const deps=Object.entries(p.requires);if(!deps.length)add(c,'p','No dependencies.');for(const [n,v]of deps){add(c,'section',n+'  '+v)}}
+}
+function choose(name){
+ active=name;$('panel').hidden=!name;if(!name)return;
+ $('title').textContent=name;$('versions').replaceChildren();
+ for(const p of items.filter(x=>x.name===name))add($('versions'),'option',p.version);
+ for(const b of $('list').children)b.setAttribute('aria-current',b.dataset.name===name);
+ render();
+}
+function filter(){
+ const q=$('search').value.toLowerCase().trim();const names=new Set();$('list').replaceChildren();
+ for(const p of items){
+ if(names.has(p.name)||![p.name,p.description,...p.api.map(a=>a.signature)].join(' ').toLowerCase().includes(q))continue;
+ names.add(p.name);const b=add($('list'),'button','');b.dataset.name=p.name;add(b,'b',p.name);add(b,'small',p.description);b.onclick=()=>choose(p.name);
+ }
+ $('count').textContent=names.size?names.size+' package'+(names.size===1?'':'s'):(q?'No matching packages':'No packages published yet');
+ choose(names.has(active)?active:[...names][0]);
+}
+tabs.forEach((t,i)=>t.onclick=()=>{tab=i;render()});
+$('versions').onchange=render;$('search').oninput=filter;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cmd').textContent);$('copy').textContent='Copied'}catch{window.getSelection().selectAllChildren($('cmd'));$('copy').textContent='Selected'}};
+fetch('index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{items=data.sort((a,b)=>a.name.localeCompare(b.name)||b.version.localeCompare(a.version,'en',{numeric:true}));filter()}).catch(()=>{$('count').textContent='Unable to load the registry. Check the server and reload.'})
+</script></body></html>

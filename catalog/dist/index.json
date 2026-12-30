@@ -1,0 +1,68 @@
+[
+  {
+    "name": "numbers",
+    "description": "Numeric helpers for prices, totals and measurements.",
+    "version": "1.0.0",
+    "requires": {},
+    "source": "/// Return the arithmetic mean of a nonempty numeric array.\nfn average(values) {\n    return std.convert.float(std.array.sum(values)) / std.array.len(values);\n}\n\n/// Keep a number within an inclusive interval.\nfn clamp(value, low, high) {\n    return std.math.min(high, std.math.max(low, value));\n}\n",
+    "api": [
+      {
+        "signature": "fn average(values)",
+        "description": "Return the arithmetic mean of a nonempty numeric array."
+      },
+      {
+        "signature": "fn clamp(value, low, high)",
+        "description": "Keep a number within an inclusive interval."
+      }
+    ]
+  },
+  {
+    "name": "metrics",
+    "description": "Summarize a batch of observations in one call.",
+    "version": "1.0.0",
+    "requires": {
+      "numbers": "^1.0"
+    },
+    "source": "/// Summarize a nonempty array as a map of count and mean.\nfn summarize(values) {\n    let record = std.map.put(std.map.empty(), \"count\", std.array.len(values));\n    return std.map.put(record, \"mean\", average(values));\n}\n",
+    "api": [
+      {
+        "signature": "fn summarize(values)",
+        "description": "Summarize a nonempty array as a map of count and mean."
+      }
+    ]
+  },
+  {
+    "name": "labels",
+    "description": "Normalize labels and build simple URL slugs.",
+    "version": "1.0.0",
+    "requires": {},
+    "source": "/// Lowercase a label, trim whitespace and replace spaces with dashes.\nfn slug(label) {\n    return std.text.replace(std.text.lower(std.text.trim(label)), \" \", \"-\");\n}\n\n/// Wrap a label in square brackets.\nfn badge(label) {\n    return \"[\" + std.text.trim(label) + \"]\";\n}\n",
+    "api": [
+      {
+        "signature": "fn slug(label)",
+        "description": "Lowercase a label, trim whitespace and replace spaces with dashes."
+      },
+      {
+        "signature": "fn badge(label)",
+        "description": "Wrap a label in square brackets."
+      }
+    ]
+  },
+  {
+    "name": "vectors",
+    "description": "Calculate squared length and a binary logistic score.",
+    "version": "1.0.0",
+    "requires": {},
+    "source": "/// Return the dot product of a vector with itself.\nfn norm_squared(values) {\n    return std.math.dot(values, values);\n}\n\n/// Evaluate a logistic model with an intercept.\nfn probability(features, weights, bias) {\n    return std.math.sigmoid(std.math.dot(features, weights) + bias);\n}\n",
+    "api": [
+      {
+        "signature": "fn norm_squared(values)",
+        "description": "Return the dot product of a vector with itself."
+      },
+      {
+        "signature": "fn probability(features, weights, bias)",
+        "description": "Evaluate a logistic model with an intercept."
+      }
+    ]
+  }
+]

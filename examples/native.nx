@@ -1,0 +1,10 @@
+fn scale(x, factor) {
+    let scaled = x * factor;
+    return scaled + 2;
+}
+
+fn main() {
+    print(scale(5, 3));
+    print(scale(1.25, 2.0));
+    print(std.math.dot([1, 2, 3, 4, 5], [2, 2, 2, 2, 2]));
+}

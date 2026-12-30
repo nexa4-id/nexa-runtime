@@ -1,0 +1,7 @@
+import "pkg:receipt";
+
+fn main() {
+    let prices = [12000, 8500, 19500];
+    let job = worker.submit { receipt("  nexa  ", prices) };
+    print(std.json.stringify(worker.wait(job)));
+}

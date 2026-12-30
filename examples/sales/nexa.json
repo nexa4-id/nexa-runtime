@@ -1,0 +1,10 @@
+{
+  "name": "sales",
+  "version": "0.1.0",
+  "dependencies": {
+    "receipt": {
+      "version": "1.0.0",
+      "path": "lib/receipt.nx"
+    }
+  }
+}

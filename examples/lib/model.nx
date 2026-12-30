@@ -1,0 +1,7 @@
+struct Prediction { score, positive }
+
+fn predict(features) {
+    let weights = [0.5, -0.25];
+    let score = sigmoid(dot(features, weights));
+    return Prediction(score, score >= 0.5);
+}

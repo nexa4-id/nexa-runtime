@@ -1,0 +1,4 @@
+import "pkg:metrics";
+fn main() {
+    print(std.json.stringify(summarize([10, 20, 30])));
+}

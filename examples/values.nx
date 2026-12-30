@@ -1,0 +1,16 @@
+fn greet(name) {
+    return "Halo, " + name + "!";
+}
+
+fn main() {
+    let name = "Nexa";
+    let greeting = worker.submit { greet(name) };
+    name = "Dunia";
+    let ready = worker.submit { name == "Dunia" };
+    if (worker.wait(ready)) {
+        print(worker.wait(greeting));
+        print(greet(name));
+    }
+    print(true);
+    print(6 * 7 == 42);
+}

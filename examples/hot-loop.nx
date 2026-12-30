@@ -1,0 +1,13 @@
+fn sum_to(n) {
+    let i = 0;
+    let total = 0;
+    while (i < n) {
+        i = i + 1;
+        total = total + i;
+    }
+    return total;
+}
+
+fn main() {
+    print(sum_to(1000000));
+}

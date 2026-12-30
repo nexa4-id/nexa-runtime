@@ -1,0 +1,62 @@
+use nexa_runtime::{compiler, Vm};
+fn compare(body: &str, args: &str, pairs: usize, error: bool) {
+    let src = format!("fn f(p,a,b,c,d){{{body}}}fn main(){{print(f({args}));}}");
+    let code = compiler::compile(&src).unwrap();
+    let mut vm = Vm::new(1).unwrap();
+    let mut jit = Vm::with_jit(1).unwrap();
+    let expected = vm.run(&code);
+    assert_eq!(expected.is_err(), error);
+    assert_eq!(jit.run(&code), expected, "{src}");
+    if cfg!(nexa_native) {
+        let stats = jit.jit_stats();
+        assert_eq!(stats.simd_pairs, pairs, "{src}");
+        assert_eq!(stats.bailouts, usize::from(error));
+        assert_eq!(stats.floats, usize::from(!error));
+    }
+}
+const ARGS: &str = "0.0,7.25,-3.5,2.5,8.0";
+#[test]
+fn unaligned_sources_and_destination() {
+    for op in ["+", "-", "*", "/"] {
+        compare(
+            &format!("let u=a{op}c;let v=b{op}d;return u-v;"),
+            ARGS,
+            1,
+            false,
+        );
+    }
+}
+#[test]
+fn dependencies_do_not_pack() {
+    compare("let u=d+a;let v=u+b;return u-v;", ARGS, 0, false);
+    compare("let u=a*c;let v=b+d;return u-v;", ARGS, 0, false);
+    compare("let u=a*d;let v=b*c;return u-v;", ARGS, 0, false);
+}
+#[test]
+fn pair_chain_uses_both_lanes() {
+    compare(
+        "let u=a*c;let v=b*d;let x=u+a;let y=v+b;return x-y;",
+        ARGS,
+        2,
+        false,
+    );
+}
+#[test]
+fn invalid_lane_replays_first_error() {
+    for args in [
+        "0.0,1.0,2.0,0.0,1.0",
+        "0.0,1.0,2.0,1.0,0.0",
+        "0.0,1.0,2.0,0.0,0.0",
+    ] {
+        compare("let x=a/c;let y=b/d;return x+p;", args, 0, true);
+    }
+}
+#[test]
+fn final_slot_is_in_bounds() {
+    let mut body = String::new();
+    for i in 0..25 {
+        body += &format!("let v{i}=a+c;");
+    }
+    body += "let x=a*c;let y=b*d;return y;";
+    compare(&body, ARGS, 1, false);
+}

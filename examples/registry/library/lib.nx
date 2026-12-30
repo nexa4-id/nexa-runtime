@@ -1,0 +1,4 @@
+/// Greet someone by name.
+fn greet(name) {
+    return "Halo, " + std.text.trim(name) + "!";
+}
