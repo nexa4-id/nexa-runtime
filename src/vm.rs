@@ -5,10 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod integer;
+mod memory;
+pub use memory::MemoryProfile;
 mod trace;
 
 #[derive(Default)]
 struct Tasks {
+    profile: Option<MemoryProfile>,
     next: usize,
     pending: HashMap<usize, TaskHandle<Value>>,
 }
@@ -55,6 +58,7 @@ pub struct JitStats {
     pub fallback: usize,
 }
 pub struct Vm {
+    profile: Option<MemoryProfile>,
     pool: WorkerPool,
     jit: Option<Arc<trace::Engine>>,
     output: Vec<String>,
@@ -63,6 +67,7 @@ impl Vm {
     pub fn new(workers: usize) -> Result<Self, WorkerError> {
         Ok(Self {
             pool: WorkerPool::new(workers)?,
+            profile: None,
             jit: None,
             output: Vec::new(),
         })
@@ -86,6 +91,12 @@ impl Vm {
         engine.simd = simd;
         vm.jit = Some(Arc::new(engine));
         Ok(vm)
+    }
+    pub fn enable_profile(&mut self) {
+        self.profile = Some(MemoryProfile::default());
+    }
+    pub fn take_profile(&mut self) -> Option<MemoryProfile> {
+        self.profile.take()
     }
     pub fn jit_stats(&self) -> JitStats {
         self.jit
@@ -131,7 +142,8 @@ impl Vm {
             return Err("main function must not take parameters".into());
         }
         let (mut tasks, mut stack) = (Tasks::default(), Vec::new());
-        Self::execute(
+        tasks.profile = self.profile.take();
+        let outcome = Self::execute(
             &main.code,
             &mut stack,
             &mut Vec::new(),
@@ -139,7 +151,9 @@ impl Vm {
             Some(&self.pool),
             &functions,
             &mut self.output,
-        )?;
+        );
+        self.profile = tasks.profile.take();
+        outcome?;
         Ok(&self.output)
     }
     fn execute(
@@ -159,6 +173,9 @@ impl Vm {
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
         while pc < code.len() {
+            if let (Some(p), Some(v)) = (&mut tasks.profile, stack.last()) {
+                p.observe(v);
+            }
             match &code[pc] {
                 Instruction::Float(n) => stack.push(Value::Float(*n)),
                 Instruction::Neg => {
@@ -197,7 +214,17 @@ impl Vm {
                         pc = next;
                         continue;
                     }
-                    stack.push(locals.get(*slot).ok_or("invalid local slot")?.clone())
+                    let v = locals.get_mut(*slot).ok_or("invalid local slot")?;
+                    if matches!(v, Value::Data(_) | Value::Text(_) | Value::Closure(..))
+                        && memory::last_use(code, pc, *slot)
+                    {
+                        if let Some(p) = &mut tasks.profile {
+                            p.early_releases += 1;
+                        }
+                        stack.push(std::mem::replace(v, Value::Int(0)));
+                    } else {
+                        stack.push(v.clone());
+                    }
                 }
                 Instruction::Store(slot) | Instruction::Reassign(slot) => {
                     let value = stack.pop().ok_or("stack underflow")?;
@@ -352,12 +379,8 @@ impl Vm {
                     result.clear();
                 }
                 Instruction::Closure(n, arity, body) => {
-                    let mut captured = locals.get(..*n).ok_or("invalid capture")?.to_vec();
-                    for x in &mut captured {
-                        if matches!(x, Value::Task(_)) {
-                            *x = Value::UnavailableTask;
-                        }
-                    }
+                    let captured =
+                        memory::capture(locals.get(..*n).ok_or("invalid capture")?, body);
                     stack.push(Value::Closure(*arity, Arc::clone(body), captured.into()));
                 }
                 Instruction::Invoke(slot, argc) => {
@@ -402,12 +425,7 @@ impl Vm {
                 }
                 Instruction::Submit(body) => {
                     // Task indices are valid only within the submitting VM's task table.
-                    let mut captures = locals.clone();
-                    for v in &mut captures {
-                        if matches!(v, Value::Task(_)) {
-                            *v = Value::UnavailableTask;
-                        }
-                    }
+                    let captures = memory::capture(locals, body);
                     let task_code = body.clone();
                     let function_table = Arc::clone(functions);
                     let job = move || {

@@ -9,8 +9,8 @@ impl Int {
     fn condition(self) -> R<bool> {
         Ok(self.0 != 0)
     }
-    fn render(self) -> String {
-        self.0.to_string()
+    fn render(self) -> R<String> {
+        Ok(self.0.to_string())
     }
 }
 macro_rules! arithmetic {

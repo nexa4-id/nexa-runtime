@@ -10,7 +10,7 @@ python tools/install.py
 
 Add the printed bin directory to PATH. Defaults are %LOCALAPPDATA%/Nexa/bin on Windows and ~/.local/bin on Unix. Use `--prefix DIRECTORY` to choose a different installation root. Remove the installed binary to uninstall it. For source checkouts, run `cargo build --release --locked` and use the executable under target/release.
 
-See [native builds](native-0.19.md) for the optional scalar AOT backend in 0.19.
+See [native applications and memory profiling](native-0.20.md) for AOT support and the VM retention counters.
 
 ## Try the CLI
 

@@ -114,6 +114,11 @@ pub struct Record {
     fields: Arc<Vec<(Name, Type)>>,
 }
 impl Record {
+    pub fn resolved_fields(&self) -> impl Iterator<Item = (&str, Type)> {
+        self.fields
+            .iter()
+            .map(|(name, ty)| (name.as_str(), ty.substitute(&self.args)))
+    }
     fn field(&self, key: &str) -> Option<Type> {
         self.fields
             .iter()

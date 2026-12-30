@@ -1,5 +1,6 @@
-//! Native scalar backend. Only compiler-owned names and numeric literals
+//! Native scalar backend. Only compiler-owned names and escaped literals
 //! reach rustc. Each basic block uses single-assignment temporaries.
+mod lower;
 use nexa_runtime::compiler::{Instruction as I, Type};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -73,7 +74,7 @@ impl LoopPlan {
     }
 }
 
-fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<String, String> {
+fn function(id: &str, arity: usize, code: &[I], symbols: &Symbols) -> Result<String, String> {
     let mut starts = BTreeSet::from([0, code.len()]);
     let mut count = arity;
     for (pc, op) in code.iter().enumerate() {
@@ -84,18 +85,19 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
                 }
                 starts.extend([*t, pc + 1]);
             }
-            I::Return => {
+            I::Return | I::Halt => {
                 starts.insert(pc + 1);
             }
             I::Store(i) | I::Reassign(i) | I::Load(i) => count = count.max(i + 1),
             _ => {}
         }
     }
-    let mut out = format!("fn f{id}(output:&mut Vec<String>,depth:usize");
+    let mut out = format!("fn {id}(output:&mut Vec<String>,depth:usize");
     for i in 0..arity {
         out += &format!(",mut l{i}:Value");
     }
     out += ")->R<Value>{if depth>256{return Err(\"native call depth exceeded\");}\n";
+    out+="let mut bindings=std::collections::BTreeMap::<usize,std::mem::Discriminant<Value>>::new();\n";
     for i in arity..count {
         out += &format!("let mut l{i}=Int(0);\n");
     }
@@ -119,7 +121,25 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
                 I::Const(n) => format!("Int({n})"),
                 I::Float(n) => format!("Float(f64::from_bits({}))", n.to_bits()),
                 I::Bool(v) => format!("Bool({v})"),
-                I::Load(i) => format!("l{i}"),
+                I::Load(i) => format!("l{i}.clone()"),
+                I::Text(s) => format!("Text({s:?}.into())"),
+                I::Array(n) => {
+                    let start = stack.len().checked_sub(*n).ok_or("array stack underflow")?;
+                    format!("array(vec![{}])?", stack.split_off(start).join(","))
+                }
+                I::Closure(n, arity, body) => lower::block(body, *n, Some(*arity), symbols)?,
+                I::Submit(body) => lower::block(body, count, None, symbols)?,
+                I::Wait => format!("wait({})?", pop(&mut stack)?),
+                I::Invoke(i, n) => {
+                    let start = stack
+                        .len()
+                        .checked_sub(*n)
+                        .ok_or("invalid closure arguments")?;
+                    format!(
+                        "invoke(&l{i},output,depth+1,vec![{}])?",
+                        stack.split_off(start).join(",")
+                    )
+                }
                 I::Store(i) | I::Reassign(i) => {
                     out += &format!("l{i}={};\n", pop(&mut stack)?);
                     continue;
@@ -134,16 +154,7 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
                         Some(_) => return Err("invalid parameter".into()),
                         None => stack.last().ok_or("missing checked value")?.clone(),
                     };
-                    let kind = match expected {
-                        Type::Any => continue,
-                        Type::Int => "Int",
-                        Type::Float => "Float",
-                        Type::Bool => "Bool",
-                        _ => return Err(format!("unsupported type {expected}")),
-                    };
-                    out += &format!(
-                        "if !matches!({v},{kind}(_)){{return Err(\"native type mismatch\");}}\n"
-                    );
+                    out += &lower::guard(expected, &format!("&{v}"), parameter.is_some())?;
                     continue;
                 }
                 I::Neg => format!("Sub(Int(0),{})?", pop(&mut stack)?),
@@ -162,20 +173,25 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
                     format!("{op:?}({a},{b})?")
                 }
                 I::Call(name, n) => {
-                    let (callee, expected) = symbols
-                        .get(name.as_str())
-                        .ok_or_else(|| format!("unsupported call {name}"))?;
-                    if n != expected || *n > stack.len() {
-                        return Err("invalid call".into());
+                    if !symbols.contains_key(name.as_str()) {
+                        let start = stack.len().checked_sub(*n).ok_or("invalid call")?;
+                        lower::builtin(name, &stack.split_off(start))?
+                    } else {
+                        let (callee, expected) = symbols
+                            .get(name.as_str())
+                            .ok_or_else(|| format!("unsupported call {name}"))?;
+                        if n != expected || *n > stack.len() {
+                            return Err("invalid call".into());
+                        }
+                        let mut call = format!("f{callee}(output,depth+1");
+                        for arg in stack.drain(stack.len() - n..) {
+                            call += &format!(",{arg}");
+                        }
+                        call + ")?"
                     }
-                    let mut call = format!("f{callee}(output,depth+1");
-                    for arg in stack.drain(stack.len() - n..) {
-                        call += &format!(",{arg}");
-                    }
-                    call + ")?"
                 }
                 I::Print => {
-                    out += &format!("output.push({}.render());\n", pop(&mut stack)?);
+                    out += &format!("output.push({}.render()?);\n", pop(&mut stack)?);
                     continue;
                 }
                 I::Pop => {
@@ -205,7 +221,7 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
                     );
                     continue;
                 }
-                I::Return => {
+                I::Return | I::Halt => {
                     out += &format!("return Ok({});\n", pop(&mut stack)?);
                     continue;
                 }
@@ -221,7 +237,12 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
         if !stack.is_empty() {
             return Err("nonempty stack at block boundary".into());
         }
-        if plan.is_none() && !matches!(code[end - 1], I::Return | I::Jump(_) | I::JumpIfFalse(_)) {
+        if plan.is_none()
+            && !matches!(
+                code[end - 1],
+                I::Return | I::Halt | I::Jump(_) | I::JumpIfFalse(_)
+            )
+        {
             out += &format!("block={end};\n");
         }
         out += "}\n";
@@ -240,7 +261,7 @@ fn function(id: usize, arity: usize, code: &[I], symbols: &Symbols) -> Result<St
 
 // Every value entering a call or local must be an integer. A comparison
 // can use 0/1 only when its sole consumer is the next conditional jump.
-fn integer_only(code: &[I]) -> bool {
+fn integer_only(code: &[I], symbols: &Symbols) -> bool {
     code.iter().all(|def| {
         let I::DefineFunction(_, _, body) = def else {
             return true;
@@ -249,6 +270,7 @@ fn integer_only(code: &[I]) -> bool {
             I::Eq | I::Ne | I::Ge | I::Gt | I::Le | I::Lt => {
                 matches!(body.get(pc + 1), Some(I::JumpIfFalse(_)))
             }
+            I::Call(name, _) => symbols.contains_key(name.as_str()),
             I::Const(_)
             | I::Offset(_)
             | I::Neg
@@ -263,7 +285,6 @@ fn integer_only(code: &[I]) -> bool {
             | I::Pop
             | I::Jump(_)
             | I::JumpIfFalse(_)
-            | I::Call(_, _)
             | I::Return
             | I::Check {
                 expected: Type::Int | Type::Any,
@@ -284,15 +305,19 @@ fn emit(code: &[I]) -> Result<String, String> {
     let &(entry, 0) = symbols.get("main").ok_or("missing main")? else {
         return Err("main must take no parameters".into());
     };
-    let mut source = String::from(if integer_only(code) {
+    let mut source = String::from(if integer_only(code, &symbols) {
         include_str!("aot/integer.rs")
     } else {
-        include_str!("aot/runtime.rs")
+        concat!(
+            include_str!("aot/runtime.rs"),
+            "\n",
+            include_str!("aot/heap.rs")
+        )
     });
     source.push('\n');
     for (id, op) in code.iter().enumerate() {
         if let I::DefineFunction(name, params, body) = op {
-            source += &function(id, params.len(), body, &symbols)
+            source += &function(&format!("f{id}"), params.len(), body, &symbols)
                 .map_err(|e| format!("native function {name}: {e}"))?;
         }
     }

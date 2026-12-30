@@ -28,7 +28,7 @@ fn main() -> ExitCode {
     if matches!(command.as_str(), "help" | "--help" | "--version") {
         println!("Nexa {}", env!("CARGO_PKG_VERSION"));
         println!(
-            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
+            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory]
 nexa check [FILE] [--strict]
 nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE]]
 nexa fmt [FILE] [--check]
@@ -104,6 +104,7 @@ nexa list | verify | update | remove NAME"
         eprintln!("expected a program file");
         return ExitCode::from(2);
     };
+    let mut memory = false;
     let mut native = false;
     let mut target = None;
     let mut bench_jit = false;
@@ -120,6 +121,10 @@ nexa list | verify | update | remove NAME"
     let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
+        if command == "run" && flag == "--memory" {
+            memory = true;
+            continue;
+        }
         if command == "build" && flag == "--native" {
             native = true;
             continue;
@@ -231,10 +236,23 @@ nexa list | verify | update | remove NAME"
                     return Ok(());
                 }
                 let mut vm = Vm::new(n).map_err(|e| e.to_string())?;
+                if memory {
+                    vm.enable_profile();
+                }
                 let mut result = String::new();
                 for line in vm.run_input(&code, &data)? {
                     result.push_str(line);
                     result.push('\n');
+                }
+                if let Some(p) = vm.take_profile() {
+                    drop(vm);
+                    eprintln!(
+                        "heap observed={} peak_live={} early_releases={} survivors={}",
+                        p.observed,
+                        p.peak_live,
+                        p.early_releases,
+                        p.survivors()
+                    );
                 }
                 result
             }

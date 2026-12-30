@@ -1,4 +1,6 @@
-# Nexa Runtime 0.19.0-alpha.1
+# Nexa Runtime 0.20.0-alpha.1
+
+See [memory profiling, native workers and invoice measurements](docs/native-0.20.md). Try `nexa run examples/invoices.nx --workers 2 --memory`.
 
 Try [native compilation](docs/native-0.19.md) with `nexa build examples/aot.nx --native --output demo.exe`. Native builds require rustc and a linker.
 

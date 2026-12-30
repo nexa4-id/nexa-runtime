@@ -1,10 +1,16 @@
 // Minimal scalar support linked into the generated application.
 #![allow(unused, non_snake_case)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Value {
     Int(i64),
     Float(f64),
     Bool(bool),
+    Text(Arc<str>),
+    Array(Arc<Vec<Value>>),
+    Map(Arc<BTreeMap<Arc<str>, Value>>),
+    Closure(usize, Arc<Callable>),
+    Task(Arc<Mutex<Option<Job>>>),
+    Unavailable,
 }
 use Value::*;
 type R<T> = Result<T, &'static str>;
@@ -25,28 +31,27 @@ impl Value {
             _ => Err("condition requires integer or boolean"),
         }
     }
-    fn render(self) -> String {
-        match self {
-            Bool(v) => v.to_string(),
-            Int(v) => v.to_string(),
-            Float(v) => v.to_string(),
-        }
-    }
 }
 
 macro_rules! arithmetic {
     ($name:ident, $checked:ident, $op:tt) => {
         #[inline(always)]
         fn $name(a: Value, b: Value) -> R<Value> {
-            if let (Int(x), Int(y)) = (a, b) {
-                return x.$checked(y).map(Int).ok_or(OVERFLOW);
+            if let (Int(x), Int(y)) = (&a, &b) {
+                return x.$checked(*y).map(Int).ok_or(OVERFLOW);
             }
             let v = a.number()? $op b.number()?;
             if v.is_finite() { Ok(Float(v)) } else { Err("non-finite float") }
         }
     };
 }
-arithmetic!(Add, checked_add, +);
+arithmetic!(add_numbers, checked_add, +);
+fn Add(a: Value, b: Value) -> R<Value> {
+    if let (Text(x), Text(y)) = (&a, &b) {
+        return Ok(Text(format!("{x}{y}").into()));
+    }
+    add_numbers(a, b)
+}
 arithmetic!(Sub, checked_sub, -);
 arithmetic!(Mul, checked_mul, *);
 arithmetic!(Div, checked_div, /);
@@ -54,9 +59,10 @@ macro_rules! compare {
     ($name:ident, $op:tt, $bool:literal) => {
         #[inline(always)]
         fn $name(a: Value, b: Value) -> R<Value> {
-            Ok(Bool(match (a,b) {
+            Ok(Bool(match (&a,&b) {
                 (Int(x),Int(y)) => x $op y,
                 (Bool(x),Bool(y)) if $bool => x $op y,
+                (Text(x),Text(y)) if $bool => x $op y,
                 _ => a.number()? $op b.number()?,
             }))
         }
