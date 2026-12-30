@@ -1,4 +1,4 @@
-name: Publish read-only Nexa catalog
+name: Publish Nexa website and registry
 on:
   workflow_dispatch:
 permissions:
@@ -16,15 +16,30 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --lib curated_catalog_is_valid
       - run: cargo build --locked
       - run: python3 tools/reference.py target/debug/nexa --check
       - run: python3 tools/test_catalog.py target/debug/nexa
       - run: node tools/test_learn.cjs
+      - run: python3 tools/test_launch.py target/debug/nexa
+      - name: Build public site with available downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName,isDraft > releases.json
+          if jq -e 'any(.[]; .tagName=="v0.24.0-alpha.1" and .isDraft==false)' releases.json; then
+            gh release view v0.24.0-alpha.1 --json tagName,isDraft,assets > release.json
+            python3 tools/build_site.py target/public --release release.json
+          else
+            python3 tools/build_site.py target/public
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: catalog/dist
+          path: target/public
       - id: deploy
         uses: actions/deploy-pages@v4

@@ -49,6 +49,7 @@ jobs:
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python tools/test_24.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python tools/test_launch.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: node tools/test_learn.cjs
       - run: python tools/test_accelerate.py
       - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -79,6 +80,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -88,4 +92,6 @@ jobs:
         run: |
           cd dist
           sha256sum -c *.sha256
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes *.zip *.vsix *.sha256
+          cp ../tools/get_nexa.py .
+          sha256sum get_nexa.py > get_nexa.py.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes *.zip *.vsix get_nexa.py *.sha256

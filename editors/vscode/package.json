@@ -5,6 +5,8 @@
   "version": "0.24.0",
   "publisher": "nexa4-id",
   "license": "MIT",
+  "repository": {"type": "git", "url": "https://github.com/nexa4-id/nexa-runtime.git", "directory": "editors/vscode"},
+  "bugs": {"url": "https://github.com/nexa4-id/nexa-runtime/issues"},
   "engines": {
     "vscode": "^1.85.0"
   },

@@ -36,6 +36,7 @@ def vsix(dest):
 <Default Extension="vsixmanifest" ContentType="text/xml"/>
 </Types>"""
     with ZipFile(dest, "w", ZIP_DEFLATED) as archive:
+        archive.write(root / "LICENSE", "extension/LICENSE.md")
         for name, xml in [("extension.vsixmanifest", manifest), ("[Content_Types].xml", types)]:
             ET.fromstring(xml)
             archive.writestr(name, xml)
@@ -68,7 +69,7 @@ def main():
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         archive.write(binary, name)
         archive.write(args.vsix, args.vsix.name)
-        for pattern in ["README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
+        for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
             for path in sorted(root.glob(pattern)):
                 if path.is_file() and not path.is_symlink():
                     archive.write(path, path.relative_to(root))

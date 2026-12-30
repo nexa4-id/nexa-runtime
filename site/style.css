@@ -1,0 +1,31 @@
+*{box-sizing:border-box}
+:root{--ink:#132f2b;--line:#b6c9be;--mint:#bbf58c}
+body{margin:auto;width:min(1170px,92%);background:#f5f6ee;color:var(--ink);font:17px/1.6 system-ui,sans-serif}
+header,nav,.bar,.logo{display:flex;align-items:center;gap:1.4rem;flex-wrap:wrap}
+header,.bar{justify-content:space-between;padding:1.3rem 0}
+.logo{font-size:1.7rem;letter-spacing:-.06em;gap:.5rem;font-weight:800}
+a{color:inherit;text-underline-offset:4px}
+nav a,.logo,.button{text-decoration:none}
+a:hover{text-decoration:underline}
+section{padding:4rem 0;border-top:1px solid var(--line)}
+.hero,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:2rem;align-items:center}
+.grid>*{min-width:0}
+h1,h2{letter-spacing:-.065em;line-height:1.04;margin:1.5rem 0}
+h1{font-size:clamp(3.1rem,6vw,5.8rem)}
+em{color:#197454;font-style:normal}
+h2{font-size:clamp(2.5rem,4vw,4rem)}
+p,li{max-width:72ch}
+small,.bar{font:bold 14px monospace;letter-spacing:.06em}
+.button,button{display:inline-block;border:none;font:bold 16px system-ui;border-radius:9px;background:var(--ink);color:white;padding:1rem 1.5rem;cursor:pointer}
+.button{margin:1rem 1rem 1rem 0}
+.panel{background:var(--ink);color:#f6fff0;border-radius:20px;overflow:hidden;box-shadow:0 18px 36px #12332b22}
+.panel p{font-size:14px;padding:0 1.4rem;color:#d1e5de}
+.bar{padding:1rem 1.4rem;border-bottom:1px solid #ffffff30}
+button,select{color:var(--ink);padding:.55rem 1rem;background:var(--mint);border:none;border-radius:6px}
+select{background:#edf8ee}
+textarea,pre{font:16px/1.55 ui-monospace,Consolas,monospace;padding:1.3rem;overflow:auto}
+textarea{width:100%;background:transparent;color:var(--mint);border:none;display:block;resize:vertical;outline-offset:-4px}
+pre{background:#e5ede1;border-radius:10px;max-width:100%}
+#output{margin:0;background:#0a221f;border-radius:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px}
+#assets div{padding:1rem;border:1px solid var(--line);border-radius:10px}
+@media(max-width:640px){nav{gap:.8rem;font-size:15px}section{padding:2rem 0}.grid{gap:.8rem}ol{padding-left:1.4rem}}

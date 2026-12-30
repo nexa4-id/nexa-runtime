@@ -1,0 +1,33 @@
+name: Publish Nexa VS Code pre-release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/tags/v0.24.0-alpha.1'
+    runs-on: ubuntu-latest
+    environment: marketplace
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check public tag and extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' | grep -x false
+          node --check editors/vscode/extension.js
+          node --check editors/vscode/client.js
+          cp LICENSE editors/vscode/LICENSE
+          npm install --prefix "$RUNNER_TEMP/vsce" --ignore-scripts --no-audit @vscode/vsce@3
+      - name: Upload pre-release
+        working-directory: editors/vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          test -n "$VSCE_PAT" || { echo 'Configure VSCE_PAT in the marketplace environment'; exit 1; }
+          "$RUNNER_TEMP/vsce/node_modules/.bin/vsce" publish --no-dependencies --pre-release
