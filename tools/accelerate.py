@@ -4,6 +4,9 @@ import json
 import math
 import os
 import sys
+import subprocess
+import tempfile
+import argparse
 from contextlib import ExitStack
 
 P, U, Z, Q, I = c.c_void_p, c.c_uint, c.c_size_t, c.c_uint64, c.c_int
@@ -28,11 +31,15 @@ def shape(matrix):
             raise ValueError("invalid FP32 matrix")
     return len(matrix),width
 
-def matmul(a,b):
+def dimensions(a,b):
     m,k=shape(a)
     rows,n=shape(b)
     if rows!=k or m*n>1048576 or m*k*n>67108864:
         raise ValueError("incompatible or excessive matrix dimensions")
+    return m,k,n
+
+def matmul(a,b):
+    m,k,n=dimensions(a,b)
     lib=c.WinDLL("OpenCL.dll",winmode=0x800) if os.name=="nt" else c.CDLL("libOpenCL.so.1")
     def call(name,signature,*args,handle=False):
         fn=getattr(lib,"cl"+name)
@@ -95,18 +102,73 @@ def predict(model,inputs):
         feeds[item.name]=np.asarray(inputs[item.name],dtype=np.float32)
     return [x.tolist() for x in session.run(None,feeds)]
 
-if __name__=="__main__":
-    if sys.argv[1:]==["test"]:
+
+def gpu_request(a,b,timeout):
+    # Keep the OpenCL driver out of the coordinator. Seekable streams ensure
+    # that an unresponsive driver cannot block the parent on a pipe read.
+    with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as dest:
+        source.write(json.dumps([a,b],allow_nan=False).encode())
+        source.seek(0)
+        child=subprocess.Popen([sys.executable,__file__,"_opencl"],stdin=source,stdout=dest)
+        try:
+            status=child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            child.kill()
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                print("OpenCL worker did not confirm shutdown",file=sys.stderr)
+            raise RuntimeError("OpenCL timeout") from exc
+        if status:
+            raise RuntimeError(f"OpenCL worker exited with status {status}")
+        dest.seek(0)
+        return json.load(dest)
+
+def product(a,b,mode,timeout):
+    m,_,n=dimensions(a,b)
+    if mode!="cpu":
+        try:
+            output=gpu_request(a,b,timeout)
+            if shape(output)!=(m,n):
+                raise ValueError("unexpected GPU output shape")
+            return output
+        except (OSError,RuntimeError,ValueError) as exc:
+            if mode!="auto":
+                raise
+            print(f"CPU fallback ({exc})",file=sys.stderr)
+    columns=list(zip(*b))
+    return [[sum(float(x)*float(y) for x,y in zip(row,col)) for col in columns] for row in a]
+
+def main():
+    if sys.argv[1:]==["_opencl"]:
+        a,b=json.load(sys.stdin)
+        print(json.dumps(matmul(a,b),allow_nan=False))
+        return
+    parser=argparse.ArgumentParser()
+    parser.add_argument("mode",choices=["test","matmul","auto","cpu","onnx"])
+    parser.add_argument("model",nargs="?")
+    parser.add_argument("--timeout",type=float,default=15)
+    args=parser.parse_args()
+    if not 0<args.timeout<=300:
+        parser.error("timeout must be in (0, 300]")
+    if args.mode=="onnx":
+        if not args.model:
+            parser.error("onnx requires a model path")
+        result=predict(args.model,json.load(sys.stdin))
+    elif args.mode=="test":
         a=[[i-2,3,4] for i in range(19)]
         b=[[j+i for j in range(7)] for i in range(3)]
-        expected=[[sum(x*y for x,y in zip(row,col)) for col in zip(*b)] for row in a]
-        if matmul(a,b)!=expected:
+        if product(a,b,"matmul",args.timeout)!=product(a,b,"cpu",args.timeout):
             raise RuntimeError("GPU and CPU output differ")
         print("GPU result matches CPU (19x3 by 3x7)")
-    elif sys.argv[1:]==["matmul"]:
-        obj=json.load(sys.stdin)
-        print(json.dumps(matmul(obj["a"],obj["b"]),allow_nan=False))
-    elif len(sys.argv)==3 and sys.argv[1]=="onnx":
-        print(json.dumps(predict(sys.argv[2],json.load(sys.stdin)),allow_nan=False))
+        return
     else:
-        sys.exit("use test, matmul or onnx MODEL")
+        obj=json.load(sys.stdin)
+        result=product(obj["a"],obj["b"],args.mode,args.timeout)
+    print(json.dumps(result,allow_nan=False))
+
+if __name__=="__main__":
+    try:
+        main()
+    except (OSError,ValueError,KeyError,RuntimeError,OverflowError,TypeError) as exc:
+        sys.exit(str(exc))

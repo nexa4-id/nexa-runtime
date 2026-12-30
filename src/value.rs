@@ -8,7 +8,7 @@ pub(crate) enum Value {
     Data(Arc<serde_json::Value>),
     Bool(bool),
     Text(Arc<str>),
-    Closure(usize, Arc<[Instruction]>, Arc<[Value]>),
+    Closure(usize, Arc<Vec<Instruction>>, Arc<[Value]>),
     Task(usize),
     UnavailableTask,
 }

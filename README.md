@@ -1,4 +1,6 @@
-# Nexa Runtime 0.16.0-alpha.1
+# Nexa Runtime 0.17.0-alpha.1
+
+See the [0.17 guide](docs/alpha-0.17.md) for payload variants, pattern matching, typed closures, GPU fallback and recoverable batches. Try `nexa run examples/patterns.nx`.
 
 Try [generic structs, typed arrays and numeric functions](docs/types.md) with `nexa jit examples/typed-data.nx --stats`. See [typed-call measurements](docs/performance-0.16.md) for the Windows comparison with 0.15.
 
@@ -84,6 +86,6 @@ cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-This alpha is for experimentation. Distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. The recorded 0.13 results are specific to one benchmark.
+This alpha is for experimentation. Automatic distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. The recorded 0.13 results are specific to one benchmark.
 
 The Cargo manifest declares the MIT license.

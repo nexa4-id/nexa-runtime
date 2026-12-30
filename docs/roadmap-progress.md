@@ -16,15 +16,15 @@ Baseline 2497cf4 (0.12). Work proceeds in numbered order. Record each new test, 
 
 ## 2. Language — implemented subset, f0bf804
 
-Expression closures, qualified enum constants, worker-backed async and await, and fallible expressions are covered in tests/language_next.rs. Existing structs and imports remain available. The 0.15 alpha adds [gradual type inference and generic functions](types.md), with per-call runtime guards and strict checks in tests/types.rs. The 0.16 alpha adds typed record constructors, nested array annotations, the number bound and numeric JIT guard checks. See tests/typed_data.rs and [the benchmark report](performance-0.16.md). Payload variants, generic constraints beyond number and typed closure signatures remain open.
+Expression closures, qualified enum constants, worker-backed async and await, and fallible expressions are covered in tests/language_next.rs. Existing structs and imports remain available. The 0.15 alpha adds [gradual type inference and generic functions](types.md), with per-call runtime guards and strict checks in tests/types.rs. The 0.16 alpha adds typed record constructors, nested array annotations, the number bound and numeric JIT guard checks. See tests/typed_data.rs and [the benchmark report](performance-0.16.md). [0.17](alpha-0.17.md) adds single-payload enum variants, exhaustive match expressions, the scalar bound, typed closure literals and shared compiled bodies for closures and tasks. Nested patterns and typed higher-order annotations remain open.
 
 ## 3. AI and numerical computing — implemented subset, e3f1533 and follow-up
 
-CPU tensor functions, dense layers, softmax, reverse-mode gradients, mean squared error gradients and dataset selection have regression tests. An optional OpenCL matrix adapter matched the CPU reference once on RTX 3050. Repeatability is unconfirmed. The ONNX adapter still needs the optional runtime and a real model fixture. GPU execution is external to the VM.
+CPU tensor functions, dense layers, softmax, reverse-mode gradients, mean squared error gradients and dataset selection have regression tests. The isolated OpenCL worker matched the CPU reference twice on RTX 3050 in the 0.17 validation run. One attempt exceeded eight seconds. A forced timeout in auto mode returned the expected CPU result. GPU performance and reliability across devices remain open. The ONNX adapter still needs the optional runtime and a real model fixture. GPU execution is external to the VM.
 
 ## 4. Backend and distributed systems — implemented subset, c0f3617
 
-Two local HTTP processes passed round-robin dispatch, SQLite result storage and error recovery. Multi-host deployment, authentication, durable queues, WebSockets, PostgreSQL, MySQL and production load testing remain open.
+Two local HTTP processes passed round-robin dispatch, SQLite result storage and error recovery. The 0.17 coordinator can stage and resume SQLite jobs on the same machine. Ambiguous running rows require review. Multi-host deployment, authentication, automatic recovery, WebSockets, PostgreSQL, MySQL and production load testing remain open.
 
 ## 5. Developer tools — deferred
 
@@ -36,4 +36,4 @@ The local JSON playground and dynamic and static reference pages are tested. The
 
 ## 7. Stable release — pending
 
-See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.16.0-alpha.1.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.17.0-alpha.1.

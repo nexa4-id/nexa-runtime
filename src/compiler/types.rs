@@ -20,6 +20,8 @@ pub enum Type {
     Null,
     Var(usize),
     Numeric(usize),
+    Scalar(usize),
+    Callable(Arc<[Type]>, Arc<Type>),
 }
 use Type::*;
 impl Type {
@@ -49,6 +51,9 @@ impl Type {
             Value::Data(x) if x.is_object() => Map,
             Value::Data(_) => Null,
         }
+    }
+    fn scalar(&self) -> bool {
+        self.numeric() || matches!(self, String | Bool | Scalar(_))
     }
     fn numeric(&self) -> bool {
         matches!(self, Int | Float | Numeric(_))
@@ -87,6 +92,8 @@ impl fmt::Display for Type {
                 }
                 Ok(())
             }
+            Callable(..) => write!(f, "typed closure"),
+            Scalar(i) => write!(f, "scalar parameter #{}", i + 1),
             Numeric(i) => write!(f, "numeric parameter #{}", i + 1),
             Var(i) => write!(f, "type parameter #{}", i + 1),
             _ => write!(f, "{}", format!("{self:?}").to_ascii_lowercase()),
@@ -124,7 +131,7 @@ impl Type {
     }
     pub(super) fn uses(&self, index: usize) -> bool {
         match self {
-            Var(i) | Numeric(i) => *i == index,
+            Var(i) | Numeric(i) | Scalar(i) => *i == index,
             List(t) => t.uses(index),
             RecordType(r) => r.args.iter().any(|a| a.uses(index)),
             _ => false,
@@ -143,6 +150,9 @@ impl Type {
             ));
         }
         for (template, arg) in r.args.iter().zip(args) {
+            if matches!(template, Scalar(_)) && !arg.scalar() {
+                return Err(format!("'{}' requires scalar, got {arg}", r.name));
+            }
             if matches!(template, Numeric(_)) && !arg.numeric() {
                 return Err(format!("'{}' requires number, got {arg}", r.name));
             }
@@ -151,7 +161,7 @@ impl Type {
     }
     fn substitute(&self, args: &[Type]) -> Type {
         match self {
-            Var(i) | Numeric(i) => args.get(*i).cloned().unwrap_or(Any),
+            Var(i) | Numeric(i) | Scalar(i) => args.get(*i).cloned().unwrap_or(Any),
             List(elem) => List(Arc::new(elem.substitute(args))),
             RecordType(r) => RecordType(Arc::new(Record {
                 name: r.name.clone(),
@@ -183,10 +193,13 @@ impl Type {
         if *self == Any {
             return Ok(());
         }
+        if matches!(self, Scalar(_)) && !actual.scalar() {
+            return Err(format!("type error: {label} expects scalar, got {actual}"));
+        }
         if matches!(self, Numeric(_)) && !actual.numeric() {
             return Err(format!("type error: {label} expects number, got {actual}"));
         }
-        let required = if let Var(i) | Numeric(i) = self {
+        let required = if let Var(i) | Numeric(i) | Scalar(i) = self {
             if parameter {
                 bindings.entry(*i).or_insert_with(|| actual.clone());
             }
@@ -270,10 +283,14 @@ fn unify(
             }
             return Ok(());
         }
+        (Closure, Callable(..)) | (Callable(..), Closure) => return Ok(()),
+        (Scalar(_), _) if !actual.scalar() => {
+            return Err(format!("{context} expects scalar, got {actual}"))
+        }
         (Numeric(_), _) if !actual.numeric() => {
             return Err(format!("{context} expects number, got {actual}"))
         }
-        (Var(i) | Numeric(i), _) if bindings.is_some() && *actual != Mixed => {
+        (Var(i) | Numeric(i) | Scalar(i), _) if bindings.is_some() && *actual != Mixed => {
             let slots = bindings.as_mut().unwrap();
             if slots.len() <= *i {
                 slots.resize(*i + 1, Any);
@@ -363,7 +380,7 @@ fn binary(op: &I, a: Type, b: Type, strict: bool) -> Result<Type, Name> {
     if a == String && b == String && matches!(op, I::Add) {
         return Ok(String);
     }
-    if a == b && matches!(a, Bool | String) && matches!(op, I::Eq | I::Ne) {
+    if a == b && matches!(a, Bool | String | Scalar(_)) && matches!(op, I::Eq | I::Ne) {
         return Ok(Bool);
     }
     if strict || matches!(a, Var(_)) || matches!(b, Var(_)) {
@@ -456,6 +473,23 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                     stack.truncate(start);
                     ret
                 }
+                I::Invoke(s, n) if matches!(locals.get(*s), Some(Callable(..))) => {
+                    let Callable(params, ret) = &locals[*s] else {
+                        unreachable!()
+                    };
+                    if *n != params.len() {
+                        return Err(format!(
+                            "closure expects {} arguments, got {n}",
+                            params.len()
+                        ));
+                    }
+                    let start = stack.len() - n;
+                    for (p, a) in params.iter().zip(&stack[start..]) {
+                        compatible(p, a, "closure argument")?;
+                    }
+                    stack.truncate(start);
+                    (**ret).clone()
+                }
                 I::Invoke(s, n) => {
                     if strict {
                         compatible(&Closure, locals.get(*s).unwrap_or(&Any), "call")?;
@@ -510,20 +544,62 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                     }
                     Any
                 }
-                I::Submit(body) | I::Attempt(body) => {
+                I::Submit(body) => {
                     analyze(body, &locals, table, strict)?;
-                    if matches!(op, I::Submit(_)) {
-                        Task
-                    } else {
-                        Map
+                    Task
+                }
+                I::Attempt(body) => {
+                    analyze(body, &locals, table, strict)?;
+                    Map
+                }
+                I::Variant(_) => {
+                    stack.pop();
+                    Map
+                }
+                I::Match(arms) => {
+                    stack.pop();
+                    let mut combined: Option<Type> = None;
+                    for arm in arms {
+                        let mut scope = locals.clone();
+                        if let Some((slot, ty)) = &arm.binding {
+                            scope.resize(*slot, Any);
+                            scope.push(ty.clone());
+                        }
+                        let ty = analyze(&arm.body, &scope, table, strict)?;
+                        combined = Some(if let Some(prev) = combined {
+                            prev.join(&ty)
+                        } else {
+                            ty
+                        });
                     }
+                    combined.unwrap_or(Any)
                 }
                 I::Closure(captures, arity, body) => {
                     let mut scope = locals.clone();
                     scope.resize(*captures, Any);
                     scope.resize(captures + arity, Any);
-                    analyze(body, &scope, table, strict)?;
-                    Closure
+                    let mut annotated = false;
+                    for instruction in body.iter() {
+                        if let I::Check {
+                            expected,
+                            parameter,
+                            label,
+                        } = instruction
+                        {
+                            if let Some(i) = parameter {
+                                scope[*i] = expected.clone();
+                                annotated = true;
+                            } else if label == "closure return" {
+                                annotated = true;
+                            }
+                        }
+                    }
+                    let ret = analyze(body, &scope, table, strict || annotated)?;
+                    if annotated {
+                        Callable(scope[*captures..].to_vec().into(), Arc::new(ret))
+                    } else {
+                        Closure
+                    }
                 }
                 I::DefineFunction(..) => continue,
             };

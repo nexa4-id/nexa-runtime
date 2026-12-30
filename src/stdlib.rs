@@ -91,7 +91,7 @@ impl V {
             _ => Err("cannot serialize a task handle".into()),
         }
     }
-    fn decode(j: J) -> Result<Self, String> {
+    pub(crate) fn decode(j: J) -> Result<Self, String> {
         match j {
             J::Bool(b) => Ok(Self::Bool(b)),
             J::String(s) => Ok(Self::Text(s.into())),

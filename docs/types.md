@@ -1,4 +1,4 @@
-# Type inference and generic functions in 0.16 alpha
+# Type inference and generic functions in 0.17 alpha
 
 Nexa supports optional annotations on named function parameters, results and local variables. Run the example from the repository root.
 
@@ -63,6 +63,6 @@ This prints 49. Run `nexa check examples/typed-data.nx --strict` for a longer ex
 
 ## Inference limits
 
-Inference widens conflicting paths to an unknown type. It uses bounded passes over forward references, so deep call chains and recursion may retain dynamic values. The checker does not infer closure signatures or the contents of tasks. Generic functions use one shared body and per-call type bindings. Only the number bound is available. Function calls infer their type arguments. Unconstrained type parameters cannot be assumed to support arithmetic.
+Inference widens conflicting paths to an unknown type. It uses bounded passes over forward references, so deep call chains and recursion may retain dynamic values. The checker tracks directly annotated local closures. Dynamic closure signatures and the contents of tasks can remain unknown. Generic functions use one shared body and per-call type bindings. The number and scalar bounds are available. See the [0.17 guide](alpha-0.17.md). Function calls infer their type arguments. Unconstrained type parameters cannot be assumed to support arithmetic.
 
 Package documentation includes generic parameters and result annotations. The generated reference keeps anonymous closure bodies private.

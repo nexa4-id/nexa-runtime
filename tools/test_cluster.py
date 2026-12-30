@@ -30,6 +30,34 @@ def check(binary):
             conn.close()
         if [row[0] for row in rows]!=[0,1,0,1,0] or [json.loads(row[1]) for row in rows]!=[["3"],["9"],None,["13"],["30"]] or "422" not in rows[2][2]:
             raise RuntimeError(rows)
+        queue=db.with_suffix(".queue.db")
+        def dispatch(mode,content="",origins=nodes):
+            return subprocess.run([sys.executable,"tools/cluster.py",mode,"--db",queue,*origins],
+                                  input=content,capture_output=True,text=True,timeout=30)
+        staged=dispatch("--enqueue-only",payload)
+        if staged.returncode or staged.stdout:
+            raise RuntimeError(staged.stderr)
+        if "original service origins" not in dispatch("--resume",origins=nodes[::-1]).stderr:
+            raise RuntimeError("changed node list accepted")
+        conn=sqlite3.connect(queue)
+        try:
+            with conn:
+                conn.execute("UPDATE jobs SET state='running' WHERE id=0")
+            if "require review" not in dispatch("--resume").stderr:
+                raise RuntimeError("uncertain job replayed")
+            with conn:
+                conn.execute("UPDATE jobs SET state='done',input=NULL,output='[]' WHERE id=0")
+            resumed=dispatch("--resume")
+            if resumed.returncode!=1 or [json.loads(line)["id"] for line in resumed.stdout.splitlines()]!=[1,2,3,4]:
+                raise RuntimeError((resumed.stdout,resumed.stderr))
+            if dispatch("--resume").stdout:
+                raise RuntimeError("completed jobs replayed")
+            state=conn.execute("SELECT state,input FROM jobs ORDER BY id").fetchall()
+            if state!=[(s,None) for s in ["done","done","failed","done","done"]]:
+                raise RuntimeError(state)
+        finally:
+            conn.close()
+        print("Durable queue passed staging, safe resume and no replay")
         for node in nodes:
             c=http.client.HTTPConnection(node.split("//")[1],timeout=5)
             c.request("GET","/")

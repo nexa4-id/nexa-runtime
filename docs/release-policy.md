@@ -1,6 +1,6 @@
 # Release requirements
 
-0.16.0-alpha.1 is an experimental build. It carries no production or long-term compatibility guarantee.
+0.17.0-alpha.1 is an experimental build. It carries no production or long-term compatibility guarantee.
 
 ## Compatibility and contributions
 
@@ -17,9 +17,10 @@ cargo test --release --locked --all-targets
 cargo build --release --locked
 python tools/reference.py target/release/nexa --check
 python tools/test_cluster.py target/release/nexa
+python tools/test_accelerate.py
 ```
 
-Append .exe on Windows. The mutation smoke test compiles 5,120 deterministic edits in dynamic and strict modes without executing mutated code. It complements sustained coverage-guided fuzzing. It does not establish memory safety.
+Append .exe on Windows. The mutation smoke test compiles 6,144 deterministic edits in dynamic and strict modes without executing mutated code. It complements sustained coverage-guided fuzzing. It does not establish memory safety.
 
 ## Conditions for 1.0
 

@@ -5,7 +5,15 @@ use std::collections::HashMap;
 use types::Signature;
 pub use types::Type;
 #[derive(Debug, Clone)]
+pub struct MatchArm {
+    pub tag: Option<String>,
+    pub binding: Option<(usize, Type)>,
+    pub body: Vec<Instruction>,
+}
+#[derive(Debug, Clone)]
 pub enum Instruction {
+    Variant(String),
+    Match(Vec<MatchArm>),
     Const(i64),
     Float(f64),
     Neg,
@@ -33,9 +41,9 @@ pub enum Instruction {
     Ge,
     Print,
     Pop,
-    Submit(Vec<Instruction>),
+    Submit(std::sync::Arc<Vec<Instruction>>),
     Attempt(Vec<Instruction>),
-    Closure(usize, usize, Vec<Instruction>),
+    Closure(usize, usize, std::sync::Arc<Vec<Instruction>>),
     Invoke(usize, usize),
     Wait,
     Jump(usize),
@@ -77,7 +85,7 @@ struct Parser {
     annotations: Vec<Type>,
     result: Type,
     has_types: bool,
-    enums: HashMap<String, Vec<String>>,
+    enums: HashMap<String, HashMap<String, Option<Type>>>,
     tokens: Vec<Token>,
     pos: usize,
     locals: Vec<String>,
@@ -163,10 +171,11 @@ impl Parser {
                 let var = if *self.kind() == TokenKind::Colon {
                     self.take();
                     let bound = self.ident()?;
-                    if bound != "number" {
-                        return Err(format!("unknown type bound '{bound}'"));
+                    match bound.as_str() {
+                        "number" => Type::Numeric(i),
+                        "scalar" => Type::Scalar(i),
+                        _ => return Err(format!("unknown type bound '{bound}'")),
                     }
-                    Type::Numeric(i)
                 } else {
                     Type::Var(i)
                 };
@@ -259,13 +268,26 @@ impl Parser {
                 self.take();
                 let name = self.ident()?;
                 self.eat(TokenKind::LBrace)?;
-                let mut variants = Vec::new();
+                self.generics.clear();
+                self.variables.clear();
+                let mut variants = HashMap::new();
                 loop {
                     let variant = self.ident()?;
-                    if variants.contains(&variant) {
+                    if variants.contains_key(&variant) {
                         return Err(format!("duplicate variant {variant}"));
                     }
-                    variants.push(variant);
+                    let payload = if *self.kind() == TokenKind::LParen {
+                        self.take();
+                        let ty = self.type_name()?;
+                        self.eat(TokenKind::RParen)?;
+                        if matches!(ty, Type::Task | Type::Closure) {
+                            return Err("enum payload must be serializable".into());
+                        }
+                        Some(ty)
+                    } else {
+                        None
+                    };
+                    variants.insert(variant, payload);
                     if *self.kind() != TokenKind::Comma {
                         break;
                     }
@@ -441,9 +463,15 @@ impl Parser {
                         ));
                     }
                 }
-                Instruction::Submit(body)
-                | Instruction::Closure(_, _, body)
-                | Instruction::Attempt(body) => Self::validate_calls(body, functions, owner)?,
+                Instruction::Match(arms) => {
+                    for arm in arms {
+                        Self::validate_calls(&arm.body, functions, owner)?;
+                    }
+                }
+                Instruction::Submit(body) | Instruction::Closure(_, _, body) => {
+                    Self::validate_calls(body, functions, owner)?
+                }
+                Instruction::Attempt(body) => Self::validate_calls(body, functions, owner)?,
                 _ => {}
             }
         }
@@ -571,6 +599,102 @@ impl Parser {
         }
         Ok(())
     }
+    fn closure_type(&self, ty: &Type) -> Result<(), String> {
+        if (0..self.variables.len()).any(|i| ty.uses(i)) {
+            return Err("closure annotations require concrete types".into());
+        }
+        Ok(())
+    }
+    // Preserve calls to user-defined functions named match.
+    fn starts_match(&self) -> bool {
+        if matches!(self.kind(), TokenKind::Ident(_)) {
+            return true;
+        }
+        if self.kind() != &TokenKind::LParen {
+            return false;
+        }
+        let mut depth = 0;
+        for (i, t) in self.tokens.iter().enumerate().skip(self.pos) {
+            match t.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return self
+                            .tokens
+                            .get(i + 1)
+                            .is_some_and(|t| t.kind == TokenKind::LBrace);
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+    fn match_expression(&mut self) -> Result<(), String> {
+        self.expression(0)?;
+        self.eat(TokenKind::LBrace)?;
+        let mut arms = Vec::new();
+        let mut owner = None;
+        let mut used = std::collections::HashSet::new();
+        let mut wildcard = false;
+        while *self.kind() != TokenKind::RBrace {
+            if wildcard {
+                return Err("wildcard must be the last match arm".into());
+            }
+            let name = self.ident()?;
+            self.enter_scope();
+            let (tag, binding) = if name == "_" {
+                wildcard = true;
+                (None, None)
+            } else {
+                if owner.get_or_insert(name.clone()) != &name {
+                    return Err("mixed enum types in match".into());
+                }
+                self.eat(TokenKind::Dot)?;
+                let field = self.ident()?;
+                let ty = self
+                    .enums
+                    .get(&name)
+                    .and_then(|v| v.get(&field))
+                    .cloned()
+                    .ok_or_else(|| format!("unknown variant {name}.{field}"))?;
+                if !used.insert(field.clone()) {
+                    return Err(format!("duplicate arm {name}.{field}"));
+                }
+                let binding = if let Some(ty) = ty {
+                    self.eat(TokenKind::LParen)?;
+                    let local = self.ident()?;
+                    self.eat(TokenKind::RParen)?;
+                    Some((self.declare(local)?, ty))
+                } else {
+                    None
+                };
+                (Some(format!("{name}.{field}")), binding)
+            };
+            self.eat(TokenKind::Equal)?;
+            self.eat(TokenKind::Greater)?;
+            let outer = std::mem::take(&mut self.code);
+            self.expression(0)?;
+            self.code.push(Instruction::Halt);
+            let body = std::mem::replace(&mut self.code, outer);
+            self.leave_scope();
+            arms.push(MatchArm { tag, binding, body });
+            if *self.kind() != TokenKind::Comma {
+                break;
+            }
+            self.take();
+        }
+        self.eat(TokenKind::RBrace)?;
+        if !wildcard {
+            let name = owner.ok_or("empty match")?;
+            if used.len() != self.enums[&name].len() {
+                return Err(format!("non-exhaustive match for {name}"));
+            }
+        }
+        self.code.push(Instruction::Match(arms));
+        Ok(())
+    }
     fn expression_block(&mut self) -> Result<Vec<Instruction>, String> {
         self.eat(TokenKind::LBrace)?;
         let outer = std::mem::take(&mut self.code);
@@ -605,11 +729,21 @@ impl Parser {
             TokenKind::Fn => {
                 self.eat(TokenKind::LParen)?;
                 let captures = self.locals.len();
+                let mut checks = Vec::new();
                 self.enter_scope();
                 if *self.kind() != TokenKind::RParen {
                     loop {
                         let p = self.ident()?;
-                        self.declare(p)?;
+                        let ty = self.annotation()?;
+                        self.closure_type(&ty)?;
+                        let slot = self.declare(p.clone())?;
+                        if ty != Type::Any {
+                            checks.push(Instruction::Check {
+                                expected: ty,
+                                parameter: Some(slot),
+                                label: p,
+                            });
+                        }
                         if *self.kind() != TokenKind::Comma {
                             break;
                         }
@@ -618,9 +752,33 @@ impl Parser {
                 }
                 let argc = self.locals.len() - captures;
                 self.eat(TokenKind::RParen)?;
-                let body = self.expression_block()?;
+                let ret = if *self.kind() == TokenKind::Minus {
+                    self.take();
+                    self.eat(TokenKind::Greater)?;
+                    let ty = self.type_name()?;
+                    self.closure_type(&ty)?;
+                    ty
+                } else {
+                    Type::Any
+                };
+                let mut body = self.expression_block()?;
+                if ret != Type::Any {
+                    body.insert(
+                        body.len() - 1,
+                        Instruction::Check {
+                            expected: ret,
+                            parameter: None,
+                            label: "closure return".into(),
+                        },
+                    );
+                }
+                checks.append(&mut body);
                 self.leave_scope();
-                self.code.push(Instruction::Closure(captures, argc, body));
+                self.code
+                    .push(Instruction::Closure(captures, argc, checks.into()));
+            }
+            TokenKind::Ident(name) if name == "match" && self.starts_match() => {
+                self.match_expression()?
             }
             TokenKind::Ident(name)
                 if *self.kind() == TokenKind::LBrace
@@ -628,7 +786,7 @@ impl Parser {
             {
                 let body = self.expression_block()?;
                 match name.as_str() {
-                    "async" => self.code.push(Instruction::Submit(body)),
+                    "async" => self.code.push(Instruction::Submit(body.into())),
                     "try" => self.code.push(Instruction::Attempt(body)),
                     _ => {
                         self.code.extend(
@@ -646,10 +804,20 @@ impl Parser {
             {
                 self.take();
                 let field = self.ident()?;
-                if !self.enums[&name].contains(&field) {
-                    return Err(format!("unknown variant {name}.{field}"));
+                let tag = format!("{name}.{field}");
+                let payload = self.enums[&name]
+                    .get(&field)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown variant {tag}"))?;
+                if let Some(ty) = payload {
+                    self.eat(TokenKind::LParen)?;
+                    self.expression(0)?;
+                    self.eat(TokenKind::RParen)?;
+                    self.guard(ty, None, &tag);
+                    self.code.push(Instruction::Variant(tag));
+                } else {
+                    self.code.push(Instruction::Text(tag));
                 }
-                self.code.push(Instruction::Text(format!("{name}.{field}")));
             }
             TokenKind::Ident(mut name) => {
                 if name == "std" && self.lookup(&name).is_none() && *self.kind() == TokenKind::Dot {
@@ -699,7 +867,7 @@ impl Parser {
                         let mut task_code = std::mem::replace(&mut self.code, outer_code);
                         task_code.push(Instruction::Halt);
                         self.eat(TokenKind::RBrace)?;
-                        self.code.push(Instruction::Submit(task_code));
+                        self.code.push(Instruction::Submit(task_code.into()));
                     }
                     TokenKind::Wait => {
                         self.eat(TokenKind::LParen)?;

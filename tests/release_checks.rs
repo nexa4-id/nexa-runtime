@@ -12,6 +12,7 @@ fn stable_examples_match_across_engines() {
             vec!["State.Ready", "42", "false"],
         ),
         (include_str!("../examples/service.nx"), vec!["42"]),
+        (include_str!("../examples/patterns.nx"), vec!["42", "true"]),
     ] {
         let code = compile(source).unwrap();
         for mut vm in [
@@ -37,6 +38,7 @@ fn compiler_mutations_do_not_panic() {
         include_str!("../examples/hot-loop.nx"),
         include_str!("../examples/generics.nx"),
         include_str!("../examples/typed-data.nx"),
+        include_str!("../examples/patterns.nx"),
     ] {
         for _ in 0..1024 {
             let mut buf = source.as_bytes().to_vec();

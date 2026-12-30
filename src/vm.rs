@@ -300,6 +300,57 @@ impl Vm {
                     result.clear();
                 }
                 Instruction::Return => return Ok(()),
+                Instruction::Variant(tag) => {
+                    let payload = stack.pop().ok_or("missing variant payload")?.json()?;
+                    let mut fields = serde_json::Map::new();
+                    fields.insert("tag".into(), serde_json::Value::String(tag.clone()));
+                    fields.insert("value".into(), payload);
+                    stack.push(Value::Data(Arc::new(fields.into())));
+                }
+                Instruction::Match(arms) => {
+                    let subject = stack.pop().ok_or("missing match subject")?;
+                    let (tag, payload) = match &subject {
+                        Value::Text(tag) => (Some(tag.as_ref()), None),
+                        Value::Data(v) => (v.get("tag").and_then(|t| t.as_str()), v.get("value")),
+                        _ => (None, None),
+                    };
+                    let arm = arms
+                        .iter()
+                        .find(|a| a.tag.is_none() || a.tag.as_deref() == tag)
+                        .ok_or("no matching enum variant")?;
+                    if let Some((slot, ty)) = &arm.binding {
+                        let item =
+                            Value::decode(payload.ok_or("missing variant payload")?.clone())?;
+                        ty.guard(&item, &mut HashMap::new(), false, "match payload")?;
+                        frame.extend_from_slice(locals.get(..*slot).ok_or("invalid match scope")?);
+                        frame.push(item);
+                        Self::execute(
+                            &arm.body,
+                            &mut result,
+                            &mut frame,
+                            tasks,
+                            pool,
+                            functions,
+                            output,
+                        )?;
+                        frame.clear();
+                    } else {
+                        if arm.tag.is_some() && !matches!(subject, Value::Text(_)) {
+                            return Err("expected unit variant".into());
+                        }
+                        Self::execute(
+                            &arm.body,
+                            &mut result,
+                            locals,
+                            tasks,
+                            pool,
+                            functions,
+                            output,
+                        )?;
+                    }
+                    stack.push(result.pop().ok_or("match arm returned no value")?);
+                    result.clear();
+                }
                 Instruction::Closure(n, arity, body) => {
                     let mut captured = locals.get(..*n).ok_or("invalid capture")?.to_vec();
                     for x in &mut captured {
@@ -307,7 +358,7 @@ impl Vm {
                             *x = Value::UnavailableTask;
                         }
                     }
-                    stack.push(Value::Closure(*arity, body.clone().into(), captured.into()));
+                    stack.push(Value::Closure(*arity, Arc::clone(body), captured.into()));
                 }
                 Instruction::Invoke(slot, argc) => {
                     let Some(Value::Closure(arity, body, captures)) = locals.get(*slot) else {

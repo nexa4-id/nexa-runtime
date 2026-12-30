@@ -36,8 +36,15 @@ pub(super) fn optimize(body: &mut Vec<I>) {
         if targets[i] {
             block = out.len();
         }
-        if let I::Submit(code) | I::Closure(_, _, code) | I::Attempt(code) = &mut op {
-            optimize(code);
+        match &mut op {
+            I::Submit(code) | I::Closure(_, _, code) => optimize(std::sync::Arc::make_mut(code)),
+            I::Attempt(code) => optimize(code),
+            I::Match(arms) => {
+                for arm in arms {
+                    optimize(&mut arm.body)
+                }
+            }
+            _ => {}
         }
         if let [.., I::Const(a), I::Const(b), I::Offset(_)] = &out[block..] {
             let result = match op {

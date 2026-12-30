@@ -100,7 +100,7 @@ impl Function {
                         None => *stack.last()?,
                     };
                     let actual = if typed[slot] { Type::Float } else { Type::Int };
-                    if let Type::Var(i) | Type::Numeric(i) = expected {
+                    if let Type::Var(i) | Type::Numeric(i) | Type::Scalar(i) = expected {
                         if parameter.is_some() {
                             checked_vars.insert(*i, actual.clone());
                         }
