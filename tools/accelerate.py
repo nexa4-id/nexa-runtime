@@ -13,10 +13,18 @@ P, U, Z, Q, I = c.c_void_p, c.c_uint, c.c_size_t, c.c_uint64, c.c_int
 KERNEL = b"""
 __kernel void product(__global const float *a, __global const float *b,
                       __global float *out, uint k, uint n) {
-    size_t r=get_global_id(0), col=get_global_id(1);
-    float sum=0.0f;
-    for(uint i=0;i<k;i++) sum+=a[r*k+i]*b[i*n+col];
-    out[r*n+col]=sum;
+    size_t r=get_global_id(0), col=4*get_global_id(1);
+    if(col+4<=n) {
+        float4 sum=(float4)(0.0f);
+        for(uint i=0;i<k;i++) sum+=a[r*k+i]*vload4(0,b+i*n+col);
+        vstore4(sum,0,out+r*n+col);
+    } else {
+        for(;col<n;col++) {
+            float sum=0.0f;
+            for(uint i=0;i<k;i++) sum+=a[r*k+i]*b[i*n+col];
+            out[r*n+col]=sum;
+        }
+    }
 }
 """
 
@@ -87,7 +95,7 @@ def matmul(a,b):
         out=buffer(result,2)
         for index,arg in enumerate([buffer(left,36),buffer(right,36),out,U(k),U(n)]):
             call("SetKernelArg",[P,U,Z,P],kernel,index,c.sizeof(arg),c.byref(arg))
-        call("EnqueueNDRangeKernel",[P,P,U,P,P,P,U,P,P],queue,kernel,2,None,(Z*2)(m,n),None,0,None,None)
+        call("EnqueueNDRangeKernel",[P,P,U,P,P,P,U,P,P],queue,kernel,2,None,(Z*2)(m,(n+3)//4),None,0,None,None)
         call("EnqueueReadBuffer",[P,P,U,Z,Z,P,U,P,P],queue,out,1,0,c.sizeof(result),result,0,None,None)
         return [result[i:i+n] for i in range(0,m*n,n)]
 

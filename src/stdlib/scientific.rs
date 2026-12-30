@@ -55,6 +55,33 @@ fn check_work(m: usize, k: usize, n: usize) -> Result<(), String> {
     }
     Ok(())
 }
+// Process independent columns together. Keep the reduction order of each dot product.
+#[inline(always)]
+fn accumulate(dst: &mut [f64], x: f64, weights: &[f64]) {
+    let (d, tail) = dst.as_chunks_mut::<8>();
+    let (w, rest) = weights.as_chunks::<8>();
+    for (block, row) in d.iter_mut().zip(w) {
+        for i in 0..8 {
+            block[i] += x * row[i];
+        }
+    }
+    for (v, w) in tail.iter_mut().zip(rest) {
+        *v += x * w;
+    }
+}
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx")]
+unsafe fn accumulate_avx(dst: &mut [f64], x: f64, weights: &[f64]) {
+    accumulate(dst, x, weights)
+}
+fn kernel() -> fn(&mut [f64], f64, &[f64]) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx") {
+        // SAFETY: selection occurs only on hosts with AVX support.
+        return |dst, x, w| unsafe { accumulate_avx(dst, x, w) };
+    }
+    accumulate
+}
 pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
     match (name, args) {
         ("std.ai.grad", [inputs, graph]) => gradient(vector(inputs)?, data(graph)?),
@@ -86,12 +113,11 @@ pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
                 return Err("bias length mismatch".into());
             }
             let mut out = Vec::with_capacity(a.len());
+            let update = kernel();
             for row in a {
                 let mut dst = vec![0.; n];
                 for (x, weights) in row.iter().zip(&b) {
-                    for (acc, w) in dst.iter_mut().zip(weights) {
-                        *acc += x * w;
-                    }
+                    update(&mut dst, *x, weights);
                 }
                 for (v, b) in dst.iter_mut().zip(&bias) {
                     *v = finite(*v + b)?;
@@ -192,4 +218,21 @@ fn gradient(mut values: Vec<f64>, ops: &[J]) -> Result<V, String> {
     }
     grad.truncate(inputs);
     value(grad)
+}
+
+#[test]
+fn blocked_columns_match_scalar_reduction() {
+    let update = kernel();
+    for n in 1..=35 {
+        let mut result = vec![0.; n];
+        let mut expected = vec![0.; n];
+        for x in [1e16, 1., -1e16, 2., -3.75] {
+            let weights: Vec<f64> = (0..n).map(|i| (i as f64 - 4.) / 11.).collect();
+            update(&mut result, x, &weights);
+            for (v, w) in expected.iter_mut().zip(weights) {
+                *v += x * w;
+            }
+        }
+        assert_eq!(result, expected);
+    }
 }

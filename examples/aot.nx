@@ -1,0 +1,25 @@
+fn fib(n: int) -> int {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() {
+    let i = 0;
+    let sum = 0;
+    while (i < 10) {
+        i = i + 1;
+        if (i == 3) {
+            continue;
+        }
+        if (i > 7) {
+            break;
+        }
+        sum = sum + i;
+    }
+    print(sum);
+    print(fib(10));
+    print(sum * 0.5);
+    print(sum != 0);
+}

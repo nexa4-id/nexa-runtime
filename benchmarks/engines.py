@@ -6,6 +6,8 @@ import statistics
 import subprocess
 import sys
 import time
+import uuid
+import atexit
 
 only_go = "--only-go" in sys.argv
 root = pathlib.Path("target/engines")
@@ -25,6 +27,11 @@ for ext, text in sources.items():
 nexa = pathlib.Path("target/release/nexa" + suffix)
 commands = {mode: [nexa, mode, paths["nx"], "--workers","1"] for mode in ["run","jit"]}
 commands["jit"].append("--stats")
+if not only_go:
+    native = root / ("native-" + uuid.uuid4().hex + suffix)
+    subprocess.run([nexa,"build",paths["nx"],"--native","--output",native], check=True)
+    atexit.register(native.unlink, missing_ok=True)
+    commands["aot"] = [native]
 commands["python"] = [sys.executable, paths["py"]]
 commands["node"] = ["node", paths["js"]]
 for name, build in [("rust", ["rustc","-O",paths["rs"],"-o"]),("go",["go","build","-o"])]:

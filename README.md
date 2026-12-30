@@ -1,4 +1,6 @@
-# Nexa Runtime 0.18.0-alpha.1
+# Nexa Runtime 0.19.0-alpha.1
+
+Try [native compilation](docs/native-0.19.md) with `nexa build examples/aot.nx --native --output demo.exe`. Native builds require rustc and a linker.
 
 Start with the [developer tools and installation guide](docs/developer-tools.md). Run `nexa doctor` and `nexa test examples/unit.nx --strict` to check your installation.
 

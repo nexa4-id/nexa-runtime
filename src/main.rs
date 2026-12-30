@@ -1,5 +1,6 @@
 use nexa_runtime::{compiler, package, Vm};
 use std::{env, fs, io::Write, path::Path, process::ExitCode};
+mod aot;
 mod app;
 mod devtools;
 mod formatter;
@@ -29,7 +30,7 @@ fn main() -> ExitCode {
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE]]
 nexa fmt [FILE] [--check]
 nexa test [FILE] [--strict]
 nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
@@ -103,6 +104,8 @@ nexa list | verify | update | remove NAME"
         eprintln!("expected a program file");
         return ExitCode::from(2);
     };
+    let mut native = false;
+    let mut target = None;
     let mut bench_jit = false;
     let mut strict = false;
     let mut simd = false;
@@ -117,6 +120,10 @@ nexa list | verify | update | remove NAME"
     let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
+        if command == "build" && flag == "--native" {
+            native = true;
+            continue;
+        }
         if command == "bench" && flag == "--jit" {
             bench_jit = true;
             continue;
@@ -149,6 +156,7 @@ nexa list | verify | update | remove NAME"
                     return ExitCode::from(2);
                 }
             },
+            ("--target", "build") => target = Some(value),
             ("--cache-dir", "jit") => cache = Some(std::path::PathBuf::from(value)),
             ("--input", "run" | "jit" | "bench") => input = Some(value),
             ("--output", "run" | "bundle" | "build") => output = Some(value),
@@ -173,6 +181,9 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if target.is_some() && !native {
+            return Err("--target requires --native".into());
+        }
         let src = package::bundle(Path::new(&path))?;
         if command == "test" {
             return devtools::tests(src, strict);
@@ -186,6 +197,14 @@ nexa list | verify | update | remove NAME"
             "check" => {
                 println!("OK");
                 return Ok(());
+            }
+            "build" if native => {
+                return aot::build(
+                    &code,
+                    Path::new(&path),
+                    output.as_deref(),
+                    target.as_deref(),
+                )
             }
             "build" => return app::build(&src, Path::new(&path), output.as_deref()),
             "bundle" => {

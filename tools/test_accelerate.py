@@ -1,4 +1,5 @@
 """CPU-only tests of the optional OpenCL fallback and watchdog."""
+import os
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -6,6 +7,13 @@ import accelerate
 
 
 class AcceleratorTests(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("NEXA_TEST_OPENCL")=="1", "requires OpenCL GPU")
+    def test_vector_tail(self):
+        a=[[2,3],[-1,8]]
+        for n in (1,4,7,8,9):
+            b=[list(range(n)),list(reversed(range(n)))]
+            self.assertEqual(accelerate.gpu_request(a,b,20),accelerate.product(a,b,"cpu",1))
+
     def test_cpu(self):
         self.assertEqual(accelerate.product([[2, 3]], [[4], [5]], "cpu", 1), [[23.0]])
 
