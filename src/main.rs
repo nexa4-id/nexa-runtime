@@ -1,9 +1,27 @@
 use nexa_runtime::{compiler, package, Vm};
 use std::{env, fs, io::Write, path::Path, process::ExitCode};
+mod app;
+mod devtools;
+mod formatter;
 mod jit;
+mod lsp;
 mod server;
 
+fn report(result: Result<(), String>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
 fn main() -> ExitCode {
+    match app::embedded() {
+        Ok(Some(source)) => return report(app::execute(&source)),
+        Err(e) => return report(Err(e.to_string())),
+        Ok(None) => {}
+    }
     let mut args = env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".into());
     if matches!(command.as_str(), "help" | "--help" | "--version") {
@@ -11,6 +29,11 @@ fn main() -> ExitCode {
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
 nexa check [FILE] [--strict]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict]
+nexa fmt [FILE] [--check]
+nexa test [FILE] [--strict]
+nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
+nexa repl | doctor | lsp
 nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
 nexa serve FILE [--workers N] [--port PORT] [--instances N]
@@ -26,6 +49,16 @@ nexa install MODULE.nx NAME@VERSION
 nexa list | verify | update | remove NAME"
         );
         return ExitCode::SUCCESS;
+    }
+    match command.as_str() {
+        "fmt" => return report(formatter::command(args.collect())),
+        "repl" | "doctor" | "lsp" if args.len() != 0 => {
+            return report(Err(format!("{command} does not accept arguments")))
+        }
+        "doctor" => return report(devtools::doctor()),
+        "repl" => return report(devtools::repl()),
+        "lsp" => return report(lsp::serve()),
+        _ => {}
     }
     if command == "std" {
         for (name, n) in nexa_runtime::standard_functions() {
@@ -58,8 +91,10 @@ nexa list | verify | update | remove NAME"
         };
     }
     let mut args = args.peekable();
-    let path = if matches!(command.as_str(), "run" | "check")
-        && args.peek().is_none_or(|s| s.starts_with("--"))
+    let path = if matches!(
+        command.as_str(),
+        "run" | "check" | "build" | "bench" | "test"
+    ) && args.peek().is_none_or(|s| s.starts_with("--"))
     {
         "main.nx".to_owned()
     } else if let Some(path) = args.next() {
@@ -68,6 +103,7 @@ nexa list | verify | update | remove NAME"
         eprintln!("expected a program file");
         return ExitCode::from(2);
     };
+    let mut bench_jit = false;
     let mut strict = false;
     let mut simd = false;
     let mut bench = false;
@@ -81,7 +117,11 @@ nexa list | verify | update | remove NAME"
     let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
-        if command == "check" && flag == "--strict" {
+        if command == "bench" && flag == "--jit" {
+            bench_jit = true;
+            continue;
+        }
+        if matches!(command.as_str(), "check" | "test" | "build") && flag == "--strict" {
             strict = true;
             continue;
         }
@@ -102,7 +142,7 @@ nexa list | verify | update | remove NAME"
             return ExitCode::from(2);
         };
         match (flag.as_str(), command.as_str()) {
-            ("--workers", "run" | "serve" | "jit") => match value.parse() {
+            ("--workers", "run" | "serve" | "jit" | "bench") => match value.parse() {
                 Ok(v @ 1..=256) => n = v,
                 _ => {
                     eprintln!("invalid worker count");
@@ -110,8 +150,8 @@ nexa list | verify | update | remove NAME"
                 }
             },
             ("--cache-dir", "jit") => cache = Some(std::path::PathBuf::from(value)),
-            ("--input", "run" | "jit") => input = Some(value),
-            ("--output", "run" | "bundle") => output = Some(value),
+            ("--input", "run" | "jit" | "bench") => input = Some(value),
+            ("--output", "run" | "bundle" | "build") => output = Some(value),
             ("--instances", "serve") => match value.parse() {
                 Ok(v @ 1..=32) => instances = v,
                 _ => {
@@ -134,6 +174,9 @@ nexa list | verify | update | remove NAME"
     }
     let run = || -> Result<(), String> {
         let src = package::bundle(Path::new(&path))?;
+        if command == "test" {
+            return devtools::tests(src, strict);
+        }
         let code = if strict {
             compiler::compile_strict(&src)?
         } else {
@@ -144,6 +187,7 @@ nexa list | verify | update | remove NAME"
                 println!("OK");
                 return Ok(());
             }
+            "build" => return app::build(&src, Path::new(&path), output.as_deref()),
             "bundle" => {
                 if output.is_none() {
                     return Err("bundle requires --output".into());
@@ -151,12 +195,15 @@ nexa list | verify | update | remove NAME"
                 src
             }
             "serve" => return server::serve(code, n, port, instances),
-            "jit" | "run" => {
+            "jit" | "run" | "bench" => {
                 let data = match input {
                     Some(p) => fs::read_to_string(p).map_err(|e| e.to_string())?,
                     None => "null".into(),
                 };
                 serde_json::from_str::<serde_json::Value>(&data).map_err(|e| e.to_string())?;
+                if command == "bench" {
+                    return devtools::benchmark(&code, &data, n, bench_jit);
+                }
                 if command == "jit" {
                     let lines = jit::execute(&code, &data, n, bench, stats, cache, simd)?;
                     for line in lines {
@@ -183,11 +230,5 @@ nexa list | verify | update | remove NAME"
         }
         Ok(())
     };
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("error: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    report(run())
 }

@@ -26,14 +26,14 @@ CPU tensor functions, dense layers, softmax, reverse-mode gradients, mean square
 
 Two local HTTP processes passed round-robin dispatch, SQLite result storage and error recovery. The 0.17 coordinator can stage and resume SQLite jobs on the same machine. Ambiguous running rows require review. Multi-host deployment, authentication, automatic recovery, WebSockets, PostgreSQL, MySQL and production load testing remain open.
 
-## 5. Developer tools — deferred
+## 5. Developer tools — 0.18 alpha
 
-The latest requested sequence went directly from backend to the public ecosystem. Existing check, bundle and benchmark functionality is retained.
+[Developer tools](developer-tools.md) include standalone VM applications, formatting, tests, benchmarking, REPL, diagnostics, an LSP server and a VS Code extension. A local installer and draft release workflow are included. Cross-platform distribution awaits CI validation.
 
 ## 6. Public ecosystem — local artifacts, 143eca6 and follow-up
 
-The local JSON playground and dynamic and static reference pages are tested. The manual Pages workflow and CI checks are present. Hosted publication, a multi-user registry, signed packages, installers and automatic updates remain open. No remote deployment is recorded.
+The local JSON playground and dynamic and static reference pages are tested. The manual Pages workflow and CI checks are present. Hosted publication, a multi-user registry, signed packages and automatic updates remain open. No remote deployment is recorded.
 
 ## 7. Stable release — pending
 
-See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.17.0-alpha.1.
+See [release policy](release-policy.md). Cross-engine compatibility fixtures, deterministic mutation tests and CI configuration are in place. Independent review, continuous fuzzing, a frozen specification, release signing and successful multi-platform runs remain unverified. This snapshot is 0.18.0-alpha.1.

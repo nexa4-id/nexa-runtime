@@ -1,4 +1,6 @@
-# Nexa Runtime 0.17.0-alpha.1
+# Nexa Runtime 0.18.0-alpha.1
+
+Start with the [developer tools and installation guide](docs/developer-tools.md). Run `nexa doctor` and `nexa test examples/unit.nx --strict` to check your installation.
 
 See the [0.17 guide](docs/alpha-0.17.md) for payload variants, pattern matching, typed closures, GPU fallback and recoverable batches. Try `nexa run examples/patterns.nx`.
 

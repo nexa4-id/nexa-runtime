@@ -27,6 +27,8 @@ jobs:
       - run: cargo build --locked --release
       - if: runner.os == 'Linux'
         run: |
+          node --check editors/vscode/extension.js
+          node tools/test_editor.cjs target/release/nexa
           python3 tools/reference.py target/release/nexa --check
           python3 tools/test_cluster.py target/release/nexa
           python3 tools/test_accelerate.py
