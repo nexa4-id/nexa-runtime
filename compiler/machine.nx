@@ -1,0 +1,372 @@
+// Nexa direct backend. The input is [target, Core IR lines].
+// The assembler emits complete instruction sequences, and the linker resolves
+// branch targets by offset from the start of the code section.
+fn join(a,b) {
+    let i=0;
+    while(i<len(b)){ a=append(a,get(b,i)); i=i+1; }
+    return a;
+}
+fn pad(a,n){
+    if(len(a)>n){throw "overlapping sections";}
+    while(len(a)<n){a=append(a,0);}
+    return a;
+}
+fn le(value,n){
+    let b=[];
+    while(n>0){
+        let q=value/256;
+        let r=value-q*256;
+        if(r<0){r=r+256;q=q-1;}
+        b=append(b,r);value=q;n=n-1;
+    }
+    return b;
+}
+fn d(n){return le(n,4);}
+fn q(n){return le(n,8);}
+fn round_up(n,size){return (n+size-1)/size*size;}
+fn elf(size,arm){
+    let cpu=62;
+    if(arm){cpu=183;}
+    let out=pad([127,69,76,70,2,1,1],16);
+    out=join(out,[2,0,cpu,0,1,0,0,0]);
+    out=join(join(out,q(4194480)),q(64));
+    out=join(pad(out,52),[64,0,56,0,2,0]);
+    out=join(pad(out,64),[1,0,0,0,5,0,0,0]);
+    out=join(join(pad(out,80),q(4194304)),q(4194304));
+    out=join(join(join(out,q(size+176)),q(size+176)),q(4096));
+    return pad(join(out,[81,229,116,100,6]),176);
+}
+fn section(out,title,va,raw,size,flags){
+    out=pad(join(out,title),len(out)+8);
+    out=join(join(out,d(size)),d(va));
+    out=join(join(out,d(size)),d(raw));
+    return join(pad(out,len(out)+12),d(flags));
+}
+fn pe(size){
+    let raw=round_up(size,512);
+    let o=join(pad([77,90],60),d(128));
+    o=join(pad(o,128),[80,69,0,0,100,134,2,0]);
+    o=join(pad(o,148),[240,0,35,0,11,2,0,0]);
+    o=join(join(o,d(raw)),d(512));
+    o=join(join(pad(o,168),d(8192)),d(8192));
+    o=join(o,q(5368709120));
+    o=join(join(o,d(4096)),d(512));
+    o=join(pad(append(o,6),200),[6]);
+    o=join(pad(o,208),d(8192+round_up(size,4096)));
+    o=join(o,d(512));
+    o=join(pad(o,220),[3,0,0,1]);
+    let k=0;
+    while(k<2){o=join(join(o,q(1048576)),q(4096));k=k+1;}
+    o=join(pad(o,260),d(16));
+    o=join(join(pad(o,272),d(4096)),d(40));
+    o=join(join(pad(o,360),d(4192)),d(32));
+    o=section(pad(o,392),[46,105,100,97,116,97],4096,512,512,3221225536);
+    o=section(o,[46,116,101,120,116],8192,1024,raw,1610612768);
+    // KERNEL32.dll import descriptor and parallel lookup/address tables.
+    o=join(pad(o,512),d(4160));
+    o=join(join(pad(o,524),d(4144)),d(4192));
+    o=join(pad(o,560),[75,69,82,78,69,76,51,50,46,100,108,108,0]);
+    let table=join(join(q(4240),q(4272)),q(4304));
+    o=join(pad(o,576),table);
+    o=join(pad(o,608),table);
+    o=join(pad(o,658),[71,101,116,83,116,100,72,97,110,100,108,101]);
+    o=join(pad(o,690),[87,114,105,116,101,70,105,108,101]);
+    o=join(pad(o,722),[69,120,105,116,80,114,111,99,101,115,115]);
+    return pad(o,1024);
+}
+fn address(symbols,key){
+    if(len(symbols)==0){return 0;}
+    if(std.map.has(symbols,key)==false){throw "unresolved symbol "+key;}
+    return get(symbols,key);
+}
+fn rel(prefix,pc,target){
+    return join(prefix,d(target-pc-len(prefix)-4));
+}
+fn win_import(bytes,pc,index){
+    return join(bytes,rel([255,21],pc+len(bytes),4192+8*index-8192));
+}
+fn runtime_x64(op,pc,syms,win){
+    if(op=="entry"){
+        let b=join([72,131,228,240,65,188],d(256));
+        b=join(b,rel([232],pc+len(b),address(syms,"fn:main")));
+        b=join(b,[49,255]);
+        return join(b,rel([233],pc+len(b),address(syms,"exit")));
+    }
+    if(op=="fail"){return [191,1,0,0,0];}
+    if(op=="exit"){
+        if(win){return win_import([137,249,72,131,228,240,72,131,236,32],pc,2);}
+        return [184,60,0,0,0,15,5];
+    }
+    // Convert a signed integer backwards into a stack buffer, using unsigned
+    // division so the magnitude of INT64_MIN is representable.
+    if(op=="write"){
+        return [72,131,236,88,72,141,116,36,87,198,6,10,73,137,192,72,133,192,121,3,72,247,216,185,10,0,0,0];
+    }
+    if(op=="digit"){
+        let b=[49,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192];
+        b=join(b,rel([15,133],pc+len(b),pc));
+        b=join(b,[77,133,192,121,6,72,255,206,198,6,45,72,141,124,36,88,72,41,247]);
+        if(win){
+            b=win_import(join(b,[185,245,255,255,255]),pc,0);
+            b=win_import(join(b,[72,137,193,72,137,242,73,137,248,76,141,76,36,48,72,199,68,36,32,0,0,0,0]),pc,1);
+            b=join(b,[133,192]);
+            b=join(b,rel([15,132],pc+len(b),address(syms,"fail")));
+        }else{
+            b=join(b,[72,137,250,191,1,0,0,0,184,1,0,0,0,15,5,72,57,208]);
+            b=join(b,rel([15,133],pc+len(b),address(syms,"fail")));
+        }
+        return join(b,[72,131,196,88,195]);
+    }
+    throw "unknown runtime symbol";
+}
+fn cmp_code(op){
+    if(op=="=="){return 148;}
+    if(op=="!="){return 149;}
+    if(op=="<"){return 156;}
+    if(op=="<="){return 158;}
+    if(op==">"){return 159;}
+    if(op==">="){return 157;}
+    throw "unsupported machine instruction "+op;
+}
+fn slot(n){
+    if(n<0){throw "negative slot";}
+    if(n>=64){throw "direct backend requires at most 64 slots";}
+    return n;
+}
+fn x64(parts,pc,syms,win){
+    let op=get(parts,0);
+    let fail=address(syms,"fail");
+    if(op=="rt"){return runtime_x64(get(parts,1),pc,syms,win);}
+    // A 16-byte stack cell preserves ABI alignment at every call site.
+    if(op=="fn"){
+        let count=slot(std.convert.int(get(parts,2)));
+        let b=rel([65,255,204,15,132],pc,fail);
+        b=join(b,[85,72,137,229,72,129,236,0,2,0,0]);
+        let i=0;
+        while(i<count){
+            b=join(join(b,[72,139,133]),d(16*(count-i)));
+            b=join(join(b,[72,137,133]),d(-8*(i+1)));
+            i=i+1;
+        }
+        return b;
+    }
+    if(op=="return"){return [88,88,65,255,196,201,195];}
+    if(op=="print"){return rel([88,88,232],pc,address(syms,"write"));}
+    if(op=="int"){return join(join([72,184],q(std.convert.int(get(parts,1)))),[80,80]);}
+    if(op=="store"){return join([88,88,72,137,133],d(-8*(slot(std.convert.int(get(parts,1)))+1)));}
+    if(op=="load"){return join(join([72,139,133],d(-8*(slot(std.convert.int(get(parts,1)))+1))),[80,80]);}
+    if(op=="jump"){return rel([233],pc,address(syms,get(parts,1)));}
+    if(op=="whenfalse"){return rel([88,88,72,133,192,15,132],pc,address(syms,get(parts,1)));}
+    if(op=="call"){
+        let callbytes=rel([232],pc,address(syms,"fn:"+get(parts,1)));
+        let size=16*slot(std.convert.int(get(parts,2)));
+        return join(join(join(callbytes,[72,129,196]),d(size)),[80,80]);
+    }
+    if(op=="neg"){return join(rel([88,88,72,247,216,15,128],pc,fail),[80,80]);}
+    let b=[89,89,88,88];
+    if(op=="+"){b=join(b,[72,1,200]);}
+    else if(op=="-"){b=join(b,[72,41,200]);}
+    else if(op=="*"){b=join(b,[72,15,175,193]);}
+    else if(op=="/"){
+        b=rel(join(b,[72,133,201,15,132]),pc,fail);
+        b=join(b,[72,131,249,255,117,11,72,247,216]);
+        b=join(b,rel([15,128],pc+len(b),fail));
+        return join(b,[235,5,72,153,72,247,249,80,80]);
+    }else{
+        return join(b,[72,57,200,15,cmp_code(op),192,72,15,182,192,80,80]);
+    }
+    return join(rel(join(b,[15,128]),pc,fail),[80,80]);
+}
+// AArch64 Linux. Words are little endian, branches are relative to the
+// instruction itself. x19 bounds call depth, x29 anchors each local frame.
+fn words(values){
+    let out=[];let i=0;
+    while(i<len(values)){out=join(out,d(get(values,i)));i=i+1;}
+    return out;
+}
+fn branch_word(op,at,target,condition){
+    let delta=(target-at)/4;
+    if(condition>=0){
+        if(delta< -262144){throw "conditional branch too far";}
+        if(delta>=262144){throw "conditional branch too far";}
+        if(delta<0){delta=delta+524288;}
+        return 1409286144+delta*32+condition;
+    }
+    if(delta< -33554432){throw "branch too far";}
+    if(delta>=33554432){throw "branch too far";}
+    if(delta<0){delta=delta+67108864;}
+    return op+delta;
+}
+fn arm_runtime(op,pc,syms){
+    if(op=="entry"){
+        return words([3531612179,branch_word(2483027968,pc+4,address(syms,"fn:main"),-1),
+            3531603968,branch_word(335544320,pc+12,address(syms,"exit"),-1)]);
+    }
+    if(op=="fail"){return words([3531604000]);}
+    if(op=="exit"){return words([3531606952,3556769793]);}
+    if(op=="write"){
+        // Save sign, initialize newline, unsigned magnitude, radix ten.
+        return words([3506504703,2432761825,3531604293,956301349,3531604002,
+            2852127716,4043309087,1409286218,3405775840,3531604291]);
+    }
+    if(op=="digit"){
+        return words([2596472838,2600698053,2432745637,3506439201,956301349,2432697410,
+            2852520928,4043309087,branch_word(0,pc+32,pc,1),
+            4043309215,1409286314,3506439201,3531605413,956301349,2432697410,
+            3531604000,3531606024,3556769793,3942776863,
+            branch_word(0,pc+76,address(syms,"fail"),1),2432762879,3596551104]);
+    }
+    throw "unknown arm runtime";
+}
+fn armcond(op){
+    if(op=="=="){return 1;}
+    if(op=="!="){return 0;}
+    if(op=="<"){return 10;}
+    if(op==">"){return 13;}
+    if(op=="<="){return 12;}
+    if(op==">="){return 11;}
+    throw "unsupported ARM instruction "+op;
+}
+fn arm64(parts,pc,syms){
+    let op=get(parts,0);
+    let fail=address(syms,"fail");
+    let push=4162785248;
+    let pop=4165011424;
+    if(op=="rt"){return arm_runtime(get(parts,1),pc,syms);}
+    if(op=="fn"){
+        let n=slot(std.convert.int(get(parts,2)));
+        let b=[4043310707,branch_word(0,pc+4,fail,0),2847898621,3507487743,2432697341];
+        let i=0;
+        while(i<n){
+            b=append(b,4181722016+(128+2*(n-i))*1024);
+            b=append(b,4177527712+1024*i);
+            i=i+1;
+        }
+        return words(b);
+    }
+    if(op=="return"){return words([pop,2433745855,2831252477,2432697971,3596551104]);}
+    if(op=="print"){return words([pop,branch_word(2483027968,pc+4,address(syms,"write"),-1)]);}
+    if(op=="int"){
+        let value=std.convert.int(get(parts,1));
+        let b=[];let i=0;
+        while(i<4){
+            let next=value/65536;
+            let base=4068474880;
+            if(i==0){base=3531603968;}
+            b=append(b,base+i*2097152+(value-next*65536)*32);
+            value=next;i=i+1;
+        }
+        return words(append(b,push));
+    }
+    if(op=="store"){return words([pop,4177527712+1024*slot(std.convert.int(get(parts,1)))]);}
+    if(op=="load"){return words([4181722016+1024*slot(std.convert.int(get(parts,1))),push]);}
+    if(op=="jump"){return words([branch_word(335544320,pc,address(syms,get(parts,1)),-1)]);}
+    if(op=="whenfalse"){return words([pop,4043309087,branch_word(0,pc+8,address(syms,get(parts,1)),0)]);}
+    if(op=="call"){
+        let n=slot(std.convert.int(get(parts,2)));
+        return words([branch_word(2483027968,pc,address(syms,"fn:"+get(parts,1)),-1),2432697343+n*16384,push]);
+    }
+    if(op=="neg"){return words([pop,3942646752,branch_word(0,pc+8,fail,6),push]);}
+    let right=4165011425;
+    if(op=="+"){return words([right,pop,2868969472,branch_word(0,pc+12,fail,6),push]);}
+    if(op=="-"){return words([right,pop,3942711296,branch_word(0,pc+12,fail,6),push]);}
+    if(op=="*"){
+        return words([right,pop,2604760066,2600565760,3951098975,branch_word(0,pc+20,fail,1),push]);
+    }
+    if(op=="/"){
+        return words([right,pop,4043309119,branch_word(0,pc+12,fail,0),
+            2969568319,1409286273,3942646752,branch_word(0,pc+28,fail,6),335544322,2596342784,push]);
+    }
+    return words([right,pop,3942711327,2594113504+armcond(op)*4096,push]);
+}
+// Fuse straight-line loads and arithmetic without crossing labels. Keep the
+// accumulator in RAX, the right operand in RCX and the overflow branch intact.
+fn fused(ir,i,parts,pc,syms){
+    if(get(parts,0)!="load"){return [[],0];}
+    if(i+2>=len(ir)){return [[],0];}
+    let rhs=std.text.split(get(ir,i)," ");
+    let op=get(ir,i+1);
+    let arithmetic=std.text.contains(" + - * "," "+op+" ");
+    let compare=std.text.contains(" == != > >= < <= "," "+op+" ");
+    if(arithmetic==false){if(compare==false){return [[],0];}}
+    let b=join([72,139,133],d(-8*(slot(std.convert.int(get(parts,1)))+1)));
+    if(get(rhs,0)=="int"){
+        b=join(join(b,[72,185]),q(std.convert.int(get(rhs,1))));
+    }else if(get(rhs,0)=="load"){
+        b=join(join(b,[72,139,141]),d(-8*(slot(std.convert.int(get(rhs,1)))+1)));
+    }else{return [[],0];}
+    let after=std.text.split(get(ir,i+2)," ");
+    if(compare){
+        if(get(after,0)!="whenfalse"){throw "comparison requires condition";}
+        let cc=cmp_code(op)-16;
+        if(cc/2*2==cc){cc=cc+1;}else{cc=cc-1;}
+        return [rel(join(b,[72,57,200,15,cc]),pc,address(syms,get(after,1))),3];
+    }
+    if(op=="+"){b=join(b,[72,1,200]);}
+    if(op=="-"){b=join(b,[72,41,200]);}
+    if(op=="*"){b=join(b,[72,15,175,193]);}
+    b=rel(join(b,[15,128]),pc,address(syms,"fail"));
+    if(get(after,0)=="store"){
+        return [join(join(b,[72,137,133]),d(-8*(slot(std.convert.int(get(after,1)))+1))),3];
+    }
+    return [join(b,[80,80]),2];
+}
+// Pass one computes symbol addresses and code size. Pass two emits the
+// linked image as byte chunks. The file driver only serializes these chunks.
+fn link(ir,target,syms){
+    let win=target=="windows-x64";
+    let arm=target=="linux-arm64";
+    let emit=len(syms)!=0;
+    let labels=map();
+    let pc=0;
+    let list=["rt entry","rt fail","rt exit","rt write","rt digit"];
+    let i=0;
+    while(i<len(list)+len(ir)){
+        let line="";
+        if(i<len(list)){line=get(list,i);}
+        else {line=get(ir,i-len(list));}
+        i=i+1;
+        let parts=std.text.split(line," ");
+        let op=get(parts,0);
+        if(std.text.contains(" == != < <= > >= "," "+op+" ")){
+            let next=get(ir,i-len(list));
+            if(std.text.starts_with(next,"whenfalse ")==false){throw "comparison requires condition";}
+        }
+        let key="";
+        if(op=="fn"){key="fn:"+get(parts,1);}
+        if(op=="label"){key=get(parts,1);}
+        if(op=="rt"){key=get(parts,1);}
+        if(key!=""){
+            if(std.map.has(labels,key)){throw "duplicate machine label";}
+            labels=put(labels,key,pc);
+        }
+        if(op=="label"){continue;}
+        let bytes=[];
+        if(arm){bytes=arm64(parts,pc,syms);}
+        else {
+            let seq=fused(ir,i-len(list),parts,pc,syms);
+            if(get(seq,1)==0){bytes=x64(parts,pc,syms,win);}
+            else {bytes=get(seq,0);i=i+get(seq,1);}
+        }
+        pc=pc+len(bytes);
+        if(emit){print(bytes);}
+    }
+    return [labels,pc];
+}
+fn main(){
+    let config=input();
+    let target=get(config,0);
+    let ir=get(config,1);
+    if(target!="windows-x64"){
+        if(target!="linux-x64"){
+            if(target!="linux-arm64"){throw "unknown target";}
+        }
+    }
+    let plan=link(ir,target,map());
+    let size=get(plan,1);
+    if(target=="windows-x64"){print(pe(size));}
+    else {print(elf(size,target=="linux-arm64"));}
+    let result=link(ir,target,get(plan,0));
+    if(get(result,1)!=size){throw "link size changed";}
+    if(target=="windows-x64"){print(pad([],round_up(size,512)-size));}
+}

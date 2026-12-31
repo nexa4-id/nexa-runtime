@@ -6,6 +6,7 @@ import uuid
 import build
 
 CASES = {
+    "contracts": ["42","mixed","bound","different","pair"],
     "science": ["Nexa/AI", "true", '{"ab":[true,3]}', '"🚀"', "invalid", "18", "[1,2]", "[6.0]", "[20.0]", "[0.5,0.5]", "[0.5,-0.5]"],
     "classify": ['{"positive":true,"score":0.5}'],
     "language": ["State.Ready", "42", "false"],
@@ -26,7 +27,7 @@ CASES = {
 
 
 def run_case(name):
-    folder = build.HERE if name in ("cycles", "library", "science") else build.ROOT / "examples"
+    folder = build.HERE if name in ("cycles", "library", "science", "contracts") else build.ROOT / "examples"
     source = folder / (name + ".nx")
     output = directory / (name + build.EXT)
     build.build(source, output, build.HOST)
@@ -47,7 +48,11 @@ if __name__ == "__main__":
         build.generate(build.COMPILER, source)
     print(len(examples), "example sources translated", flush=True)
     build.environment(build.HOST)
-    for bad in ["fn main(){print(missing(3));}", "fn main(){print(len(1,2));}",
+    for bad in ["interface A{fn f(i:int)->int;}class B implements A{fn f(i:string)->int{return 1;}}fn main(){}",
+                "interface A{fn f()->int;}class B implements A{}fn main(){}",
+                "class A extends B{}class B extends A{}fn main(){}",
+                "fn f<T,T>(x:T){return x;}fn main(){}",
+                "fn main(){print(missing(3));}", "fn main(){print(len(1,2));}",
                 "fn main(){} fn main(){}", "fn main(){break;}", "fn main(){print(y);}", "fn main(){let x=1;let x=2;}",
                 "fn main(){print(1+);}", 'import "../bad.nx"; fn main(){}']:
         src = directory / "invalid.nx"
@@ -57,4 +62,4 @@ if __name__ == "__main__":
             raise AssertionError((bad, proc.stderr))
     with ThreadPoolExecutor(max_workers=2) as jobs:
         list(jobs.map(run_case, CASES))
-    print(len(CASES), "programs and 8 invalid sources passed on", build.HOST)
+    print(len(CASES), "programs and 12 invalid sources passed on", build.HOST)

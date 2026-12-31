@@ -51,7 +51,7 @@ using Closure=V(*)(const Args&,const Args&);
 enum Kind {Array,Map,Instance,Callable,Task};
 struct Object {
     Kind kind;
-    string type;
+    string type,type_args;
     Args items;
     std::map<string,V> fields;
     Closure fn=nullptr;
@@ -254,11 +254,11 @@ struct Register{
 struct Type;
 std::map<string,const Type*>& types(){static std::map<string,const Type*> table;return table;}
 struct Type{
-    string name,parent,contract;
+    string name,parent,contract,spec;
     std::vector<string> fields;
     bool interface_type;
-    Type(string n,string base,string iface,std::vector<string> names,bool is_interface=false):
-        name(n),parent(base),contract(iface),fields(std::move(names)),interface_type(is_interface){
+    Type(string n,string base,string iface,std::vector<string> names,bool is_interface=false,string params=""):
+        name(n),parent(base),contract(iface),spec(params),fields(std::move(names)),interface_type(is_interface){
         if(!types().emplace(n,this).second)throw Failure("duplicate type "+n);
     }
 };
@@ -282,6 +282,7 @@ V checked(const string& name,const V& v){
        types().count(name)?isa(v,name):true)return v;
     throw Failure("expected "+name);
 }
+#include "types.hpp"
 V field(const V& v,const string& key){
     auto& fields=v.obj().fields;
     auto it=fields.find(key);
@@ -497,10 +498,15 @@ V call(string key,const Args& args,const string& module){
         auto chain=lineage(key);auto p=heap.alloc(Instance);p->type=key;size_t i=0;
         for(auto t=chain.rbegin();t!=chain.rend();++t){
             if((*t)->interface_type)throw Failure("cannot construct interface");
-            for(auto& field:(*t)->fields){
+            Bindings generic((*t)->spec);
+            for(auto& descriptor:(*t)->fields){
+                auto pos=descriptor.find(':');
+                string field=descriptor.substr(0,pos);
+                string annotation=pos==string::npos?"":descriptor.substr(pos+1);
                 if(i>=args.size())throw Failure("constructor arity");
-                p->fields[field]=args[i++];
+                p->fields[field]=generic.verify(annotation,args[i++]);
             }
+            if(*t==chain.front())p->type_args=generic.arguments();
         }
         if(i!=args.size())throw Failure("constructor arity");
         return V(p);

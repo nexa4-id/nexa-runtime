@@ -112,3 +112,40 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+
+pub fn direct(source: &str, target: Option<&str>, output: &str) -> Result<(), String> {
+    use std::io::Write;
+    let default = format!(
+        "{}-{}",
+        std::env::consts::OS,
+        if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "x64"
+        }
+    );
+    let target = target.unwrap_or(&default);
+    if !matches!(target, "windows-x64" | "linux-x64" | "linux-arm64") {
+        return Err("select --target windows-x64, linux-x64 or linux-arm64".into());
+    }
+    let ir = emit(&assemble(SEED)?, source)?;
+    let input = serde_json::to_string(&(target, ir.lines().collect::<Vec<_>>()))
+        .map_err(|e| e.to_string())?;
+    let machine = compiler::compile(include_str!("../compiler/machine.nx"))?;
+    let mut vm = Vm::new(1).map_err(|e| e.to_string())?;
+    let mut image = Vec::new();
+    for chunk in vm.run_input(&machine, &input)? {
+        image.extend(serde_json::from_str::<Vec<u8>>(chunk).map_err(|e| e.to_string())?);
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o755);
+    }
+    options
+        .open(output)
+        .and_then(|mut out| out.write_all(&image))
+        .map_err(|e| e.to_string())
+}

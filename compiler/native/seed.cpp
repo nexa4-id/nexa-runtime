@@ -1,5 +1,5 @@
 #include "runtime.hpp"
-static Register entry105("ch",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry105("ch",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 if (truth(binary(">=",Args{p1,call("len",Args{p0,},"")})))
 {
@@ -8,7 +8,7 @@ return txt("");
 return call("std.text.slice",Args{p0,p1,binary("+",Args{p1,number("1")}),},"");
 }
 return V();});
-static Register entry192("member",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry192("member",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 if (truth(binary("==",Args{p1,txt("")})))
 {
@@ -17,17 +17,17 @@ return V(false);
 return call("std.text.contains",Args{p0,p1,},"");
 }
 return V();});
-static Register entry289("letter",1,[](const Args& av)->V{V p0=av.at(0);
+static Register entry289("letter",1,[](const Args& av)->V{Bindings g("");V p0=av.at(0);
 {
 return call("member",Args{txt("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"),p0,},"");
 }
 return V();});
-static Register entry380("digit",1,[](const Args& av)->V{V p0=av.at(0);
+static Register entry380("digit",1,[](const Args& av)->V{Bindings g("");V p0=av.at(0);
 {
 return call("member",Args{txt("0123456789"),p0,},"");
 }
 return V();});
-static Register entry427("token",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry427("token",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 while (truth(V(true)))
 {
@@ -152,12 +152,12 @@ p1=binary("+",Args{p1,number("1")});
 return array_value(Args{v827,p1,});
 }
 return V();});
-static Register entry2404("peek",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry2404("peek",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 return call("get",Args{call("token",Args{p0,p1,},""),number("0"),},"");
 }
 return V();});
-static Register entry2447("expect",3,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
+static Register entry2447("expect",3,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
 {
 V v2471=call("token",Args{p0,p1,},"");
 if (truth(binary("!=",Args{call("get",Args{v2471,number("0"),},""),p2})))
@@ -167,7 +167,7 @@ throw Failure(render(binary("+",Args{binary("+",Args{binary("+",Args{txt("expect
 return call("get",Args{v2471,number("1"),},"");
 }
 return V();});
-static Register entry2579("name",1,[](const Args& av)->V{V p0=av.at(0);
+static Register entry2579("name",1,[](const Args& av)->V{Bindings g("");V p0=av.at(0);
 {
 if (truth(binary("==",Args{call("len",Args{p0,},""),number("0")})))
 {
@@ -188,7 +188,7 @@ throw Failure(render(binary("+",Args{txt("reserved name "),p0})));
 return p0;
 }
 return V();});
-static Register entry2955("priority",1,[](const Args& av)->V{V p0=av.at(0);
+static Register entry2955("priority",1,[](const Args& av)->V{Bindings g("");V p0=av.at(0);
 {
 if (truth(call("member",Args{txt("+-"),p0,},"")))
 {
@@ -208,61 +208,119 @@ return number("1");
 return number("0");
 }
 return V();});
-static Register entry3247("quoted",1,[](const Args& av)->V{V p0=av.at(0);
+static Register entry3247("quoted",1,[](const Args& av)->V{Bindings g("");V p0=av.at(0);
 {
 return binary("+",Args{binary("+",Args{txt("\""),p0}),txt("\"")});
 }
 return V();});
-static Register entry3284("generic",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry3358("type_name",3,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
+{
+if (truth(binary(">",Args{p2,number("16")})))
+{
+throw Failure(render(txt("type nesting limit")));
+}
+V v3435=call("token",Args{p0,p1,},"");
+V v3460=call("name",Args{call("get",Args{v3435,number("0"),},""),},"");
+p1=call("get",Args{v3435,number("1"),},"");
+if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("<")})))
+{
+p1=call("expect",Args{p0,p1,txt("<"),},"");
+v3460=binary("+",Args{v3460,txt("<")});
+while (truth(V(true)))
+{
+V v3605=call("type_name",Args{p0,p1,binary("+",Args{p2,number("1")}),},"");
+v3460=binary("+",Args{v3460,call("get",Args{v3605,number("0"),},"")});
+p1=call("get",Args{v3605,number("1"),},"");
+if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
+{
+break;
+}
+v3460=binary("+",Args{v3460,txt(",")});
+p1=call("expect",Args{p0,p1,txt(","),},"");
+}
+if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt(">=")})))
+{
+p1=binary("-",Args{call("expect",Args{p0,p1,txt(">="),},""),number("1")});
+}
+else
+{
+p1=call("expect",Args{p0,p1,txt(">"),},"");
+}
+v3460=binary("+",Args{v3460,txt(">")});
+}
+return array_value(Args{v3460,p1,});
+}
+return V();});
+static Register entry3925("parameters",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("<")})))
 {
-return p1;
+return array_value(Args{txt(""),p1,});
 }
-V v3345=number("1");
 p1=call("expect",Args{p0,p1,txt("<"),},"");
-while (truth(binary(">",Args{v3345,number("0")})))
+V v4012=call("map",Args{},"");
+V v4032=txt("");
+while (truth(V(true)))
 {
-V v3411=call("token",Args{p0,p1,},"");
-if (truth(binary("==",Args{call("get",Args{v3411,number("0"),},""),txt("")})))
+V v4070=call("token",Args{p0,p1,},"");
+V v4097=call("name",Args{call("get",Args{v4070,number("0"),},""),},"");
+if (truth(call("std.map.has",Args{v4012,v4097,},"")))
 {
-throw Failure(render(txt("unfinished generic")));
+throw Failure(render(binary("+",Args{txt("duplicate generic parameter "),v4097})));
 }
-if (truth(binary("==",Args{call("get",Args{v3411,number("0"),},""),txt("<")})))
+v4012=call("put",Args{v4012,v4097,V(true),},"");
+v4032=binary("+",Args{v4032,v4097});
+p1=call("get",Args{v4070,number("1"),},"");
+if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt(":")})))
 {
-v3345=binary("+",Args{v3345,number("1")});
-}
-if (truth(binary("==",Args{call("get",Args{v3411,number("0"),},""),txt(">")})))
+V v4316=call("token",Args{p0,call("expect",Args{p0,p1,txt(":"),},""),},"");
+V v4364=call("name",Args{call("get",Args{v4316,number("0"),},""),},"");
+if (truth(binary("!=",Args{v4364,txt("number")})))
 {
-v3345=binary("-",Args{v3345,number("1")});
+if (truth(binary("!=",Args{v4364,txt("scalar")})))
+{
+throw Failure(render(binary("+",Args{txt("invalid generic bound "),v4364})));
 }
-p1=call("get",Args{v3411,number("1"),},"");
 }
-return p1;
+v4032=binary("+",Args{binary("+",Args{v4032,txt(":")}),v4364});
+p1=call("get",Args{v4316,number("1"),},"");
+}
+if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
+{
+break;
+}
+v4032=binary("+",Args{v4032,txt(",")});
+p1=call("expect",Args{p0,p1,txt(","),},"");
+}
+return array_value(Args{v4032,call("expect",Args{p0,p1,txt(">"),},""),});
 }
 return V();});
-static Register entry3620("annotation",3,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
+static Register entry4704("generic",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
+{
+return call("get",Args{call("parameters",Args{p0,p1,},""),number("1"),},"");
+}
+return V();});
+static Register entry4752("annotation",3,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
 {
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),p2})))
 {
 return array_value(Args{txt(""),p1,});
 }
-V v3695=call("token",Args{p0,call("expect",Args{p0,p1,p2,},""),},"");
-return array_value(Args{call("name",Args{call("get",Args{v3695,number("0"),},""),},""),call("generic",Args{p0,call("get",Args{v3695,number("1"),},""),},""),});
+return call("type_name",Args{p0,call("expect",Args{p0,p1,p2,},""),number("0"),},"");
 }
 return V();});
-static Register entry3778("args",5,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
+static Register entry4868("args",5,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
 {
-V v3810=number("0");
-V v3823=txt("");
+V v4900=number("0");
+V v4913=txt("");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),p3})))
 {
 while (truth(V(true)))
 {
-V v3899=call("expression",Args{p0,p1,p2,number("1"),binary("+",Args{p4,number("1")}),},"");
-v3823=binary("+",Args{binary("+",Args{v3823,call("get",Args{v3899,number("0"),},"")}),txt(",")});
-v3810=binary("+",Args{v3810,number("1")});
-p1=call("get",Args{v3899,number("1"),},"");
+V v4989=call("expression",Args{p0,p1,p2,number("1"),binary("+",Args{p4,number("1")}),},"");
+v4913=binary("+",Args{binary("+",Args{v4913,call("get",Args{v4989,number("0"),},"")}),txt(",")});
+v4900=binary("+",Args{v4900,number("1")});
+p1=call("get",Args{v4989,number("1"),},"");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
 {
 break;
@@ -270,58 +328,58 @@ break;
 p1=call("expect",Args{p0,p1,txt(","),},"");
 }
 }
-return array_value(Args{v3823,call("expect",Args{p0,p1,p3,},""),v3810,});
+return array_value(Args{v4913,call("expect",Args{p0,p1,p3,},""),v4900,});
 }
 return V();});
-static Register entry4141("qualified",3,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
+static Register entry5231("qualified",3,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
 {
 while (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt(".")})))
 {
-V v4201=call("token",Args{p0,call("expect",Args{p0,p1,txt("."),},""),},"");
-p2=binary("+",Args{binary("+",Args{p2,txt(".")}),call("name",Args{call("get",Args{v4201,number("0"),},""),},"")});
-p1=call("get",Args{v4201,number("1"),},"");
+V v5291=call("token",Args{p0,call("expect",Args{p0,p1,txt("."),},""),},"");
+p2=binary("+",Args{binary("+",Args{p2,txt(".")}),call("name",Args{call("get",Args{v5291,number("0"),},""),},"")});
+p1=call("get",Args{v5291,number("1"),},"");
 }
 return array_value(Args{p2,p1,});
 }
 return V();});
-static Register entry4319("braced",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry5409("braced",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
-V v4347=call("expression",Args{p0,call("expect",Args{p0,p1,txt("{"),},""),p2,number("1"),binary("+",Args{p3,number("1")}),},"");
-return array_value(Args{call("get",Args{v4347,number("0"),},""),call("expect",Args{p0,call("get",Args{v4347,number("1"),},""),txt("}"),},""),});
+V v5437=call("expression",Args{p0,call("expect",Args{p0,p1,txt("{"),},""),p2,number("1"),binary("+",Args{p3,number("1")}),},"");
+return array_value(Args{call("get",Args{v5437,number("0"),},""),call("expect",Args{p0,call("get",Args{v5437,number("1"),},""),txt("}"),},""),});
 }
 return V();});
-static Register entry4450("closure_expr",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry5540("closure_expr",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
-V v4484=call("std.map.keys",Args{p2,},"");
-V v4517=txt("");
-V v4538=call("map",Args{},"");
-V v4559=number("0");
-V v4572=number("0");
-while (truth(binary("<",Args{v4559,call("len",Args{v4484,},"")})))
+V v5574=call("std.map.keys",Args{p2,},"");
+V v5607=txt("");
+V v5628=call("map",Args{},"");
+V v5649=number("0");
+V v5662=number("0");
+while (truth(binary("<",Args{v5649,call("len",Args{v5574,},"")})))
 {
-V v4620=call("get",Args{v4484,v4559,},"");
-if (truth(binary("==",Args{call("std.text.slice",Args{v4620,number("0"),number("1"),},""),txt("@")})))
+V v5710=call("get",Args{v5574,v5649,},"");
+if (truth(binary("==",Args{call("std.text.slice",Args{v5710,number("0"),number("1"),},""),txt("@")})))
 {
-v4538=call("put",Args{v4538,v4620,call("get",Args{p2,v4620,},""),},"");
+v5628=call("put",Args{v5628,v5710,call("get",Args{p2,v5710,},""),},"");
 }
 else
 {
-v4538=call("put",Args{v4538,v4620,binary("+",Args{binary("+",Args{txt("cap.at("),call("str",Args{v4572,},"")}),txt(")")}),},"");
-v4572=binary("+",Args{v4572,number("1")});
-v4517=binary("+",Args{binary("+",Args{v4517,call("get",Args{p2,v4620,},"")}),txt(",")});
+v5628=call("put",Args{v5628,v5710,binary("+",Args{binary("+",Args{txt("cap.at("),call("str",Args{v5662,},"")}),txt(")")}),},"");
+v5662=binary("+",Args{v5662,number("1")});
+v5607=binary("+",Args{binary("+",Args{v5607,call("get",Args{p2,v5710,},"")}),txt(",")});
 }
-v4559=binary("+",Args{v4559,number("1")});
+v5649=binary("+",Args{v5649,number("1")});
 }
 p1=call("expect",Args{p0,p1,txt("("),},"");
-V v4930=number("0");
+V v6020=number("0");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(")")})))
 {
 while (truth(V(true)))
 {
-V v5000=call("token",Args{p0,p1,},"");
-v4538=call("put",Args{v4538,call("name",Args{call("get",Args{v5000,number("0"),},""),},""),binary("+",Args{binary("+",Args{txt("av.at("),call("str",Args{v4930,},"")}),txt(")")}),},"");
-v4930=binary("+",Args{v4930,number("1")});
-p1=call("get",Args{call("annotation",Args{p0,call("get",Args{v5000,number("1"),},""),txt(":"),},""),number("1"),},"");
+V v6090=call("token",Args{p0,p1,},"");
+v5628=call("put",Args{v5628,call("name",Args{call("get",Args{v6090,number("0"),},""),},""),binary("+",Args{binary("+",Args{txt("av.at("),call("str",Args{v6020,},"")}),txt(")")}),},"");
+v6020=binary("+",Args{v6020,number("1")});
+p1=call("get",Args{call("annotation",Args{p0,call("get",Args{v6090,number("1"),},""),txt(":"),},""),number("1"),},"");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
 {
 break;
@@ -329,239 +387,239 @@ break;
 p1=call("expect",Args{p0,p1,txt(","),},"");
 }
 }
-V v5251=call("annotation",Args{p0,call("expect",Args{p0,p1,txt(")"),},""),txt("->"),},"");
-V v5302=call("braced",Args{p0,call("get",Args{v5251,number("1"),},""),v4538,p3,},"");
-return array_value(Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("closure(Args{"),v4517}),txt("},")}),call("str",Args{v4930,},"")}),txt(",[](const Args& cap,const Args& av){return ")}),call("guard",Args{call("get",Args{v5251,number("0"),},""),call("get",Args{v5302,number("0"),},""),},"")}),txt(";})")}),call("get",Args{v5302,number("1"),},""),});
+V v6341=call("annotation",Args{p0,call("expect",Args{p0,p1,txt(")"),},""),txt("->"),},"");
+V v6392=call("braced",Args{p0,call("get",Args{v6341,number("1"),},""),v5628,p3,},"");
+return array_value(Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("closure(Args{"),v5607}),txt("},")}),call("str",Args{v6020,},"")}),txt(",[](const Args& cap,const Args& av){Bindings g(\"\");return ")}),call("guard",Args{call("get",Args{v6341,number("0"),},""),call("get",Args{v6392,number("0"),},""),},"")}),txt(";})")}),call("get",Args{v6392,number("1"),},""),});
 }
 return V();});
-static Register entry5493("attempt",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry6600("attempt",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
-V v5522=call("braced",Args{p0,p1,p2,p3,},"");
-if (truth(binary("!=",Args{call("peek",Args{p0,call("get",Args{v5522,number("1"),},""),},""),txt("catch")})))
+V v6629=call("braced",Args{p0,p1,p2,p3,},"");
+if (truth(binary("!=",Args{call("peek",Args{p0,call("get",Args{v6629,number("1"),},""),},""),txt("catch")})))
 {
-return array_value(Args{binary("+",Args{binary("+",Args{txt("attempt([&](){return "),call("get",Args{v5522,number("0"),},"")}),txt(";})")}),call("get",Args{v5522,number("1"),},""),});
+return array_value(Args{binary("+",Args{binary("+",Args{txt("attempt([&](){return "),call("get",Args{v6629,number("0"),},"")}),txt(";})")}),call("get",Args{v6629,number("1"),},""),});
 }
-p1=call("expect",Args{p0,call("expect",Args{p0,call("get",Args{v5522,number("1"),},""),txt("catch"),},""),txt("("),},"");
-V v5708=call("token",Args{p0,p1,},"");
-V v5730=call("name",Args{call("get",Args{v5708,number("0"),},""),},"");
-V v5758=binary("+",Args{txt("err"),call("str",Args{p1,},"")});
-V v5786=call("braced",Args{p0,call("expect",Args{p0,call("get",Args{v5708,number("1"),},""),txt(")"),},""),call("put",Args{p2,v5730,v5758,},""),p3,},"");
-return array_value(Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("([&]()->V{try{return "),call("get",Args{v5522,number("0"),},"")}),txt(";}catch(const std::exception& e){V ")}),v5758}),txt("=txt(e.what());return ")}),call("get",Args{v5786,number("0"),},"")}),txt(";}}())")}),call("get",Args{v5786,number("1"),},""),});
+p1=call("expect",Args{p0,call("expect",Args{p0,call("get",Args{v6629,number("1"),},""),txt("catch"),},""),txt("("),},"");
+V v6815=call("token",Args{p0,p1,},"");
+V v6837=call("name",Args{call("get",Args{v6815,number("0"),},""),},"");
+V v6865=binary("+",Args{txt("err"),call("str",Args{p1,},"")});
+V v6893=call("braced",Args{p0,call("expect",Args{p0,call("get",Args{v6815,number("1"),},""),txt(")"),},""),call("put",Args{p2,v6837,v6865,},""),p3,},"");
+return array_value(Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("([&]()->V{try{return "),call("get",Args{v6629,number("0"),},"")}),txt(";}catch(const std::exception& e){V ")}),v6865}),txt("=txt(e.what());return ")}),call("get",Args{v6893,number("0"),},"")}),txt(";}}())")}),call("get",Args{v6893,number("1"),},""),});
 }
 return V();});
-static Register entry5991("match_expr",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry7098("match_expr",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
-V v6023=call("expression",Args{p0,p1,p2,number("1"),binary("+",Args{p3,number("1")}),},"");
-V v6066=binary("+",Args{txt("subject"),call("str",Args{p1,},"")});
-V v6096=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("([&]()->V{V "),v6066}),txt("=")}),call("get",Args{v6023,number("0"),},"")}),txt(";")});
-p1=call("expect",Args{p0,call("get",Args{v6023,number("1"),},""),txt("{"),},"");
+V v7130=call("expression",Args{p0,p1,p2,number("1"),binary("+",Args{p3,number("1")}),},"");
+V v7173=binary("+",Args{txt("subject"),call("str",Args{p1,},"")});
+V v7203=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("([&]()->V{V "),v7173}),txt("=")}),call("get",Args{v7130,number("0"),},"")}),txt(";")});
+p1=call("expect",Args{p0,call("get",Args{v7130,number("1"),},""),txt("{"),},"");
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("}")})))
 {
-V v6220=call("token",Args{p0,p1,},"");
-V v6250=call("qualified",Args{p0,call("get",Args{v6220,number("1"),},""),call("name",Args{call("get",Args{v6220,number("0"),},""),},""),},"");
-V v6312=p2;
-p1=call("get",Args{v6250,number("1"),},"");
+V v7327=call("token",Args{p0,p1,},"");
+V v7357=call("qualified",Args{p0,call("get",Args{v7327,number("1"),},""),call("name",Args{call("get",Args{v7327,number("0"),},""),},""),},"");
+V v7419=p2;
+p1=call("get",Args{v7357,number("1"),},"");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("(")})))
 {
-V v6391=call("token",Args{p0,call("expect",Args{p0,p1,txt("("),},""),},"");
-v6312=call("put",Args{v6312,call("name",Args{call("get",Args{v6391,number("0"),},""),},""),binary("+",Args{binary("+",Args{txt("field("),v6066}),txt(",\"value\")")}),},"");
-p1=call("expect",Args{p0,call("get",Args{v6391,number("1"),},""),txt(")"),},"");
+V v7498=call("token",Args{p0,call("expect",Args{p0,p1,txt("("),},""),},"");
+v7419=call("put",Args{v7419,call("name",Args{call("get",Args{v7498,number("0"),},""),},""),binary("+",Args{binary("+",Args{txt("field("),v7173}),txt(",\"value\")")}),},"");
+p1=call("expect",Args{p0,call("get",Args{v7498,number("1"),},""),txt(")"),},"");
 }
-V v6551=call("expression",Args{p0,call("expect",Args{p0,p1,txt("=>"),},""),v6312,number("1"),binary("+",Args{p3,number("1")}),},"");
-v6096=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{v6096,txt("if (isa(")}),v6066}),txt(",")}),call("quoted",Args{call("get",Args{v6250,number("0"),},""),},"")}),txt(")) return ")}),call("get",Args{v6551,number("0"),},"")}),txt(";")});
-p1=call("get",Args{v6551,number("1"),},"");
+V v7658=call("expression",Args{p0,call("expect",Args{p0,p1,txt("=>"),},""),v7419,number("1"),binary("+",Args{p3,number("1")}),},"");
+v7203=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{v7203,txt("if (isa(")}),v7173}),txt(",")}),call("quoted",Args{call("get",Args{v7357,number("0"),},""),},"")}),txt(")) return ")}),call("get",Args{v7658,number("0"),},"")}),txt(";")});
+p1=call("get",Args{v7658,number("1"),},"");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt(",")})))
 {
 p1=call("expect",Args{p0,p1,txt(","),},"");
 }
 }
-return array_value(Args{binary("+",Args{v6096,txt("throw Failure(\"unmatched variant\");}())")}),call("expect",Args{p0,p1,txt("}"),},""),});
+return array_value(Args{binary("+",Args{v7203,txt("throw Failure(\"unmatched variant\");}())")}),call("expect",Args{p0,p1,txt("}"),},""),});
 }
 return V();});
-static Register entry6838("atom",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry7945("atom",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
-V v6864=call("token",Args{p0,p1,},"");
-V v6888=call("get",Args{v6864,number("0"),},"");
-p1=call("get",Args{v6864,number("1"),},"");
-if (truth(binary("==",Args{v6888,txt("")})))
+V v7971=call("token",Args{p0,p1,},"");
+V v7995=call("get",Args{v7971,number("0"),},"");
+p1=call("get",Args{v7971,number("1"),},"");
+if (truth(binary("==",Args{v7995,txt("")})))
 {
 throw Failure(render(txt("expected expression")));
 }
-V v6976=call("std.text.slice",Args{v6888,number("0"),number("1"),},"");
-if (truth(binary("==",Args{v6976,txt("\"")})))
+V v8083=call("std.text.slice",Args{v7995,number("0"),number("1"),},"");
+if (truth(binary("==",Args{v8083,txt("\"")})))
 {
-return array_value(Args{binary("+",Args{binary("+",Args{txt("txt("),v6888}),txt(")")}),p1,});
+return array_value(Args{binary("+",Args{binary("+",Args{txt("txt("),v7995}),txt(")")}),p1,});
 }
-if (truth(call("digit",Args{v6976,},"")))
+if (truth(call("digit",Args{v8083,},"")))
 {
-return array_value(Args{binary("+",Args{binary("+",Args{txt("number("),call("quoted",Args{v6888,},"")}),txt(")")}),p1,});
+return array_value(Args{binary("+",Args{binary("+",Args{txt("number("),call("quoted",Args{v7995,},"")}),txt(")")}),p1,});
 }
-if (truth(binary("==",Args{v6888,txt("true")})))
+if (truth(binary("==",Args{v7995,txt("true")})))
 {
 return array_value(Args{txt("V(true)"),p1,});
 }
-if (truth(binary("==",Args{v6888,txt("false")})))
+if (truth(binary("==",Args{v7995,txt("false")})))
 {
 return array_value(Args{txt("V(false)"),p1,});
 }
-if (truth(binary("==",Args{v6888,txt("-")})))
+if (truth(binary("==",Args{v7995,txt("-")})))
 {
-V v7239=call("expression",Args{p0,p1,p2,number("4"),binary("+",Args{p3,number("1")}),},"");
-return array_value(Args{binary("+",Args{binary("+",Args{txt("binary(\"-\",Args{V(),"),call("get",Args{v7239,number("0"),},"")}),txt("})")}),call("get",Args{v7239,number("1"),},""),});
+V v8346=call("expression",Args{p0,p1,p2,number("4"),binary("+",Args{p3,number("1")}),},"");
+return array_value(Args{binary("+",Args{binary("+",Args{txt("binary(\"-\",Args{V(),"),call("get",Args{v8346,number("0"),},"")}),txt("})")}),call("get",Args{v8346,number("1"),},""),});
 }
-if (truth(binary("==",Args{v6888,txt("(")})))
+if (truth(binary("==",Args{v7995,txt("(")})))
 {
-V v7370=call("expression",Args{p0,p1,p2,number("1"),binary("+",Args{p3,number("1")}),},"");
-return array_value(Args{call("get",Args{v7370,number("0"),},""),call("expect",Args{p0,call("get",Args{v7370,number("1"),},""),txt(")"),},""),});
+V v8477=call("expression",Args{p0,p1,p2,number("1"),binary("+",Args{p3,number("1")}),},"");
+return array_value(Args{call("get",Args{v8477,number("0"),},""),call("expect",Args{p0,call("get",Args{v8477,number("1"),},""),txt(")"),},""),});
 }
-if (truth(binary("==",Args{v6888,txt("[")})))
+if (truth(binary("==",Args{v7995,txt("[")})))
 {
-V v7485=call("args",Args{p0,p1,p2,txt("]"),p3,},"");
-return array_value(Args{binary("+",Args{binary("+",Args{txt("array_value(Args{"),call("get",Args{v7485,number("0"),},"")}),txt("})")}),call("get",Args{v7485,number("1"),},""),});
+V v8592=call("args",Args{p0,p1,p2,txt("]"),p3,},"");
+return array_value(Args{binary("+",Args{binary("+",Args{txt("array_value(Args{"),call("get",Args{v8592,number("0"),},"")}),txt("})")}),call("get",Args{v8592,number("1"),},""),});
 }
-if (truth(binary("==",Args{v6888,txt("fn")})))
+if (truth(binary("==",Args{v7995,txt("fn")})))
 {
 return call("closure_expr",Args{p0,p1,p2,p3,},"");
 }
-if (truth(binary("==",Args{v6888,txt("try")})))
+if (truth(binary("==",Args{v7995,txt("try")})))
 {
 return call("attempt",Args{p0,p1,p2,p3,},"");
 }
-if (truth(binary("==",Args{v6888,txt("match")})))
+if (truth(binary("==",Args{v7995,txt("match")})))
 {
 return call("match_expr",Args{p0,p1,p2,p3,},"");
 }
-if (truth(call("std.map.has",Args{p2,v6888,},"")))
+if (truth(call("std.map.has",Args{p2,v7995,},"")))
 {
-return array_value(Args{call("get",Args{p2,v6888,},""),p1,});
+return array_value(Args{call("get",Args{p2,v7995,},""),p1,});
 }
-if (truth(binary("==",Args{v6888,txt("worker")})))
+if (truth(binary("==",Args{v7995,txt("worker")})))
 {
-V v7833=call("token",Args{p0,call("expect",Args{p0,p1,txt("."),},""),},"");
-p1=call("get",Args{v7833,number("1"),},"");
-if (truth(binary("==",Args{call("get",Args{v7833,number("0"),},""),txt("wait")})))
+V v8940=call("token",Args{p0,call("expect",Args{p0,p1,txt("."),},""),},"");
+p1=call("get",Args{v8940,number("1"),},"");
+if (truth(binary("==",Args{call("get",Args{v8940,number("0"),},""),txt("wait")})))
 {
-v6888=txt("await");
+v7995=txt("await");
 }
 else
 {
-if (truth(binary("!=",Args{call("get",Args{v7833,number("0"),},""),txt("submit")})))
+if (truth(binary("!=",Args{call("get",Args{v8940,number("0"),},""),txt("submit")})))
 {
 throw Failure(render(txt("unknown worker operation")));
 }
-v6888=txt("async");
+v7995=txt("async");
 }
 }
-if (truth(binary("==",Args{v6888,txt("async")})))
+if (truth(binary("==",Args{v7995,txt("async")})))
 {
-V v8092=call("braced",Args{p0,p1,p2,p3,},"");
-return array_value(Args{binary("+",Args{binary("+",Args{txt("submit([=](){return "),call("get",Args{v8092,number("0"),},"")}),txt(";})")}),call("get",Args{v8092,number("1"),},""),});
+V v9199=call("braced",Args{p0,p1,p2,p3,},"");
+return array_value(Args{binary("+",Args{binary("+",Args{txt("submit([=](){return "),call("get",Args{v9199,number("0"),},"")}),txt(";})")}),call("get",Args{v9199,number("1"),},""),});
 }
-if (truth(binary("==",Args{v6888,txt("await")})))
+if (truth(binary("==",Args{v7995,txt("await")})))
 {
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("{")})))
 {
-V v8261=call("braced",Args{p0,p1,p2,p3,},"");
-return array_value(Args{binary("+",Args{binary("+",Args{txt("wait_task("),call("get",Args{v8261,number("0"),},"")}),txt(")")}),call("get",Args{v8261,number("1"),},""),});
+V v9368=call("braced",Args{p0,p1,p2,p3,},"");
+return array_value(Args{binary("+",Args{binary("+",Args{txt("wait_task("),call("get",Args{v9368,number("0"),},"")}),txt(")")}),call("get",Args{v9368,number("1"),},""),});
 }
 }
-V v8363=call("qualified",Args{p0,p1,call("name",Args{v6888,},""),},"");
-V v8400=call("get",Args{v8363,number("0"),},"");
-p1=call("get",Args{v8363,number("1"),},"");
-V v8444=txt("");
-V v8463=number("0");
+V v9470=call("qualified",Args{p0,p1,call("name",Args{v7995,},""),},"");
+V v9507=call("get",Args{v9470,number("0"),},"");
+p1=call("get",Args{v9470,number("1"),},"");
+V v9551=txt("");
+V v9570=number("0");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("(")})))
 {
-V v8510=call("args",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,txt(")"),p3,},"");
-v8444=call("get",Args{v8510,number("0"),},"");
-v8463=call("get",Args{v8510,number("2"),},"");
-p1=call("get",Args{v8510,number("1"),},"");
+V v9617=call("args",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,txt(")"),p3,},"");
+v9551=call("get",Args{v9617,number("0"),},"");
+v9570=call("get",Args{v9617,number("2"),},"");
+p1=call("get",Args{v9617,number("1"),},"");
 }
 else
 {
-if (truth(binary("==",Args{call("std.text.contains",Args{v8400,txt("."),},""),V(false)})))
+if (truth(binary("==",Args{call("std.text.contains",Args{v9507,txt("."),},""),V(false)})))
 {
-throw Failure(render(binary("+",Args{txt("unknown local "),v8400})));
+throw Failure(render(binary("+",Args{txt("unknown local "),v9507})));
 }
 }
-v8400=call("resolve",Args{p2,v8400,v8463,},"");
-return array_value(Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("call("),call("quoted",Args{v8400,},"")}),txt(",Args{")}),v8444}),txt("},")}),call("quoted",Args{call("get",Args{p2,txt("@module"),},""),},"")}),txt(")")}),p1,});
+v9507=call("resolve",Args{p2,v9507,v9570,},"");
+return array_value(Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("call("),call("quoted",Args{v9507,},"")}),txt(",Args{")}),v9551}),txt("},")}),call("quoted",Args{call("get",Args{p2,txt("@module"),},""),},"")}),txt(")")}),p1,});
 }
 return V();});
-static Register entry8839("expression",5,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
+static Register entry9946("expression",5,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
 {
 if (truth(binary(">",Args{p4,number("64")})))
 {
 throw Failure(render(txt("expression too deep")));
 }
-V v8922=call("atom",Args{p0,p1,p2,p4,},"");
-V v8953=call("get",Args{v8922,number("0"),},"");
-p1=call("get",Args{v8922,number("1"),},"");
+V v10029=call("atom",Args{p0,p1,p2,p4,},"");
+V v10060=call("get",Args{v10029,number("0"),},"");
+p1=call("get",Args{v10029,number("1"),},"");
 while (truth(V(true)))
 {
-V v9023=call("token",Args{p0,p1,},"");
-V v9051=call("get",Args{v9023,number("0"),},"");
-if (truth(binary("==",Args{v9051,txt("[")})))
+V v10130=call("token",Args{p0,p1,},"");
+V v10158=call("get",Args{v10130,number("0"),},"");
+if (truth(binary("==",Args{v10158,txt("[")})))
 {
-V v9105=call("expression",Args{p0,call("get",Args{v9023,number("1"),},""),p2,number("1"),binary("+",Args{p4,number("1")}),},"");
-v8953=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("index_value(Args{"),v8953}),txt(",")}),call("get",Args{v9105,number("0"),},"")}),txt("})")});
-p1=call("expect",Args{p0,call("get",Args{v9105,number("1"),},""),txt("]"),},"");
+V v10212=call("expression",Args{p0,call("get",Args{v10130,number("1"),},""),p2,number("1"),binary("+",Args{p4,number("1")}),},"");
+v10060=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("index_value(Args{"),v10060}),txt(",")}),call("get",Args{v10212,number("0"),},"")}),txt("})")});
+p1=call("expect",Args{p0,call("get",Args{v10212,number("1"),},""),txt("]"),},"");
 continue;
 }
-if (truth(binary("==",Args{v9051,txt(".")})))
+if (truth(binary("==",Args{v10158,txt(".")})))
 {
-V v9319=call("token",Args{p0,call("get",Args{v9023,number("1"),},""),},"");
-V v9361=call("name",Args{call("get",Args{v9319,number("0"),},""),},"");
-p1=call("get",Args{v9319,number("1"),},"");
+V v10426=call("token",Args{p0,call("get",Args{v10130,number("1"),},""),},"");
+V v10468=call("name",Args{call("get",Args{v10426,number("0"),},""),},"");
+p1=call("get",Args{v10426,number("1"),},"");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("(")})))
 {
-V v9465=call("args",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,txt(")"),p4,},"");
-v8953=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("method("),call("quoted",Args{v9361,},"")}),txt(",Args{")}),v8953}),txt(",")}),call("get",Args{v9465,number("0"),},"")}),txt("})")});
-p1=call("get",Args{v9465,number("1"),},"");
+V v10572=call("args",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,txt(")"),p4,},"");
+v10060=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("method("),call("quoted",Args{v10468,},"")}),txt(",Args{")}),v10060}),txt(",")}),call("get",Args{v10572,number("0"),},"")}),txt("})")});
+p1=call("get",Args{v10572,number("1"),},"");
 }
 else
 {
-v8953=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("field("),v8953}),txt(",")}),call("quoted",Args{v9361,},"")}),txt(")")});
+v10060=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("field("),v10060}),txt(",")}),call("quoted",Args{v10468,},"")}),txt(")")});
 }
 continue;
 }
-if (truth(binary("==",Args{v9051,txt("(")})))
+if (truth(binary("==",Args{v10158,txt("(")})))
 {
-V v9740=call("args",Args{p0,call("get",Args{v9023,number("1"),},""),p2,txt(")"),p4,},"");
-v8953=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("invoke("),v8953}),txt(",Args{")}),call("get",Args{v9740,number("0"),},"")}),txt("})")});
-p1=call("get",Args{v9740,number("1"),},"");
+V v10847=call("args",Args{p0,call("get",Args{v10130,number("1"),},""),p2,txt(")"),p4,},"");
+v10060=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("invoke("),v10060}),txt(",Args{")}),call("get",Args{v10847,number("0"),},"")}),txt("})")});
+p1=call("get",Args{v10847,number("1"),},"");
 continue;
 }
-V v9896=call("priority",Args{v9051,},"");
-if (truth(binary("<",Args{v9896,p3})))
+V v11003=call("priority",Args{v10158,},"");
+if (truth(binary("<",Args{v11003,p3})))
 {
 break;
 }
-V v9954=call("expression",Args{p0,call("get",Args{v9023,number("1"),},""),p2,binary("+",Args{v9896,number("1")}),binary("+",Args{p4,number("1")}),},"");
-v8953=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("binary("),call("quoted",Args{v9051,},"")}),txt(",Args{")}),v8953}),txt(",")}),call("get",Args{v9954,number("0"),},"")}),txt("})")});
-p1=call("get",Args{v9954,number("1"),},"");
+V v11061=call("expression",Args{p0,call("get",Args{v10130,number("1"),},""),p2,binary("+",Args{v11003,number("1")}),binary("+",Args{p4,number("1")}),},"");
+v10060=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("binary("),call("quoted",Args{v10158,},"")}),txt(",Args{")}),v10060}),txt(",")}),call("get",Args{v11061,number("0"),},"")}),txt("})")});
+p1=call("get",Args{v11061,number("1"),},"");
 }
-return array_value(Args{v8953,p1,});
+return array_value(Args{v10060,p1,});
 }
 return V();});
-static Register entry10126("guard",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry11233("guard",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 if (truth(binary("==",Args{p0,txt("")})))
 {
 return p1;
 }
-return binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("checked("),call("quoted",Args{p0,},"")}),txt(",")}),p1}),txt(")")});
+return binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("g.verify("),call("quoted",Args{p0,},"")}),txt(",")}),p1}),txt(")")});
 }
 return V();});
-static Register entry10234("branch",5,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
+static Register entry11342("branch",5,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
 {
 if (truth(binary(">",Args{p3,number("48")})))
 {
 throw Failure(render(txt("branch depth")));
 }
-V v10318=call("expression",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,number("1"),number("0"),},"");
-output(binary("+",Args{binary("+",Args{txt("if (truth("),call("get",Args{v10318,number("0"),},"")}),txt("))")}));
-p1=call("statements",Args{p0,call("expect",Args{p0,call("get",Args{v10318,number("1"),},""),txt(")"),},""),p2,binary("+",Args{p3,number("1")}),p4,call("map",Args{},""),},"");
+V v11426=call("expression",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,number("1"),number("0"),},"");
+output(binary("+",Args{binary("+",Args{txt("if (truth("),call("get",Args{v11426,number("0"),},"")}),txt("))")}));
+p1=call("statements",Args{p0,call("expect",Args{p0,call("get",Args{v11426,number("1"),},""),txt(")"),},""),p2,binary("+",Args{p3,number("1")}),p4,call("map",Args{},""),},"");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("else")})))
 {
 p1=call("expect",Args{p0,p1,txt("else"),},"");
@@ -575,7 +633,7 @@ return call("statements",Args{p0,p1,p2,binary("+",Args{p3,number("1")}),p4,call(
 return p1;
 }
 return V();});
-static Register entry10730("statements",6,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);V p5=av.at(5);
+static Register entry11838("statements",6,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);V p5=av.at(5);
 {
 if (truth(binary(">",Args{p3,number("48")})))
 {
@@ -585,22 +643,22 @@ p1=call("expect",Args{p0,p1,txt("{"),},"");
 output(txt("{"));
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("}")})))
 {
-V v10895=call("token",Args{p0,p1,},"");
-V v10923=call("get",Args{v10895,number("0"),},"");
-p1=call("get",Args{v10895,number("1"),},"");
-if (truth(binary("==",Args{v10923,txt("if")})))
+V v12003=call("token",Args{p0,p1,},"");
+V v12031=call("get",Args{v12003,number("0"),},"");
+p1=call("get",Args{v12003,number("1"),},"");
+if (truth(binary("==",Args{v12031,txt("if")})))
 {
 p1=call("branch",Args{p0,p1,p2,p3,p4,},"");
 continue;
 }
-if (truth(binary("==",Args{v10923,txt("while")})))
+if (truth(binary("==",Args{v12031,txt("while")})))
 {
-V v11101=call("expression",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,number("1"),number("0"),},"");
-output(binary("+",Args{binary("+",Args{txt("while (truth("),call("get",Args{v11101,number("0"),},"")}),txt("))")}));
-p1=call("statements",Args{p0,call("expect",Args{p0,call("get",Args{v11101,number("1"),},""),txt(")"),},""),p2,binary("+",Args{p3,number("1")}),V(true),call("map",Args{},""),},"");
+V v12209=call("expression",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,number("1"),number("0"),},"");
+output(binary("+",Args{binary("+",Args{txt("while (truth("),call("get",Args{v12209,number("0"),},"")}),txt("))")}));
+p1=call("statements",Args{p0,call("expect",Args{p0,call("get",Args{v12209,number("1"),},""),txt(")"),},""),p2,binary("+",Args{p3,number("1")}),V(true),call("map",Args{},""),},"");
 continue;
 }
-if (truth(binary("==",Args{v10923,txt("break")})))
+if (truth(binary("==",Args{v12031,txt("break")})))
 {
 if (truth(binary("==",Args{p4,V(false)})))
 {
@@ -609,7 +667,7 @@ throw Failure(render(txt("break outside loop")));
 output(txt("break;"));
 }
 else
-if (truth(binary("==",Args{v10923,txt("continue")})))
+if (truth(binary("==",Args{v12031,txt("continue")})))
 {
 if (truth(binary("==",Args{p4,V(false)})))
 {
@@ -618,52 +676,52 @@ throw Failure(render(txt("continue outside loop")));
 output(txt("continue;"));
 }
 else
-if (truth(binary("==",Args{v10923,txt("print")})))
+if (truth(binary("==",Args{v12031,txt("print")})))
 {
-V v11611=call("expression",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,number("1"),number("0"),},"");
-output(binary("+",Args{binary("+",Args{txt("output("),call("get",Args{v11611,number("0"),},"")}),txt(");")}));
-p1=call("expect",Args{p0,call("get",Args{v11611,number("1"),},""),txt(")"),},"");
+V v12719=call("expression",Args{p0,call("expect",Args{p0,p1,txt("("),},""),p2,number("1"),number("0"),},"");
+output(binary("+",Args{binary("+",Args{txt("output("),call("get",Args{v12719,number("0"),},"")}),txt(");")}));
+p1=call("expect",Args{p0,call("get",Args{v12719,number("1"),},""),txt(")"),},"");
 }
 else
-if (truth(binary("==",Args{v10923,txt("return")})))
+if (truth(binary("==",Args{v12031,txt("return")})))
 {
-V v11796=call("expression",Args{p0,p1,p2,number("1"),number("0"),},"");
-output(binary("+",Args{binary("+",Args{txt("return "),call("guard",Args{call("get",Args{p2,txt("@result"),},""),call("get",Args{v11796,number("0"),},""),},"")}),txt(";")}));
-p1=call("get",Args{v11796,number("1"),},"");
+V v12904=call("expression",Args{p0,p1,p2,number("1"),number("0"),},"");
+output(binary("+",Args{binary("+",Args{txt("return "),call("guard",Args{call("get",Args{p2,txt("@result"),},""),call("get",Args{v12904,number("0"),},""),},"")}),txt(";")}));
+p1=call("get",Args{v12904,number("1"),},"");
 }
 else
-if (truth(binary("==",Args{v10923,txt("throw")})))
+if (truth(binary("==",Args{v12031,txt("throw")})))
 {
-V v11977=call("expression",Args{p0,p1,p2,number("1"),number("0"),},"");
-output(binary("+",Args{binary("+",Args{txt("throw Failure(render("),call("get",Args{v11977,number("0"),},"")}),txt("));")}));
-p1=call("get",Args{v11977,number("1"),},"");
+V v13085=call("expression",Args{p0,p1,p2,number("1"),number("0"),},"");
+output(binary("+",Args{binary("+",Args{txt("throw Failure(render("),call("get",Args{v13085,number("0"),},"")}),txt("));")}));
+p1=call("get",Args{v13085,number("1"),},"");
 }
 else
-if (truth(binary("==",Args{v10923,txt("let")})))
+if (truth(binary("==",Args{v12031,txt("let")})))
 {
-V v12146=call("token",Args{p0,p1,},"");
-V v12180=call("name",Args{call("get",Args{v12146,number("0"),},""),},"");
-if (truth(call("std.map.has",Args{p5,v12180,},"")))
+V v13254=call("token",Args{p0,p1,},"");
+V v13288=call("name",Args{call("get",Args{v13254,number("0"),},""),},"");
+if (truth(call("std.map.has",Args{p5,v13288,},"")))
 {
-throw Failure(render(binary("+",Args{txt("duplicate local "),v12180})));
+throw Failure(render(binary("+",Args{txt("duplicate local "),v13288})));
 }
-V v12294=call("annotation",Args{p0,call("get",Args{v12146,number("1"),},""),txt(":"),},"");
-V v12345=call("expression",Args{p0,call("expect",Args{p0,call("get",Args{v12294,number("1"),},""),txt("="),},""),p2,number("1"),number("0"),},"");
-V v12414=binary("+",Args{txt("v"),call("str",Args{p1,},"")});
-output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("V "),v12414}),txt("=")}),call("guard",Args{call("get",Args{v12294,number("0"),},""),call("get",Args{v12345,number("0"),},""),},"")}),txt(";")}));
-p2=call("put",Args{p2,v12180,v12414,},"");
-p5=call("put",Args{p5,v12180,V(true),},"");
-p1=call("get",Args{v12345,number("1"),},"");
+V v13402=call("annotation",Args{p0,call("get",Args{v13254,number("1"),},""),txt(":"),},"");
+V v13453=call("expression",Args{p0,call("expect",Args{p0,call("get",Args{v13402,number("1"),},""),txt("="),},""),p2,number("1"),number("0"),},"");
+V v13522=binary("+",Args{txt("v"),call("str",Args{p1,},"")});
+output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("V "),v13522}),txt("=")}),call("guard",Args{call("get",Args{v13402,number("0"),},""),call("get",Args{v13453,number("0"),},""),},"")}),txt(";")}));
+p2=call("put",Args{p2,v13288,v13522,},"");
+p5=call("put",Args{p5,v13288,V(true),},"");
+p1=call("get",Args{v13453,number("1"),},"");
 }
 else
 {
-if (truth(binary("==",Args{call("std.map.has",Args{p2,v10923,},""),V(false)})))
+if (truth(binary("==",Args{call("std.map.has",Args{p2,v12031,},""),V(false)})))
 {
-throw Failure(render(binary("+",Args{txt("unknown assignment "),v10923})));
+throw Failure(render(binary("+",Args{txt("unknown assignment "),v12031})));
 }
-V v12715=call("expression",Args{p0,call("expect",Args{p0,p1,txt("="),},""),p2,number("1"),number("0"),},"");
-output(binary("+",Args{binary("+",Args{binary("+",Args{call("get",Args{p2,v10923,},""),txt("=")}),call("get",Args{v12715,number("0"),},"")}),txt(";")}));
-p1=call("get",Args{v12715,number("1"),},"");
+V v13823=call("expression",Args{p0,call("expect",Args{p0,p1,txt("="),},""),p2,number("1"),number("0"),},"");
+output(binary("+",Args{binary("+",Args{binary("+",Args{call("get",Args{p2,v12031,},""),txt("=")}),call("get",Args{v13823,number("0"),},"")}),txt(";")}));
+p1=call("get",Args{v13823,number("1"),},"");
 }
 p1=call("expect",Args{p0,p1,txt(";"),},"");
 }
@@ -671,103 +729,267 @@ output(txt("}"));
 return call("expect",Args{p0,p1,txt("}"),},"");
 }
 return V();});
-static Register entry13008("builtins",0,[](const Args& av)->V{
+static Register entry14116("builtins",0,[](const Args& av)->V{Bindings g("");
 {
-V v13029=call("map",Args{},"");
-v13029=call("put",Args{v13029,txt("std.text.trim"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.text.lower"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.text.upper"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.text.contains"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.text.starts_with"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.text.ends_with"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.text.replace"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.text.split"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.text.join"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.text.slice"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.text.len"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.math.abs"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.math.sqrt"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.math.floor"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.math.ceil"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.math.round"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.math.min"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.math.max"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.math.pow"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.math.dot"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.tensor.matmul"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.tensor.transpose"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.tensor.shape"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.ai.softmax"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.ai.cross_entropy"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.ai.grad"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.ai.dense"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.ai.mse_gradient"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.data.column"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.math.multiply"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.math.sigmoid"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.array.len"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.array.append"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.array.get"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.array.slice"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.array.reverse"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.array.sum"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.map.empty"),number("0"),},"");
-v13029=call("put",Args{v13029,txt("std.map.put"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.map.get"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.map.has"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("std.map.keys"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.map.values"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.map.len"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.json.parse"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.json.stringify"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.json.is_null"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.convert.int"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.convert.float"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.convert.string"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("map"),number("0"),},"");
-v13029=call("put",Args{v13029,txt("put"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("get"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("len"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("append"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("json_parse"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("json_stringify"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("dot"),number("2"),},"");
-v13029=call("put",Args{v13029,txt("sigmoid"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("input"),number("0"),},"");
-v13029=call("put",Args{v13029,txt("str"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("std.map.link"),number("3"),},"");
-v13029=call("put",Args{v13029,txt("std.gc.collect"),number("0"),},"");
-v13029=call("put",Args{v13029,txt("std.gc.reclaimed"),number("0"),},"");
-v13029=call("put",Args{v13029,txt("std.source.read"),number("1"),},"");
-v13029=call("put",Args{v13029,txt("await"),number("1"),},"");
-return v13029;
+V v14137=call("map",Args{},"");
+v14137=call("put",Args{v14137,txt("std.text.trim"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.text.lower"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.text.upper"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.text.contains"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.text.starts_with"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.text.ends_with"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.text.replace"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.text.split"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.text.join"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.text.slice"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.text.len"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.math.abs"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.math.sqrt"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.math.floor"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.math.ceil"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.math.round"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.math.min"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.math.max"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.math.pow"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.math.dot"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.tensor.matmul"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.tensor.transpose"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.tensor.shape"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.ai.softmax"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.ai.cross_entropy"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.ai.grad"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.ai.dense"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.ai.mse_gradient"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.data.column"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.math.multiply"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.math.sigmoid"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.array.len"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.array.append"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.array.get"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.array.slice"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.array.reverse"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.array.sum"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.map.empty"),number("0"),},"");
+v14137=call("put",Args{v14137,txt("std.map.put"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.map.get"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.map.has"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("std.map.keys"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.map.values"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.map.len"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.json.parse"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.json.stringify"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.json.is_null"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.convert.int"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.convert.float"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.convert.string"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("map"),number("0"),},"");
+v14137=call("put",Args{v14137,txt("put"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("get"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("len"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("append"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("json_parse"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("json_stringify"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("dot"),number("2"),},"");
+v14137=call("put",Args{v14137,txt("sigmoid"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("input"),number("0"),},"");
+v14137=call("put",Args{v14137,txt("str"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("std.map.link"),number("3"),},"");
+v14137=call("put",Args{v14137,txt("std.gc.collect"),number("0"),},"");
+v14137=call("put",Args{v14137,txt("std.gc.reclaimed"),number("0"),},"");
+v14137=call("put",Args{v14137,txt("std.source.read"),number("1"),},"");
+v14137=call("put",Args{v14137,txt("await"),number("1"),},"");
+return v14137;
 }
 return V();});
-static Register entry15693("skip_body",2,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);
+static Register entry16801("skip_body",2,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);
 {
 p1=call("expect",Args{p0,p1,txt("{"),},"");
-V v15741=number("1");
-while (truth(binary(">",Args{v15741,number("0")})))
+V v16849=number("1");
+while (truth(binary(">",Args{v16849,number("0")})))
 {
-V v15784=call("token",Args{p0,p1,},"");
-if (truth(binary("==",Args{call("get",Args{v15784,number("0"),},""),txt("")})))
+V v16892=call("token",Args{p0,p1,},"");
+if (truth(binary("==",Args{call("get",Args{v16892,number("0"),},""),txt("")})))
 {
 throw Failure(render(txt("unfinished body")));
 }
-if (truth(binary("==",Args{call("get",Args{v15784,number("0"),},""),txt("{")})))
+if (truth(binary("==",Args{call("get",Args{v16892,number("0"),},""),txt("{")})))
 {
-v15741=binary("+",Args{v15741,number("1")});
+v16849=binary("+",Args{v16849,number("1")});
 }
-if (truth(binary("==",Args{call("get",Args{v15784,number("0"),},""),txt("}")})))
+if (truth(binary("==",Args{call("get",Args{v16892,number("0"),},""),txt("}")})))
 {
-v15741=binary("-",Args{v15741,number("1")});
+v16849=binary("-",Args{v16849,number("1")});
 }
-p1=call("get",Args{v15784,number("1"),},"");
+p1=call("get",Args{v16892,number("1"),},"");
 }
 return p1;
 }
 return V();});
-static Register entry16000("scan",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry17178("contract_info",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+{
+V v17219=txt("");
+V v17238=txt("");
+if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("extends")})))
+{
+V v17293=call("token",Args{p0,call("expect",Args{p0,p1,txt("extends"),},""),},"");
+v17219=binary("+",Args{p2,call("name",Args{call("get",Args{v17293,number("0"),},""),},"")});
+p1=call("get",Args{v17293,number("1"),},"");
+}
+if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("implements")})))
+{
+V v17436=call("token",Args{p0,call("expect",Args{p0,p1,txt("implements"),},""),},"");
+v17238=binary("+",Args{p2,call("name",Args{call("get",Args{v17436,number("0"),},""),},"")});
+p1=call("get",Args{v17436,number("1"),},"");
+}
+p1=call("expect",Args{p0,p1,txt("{"),},"");
+V v17570=call("map",Args{},"");
+while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("}")})))
+{
+V v17624=call("token",Args{p0,p1,},"");
+p1=call("get",Args{v17624,number("1"),},"");
+if (truth(binary("==",Args{call("get",Args{v17624,number("0"),},""),txt("")})))
+{
+throw Failure(render(txt("unfinished class")));
+}
+if (truth(binary("==",Args{call("get",Args{v17624,number("0"),},""),txt("fn")})))
+{
+V v17754=call("token",Args{p0,p1,},"");
+V v17785=call("name",Args{call("get",Args{v17754,number("0"),},""),},"");
+if (truth(call("std.map.has",Args{v17570,v17785,},"")))
+{
+throw Failure(render(binary("+",Args{txt("duplicate method "),v17785})));
+}
+p1=call("expect",Args{p0,call("generic",Args{p0,call("get",Args{v17754,number("1"),},""),},""),txt("("),},"");
+V v17954=txt("(");
+if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(")")})))
+{
+while (truth(V(true)))
+{
+V v18048=call("token",Args{p0,p1,},"");
+V v18086=call("annotation",Args{p0,call("get",Args{v18048,number("1"),},""),txt(":"),},"");
+v17954=binary("+",Args{binary("+",Args{v17954,call("get",Args{v18086,number("0"),},"")}),txt(",")});
+p1=call("get",Args{v18086,number("1"),},"");
+if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
+{
+break;
+}
+p1=call("expect",Args{p0,p1,txt(","),},"");
+}
+}
+V v18327=call("annotation",Args{p0,call("expect",Args{p0,p1,txt(")"),},""),txt("->"),},"");
+v17570=call("put",Args{v17570,v17785,binary("+",Args{binary("+",Args{v17954,txt(")")}),call("get",Args{v18327,number("0"),},"")}),},"");
+p1=call("get",Args{v18327,number("1"),},"");
+if (truth(binary("==",Args{p3,txt("interface")})))
+{
+p1=call("expect",Args{p0,p1,txt(";"),},"");
+}
+else
+{
+p1=call("skip_body",Args{p0,p1,},"");
+}
+}
+}
+return array_value(Args{p3,v17219,v17238,v17570,});
+}
+return V();});
+static Register entry18617("check_contracts",1,[](const Args& av)->V{Bindings g("");V p0=av.at(0);
+{
+V v18649=call("std.map.keys",Args{p0,},"");
+V v18683=number("0");
+while (truth(binary("<",Args{v18683,call("len",Args{v18649,},"")})))
+{
+V v18724=call("get",Args{v18649,v18683,},"");
+v18683=binary("+",Args{v18683,number("1")});
+if (truth(binary("==",Args{call("std.text.starts_with",Args{v18724,txt("@class:"),},""),V(false)})))
+{
+continue;
+}
+V v18834=v18724;
+V v18859=call("map",Args{},"");
+V v18883=call("map",Args{},"");
+V v18909=call("map",Args{},"");
+while (truth(binary("!=",Args{v18834,txt("")})))
+{
+if (truth(call("std.map.has",Args{v18859,v18834,},"")))
+{
+throw Failure(render(txt("inheritance cycle")));
+}
+v18859=call("put",Args{v18859,v18834,V(true),},"");
+if (truth(binary("==",Args{call("std.map.has",Args{p0,v18834,},""),V(false)})))
+{
+throw Failure(render(txt("unknown base class")));
+}
+V v19159=call("get",Args{p0,v18834,},"");
+if (truth(binary("!=",Args{call("get",Args{v19159,number("0"),},""),txt("class")})))
+{
+throw Failure(render(txt("invalid base class")));
+}
+V v19266=call("get",Args{v19159,number("3"),},"");
+V v19306=call("std.map.keys",Args{v19266,},"");
+V v19354=number("0");
+while (truth(binary("<",Args{v19354,call("len",Args{v19306,},"")})))
+{
+V v19412=call("get",Args{v19306,v19354,},"");
+if (truth(call("std.map.has",Args{v18883,v19412,},"")))
+{
+if (truth(binary("!=",Args{call("get",Args{v18883,v19412,},""),call("get",Args{v19266,v19412,},"")})))
+{
+throw Failure(render(binary("+",Args{txt("override signature mismatch "),v19412})));
+}
+}
+v18883=call("put",Args{v18883,v19412,call("get",Args{v19266,v19412,},""),},"");
+v19354=binary("+",Args{v19354,number("1")});
+}
+if (truth(binary("!=",Args{call("get",Args{v19159,number("2"),},""),txt("")})))
+{
+V v19740=binary("+",Args{txt("@interface:"),call("get",Args{v19159,number("2"),},"")});
+if (truth(binary("==",Args{call("std.map.has",Args{p0,v19740,},""),V(false)})))
+{
+throw Failure(render(txt("unknown interface")));
+}
+V v19873=call("get",Args{call("get",Args{p0,v19740,},""),number("3"),},"");
+V v19926=call("std.map.keys",Args{v19873,},"");
+V v19974=number("0");
+while (truth(binary("<",Args{v19974,call("len",Args{v19926,},"")})))
+{
+V v20039=call("get",Args{v19926,v19974,},"");
+if (truth(call("std.map.has",Args{v18909,v20039,},"")))
+{
+if (truth(binary("!=",Args{call("get",Args{v18909,v20039,},""),call("get",Args{v19873,v20039,},"")})))
+{
+throw Failure(render(txt("conflicting interfaces")));
+}
+}
+v18909=call("put",Args{v18909,v20039,call("get",Args{v19873,v20039,},""),},"");
+v19974=binary("+",Args{v19974,number("1")});
+}
+}
+v18834=txt("");
+if (truth(binary("!=",Args{call("get",Args{v19159,number("1"),},""),txt("")})))
+{
+v18834=binary("+",Args{txt("@class:"),call("get",Args{v19159,number("1"),},"")});
+}
+}
+V v20478=call("std.map.keys",Args{v18909,},"");
+V v20520=number("0");
+while (truth(binary("<",Args{v20520,call("len",Args{v20478,},"")})))
+{
+V v20570=call("get",Args{v20478,v20520,},"");
+if (truth(binary("==",Args{call("std.map.has",Args{v18883,v20570,},""),V(false)})))
+{
+throw Failure(render(binary("+",Args{txt("missing method "),v20570})));
+}
+if (truth(binary("!=",Args{call("get",Args{v18883,v20570,},""),call("get",Args{v18909,v20570,},"")})))
+{
+throw Failure(render(binary("+",Args{txt("interface signature mismatch "),v20570})));
+}
+v20520=binary("+",Args{v20520,number("1")});
+}
+}
+return number("0");
+}
+return V();});
+static Register entry20832("scan",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("")})))
 {
@@ -775,37 +997,37 @@ if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("}")})))
 {
 break;
 }
-V v16104=call("token",Args{p0,p1,},"");
-V v16133=call("get",Args{v16104,number("0"),},"");
-V v16163=call("token",Args{p0,call("get",Args{v16104,number("1"),},""),},"");
-V v16200=binary("+",Args{p2,call("name",Args{call("get",Args{v16163,number("0"),},""),},"")});
-p1=call("generic",Args{p0,call("get",Args{v16163,number("1"),},""),},"");
-if (truth(binary("==",Args{v16133,txt("module")})))
+V v20936=call("token",Args{p0,p1,},"");
+V v20965=call("get",Args{v20936,number("0"),},"");
+V v20995=call("token",Args{p0,call("get",Args{v20936,number("1"),},""),},"");
+V v21032=binary("+",Args{p2,call("name",Args{call("get",Args{v20995,number("0"),},""),},"")});
+p1=call("generic",Args{p0,call("get",Args{v20995,number("1"),},""),},"");
+if (truth(binary("==",Args{v20965,txt("module")})))
 {
 if (truth(binary("!=",Args{p2,txt("")})))
 {
 throw Failure(render(txt("nested module")));
 }
-V v16361=call("scan",Args{p0,call("expect",Args{p0,p1,txt("{"),},""),binary("+",Args{v16200,txt(".")}),p3,},"");
-p3=call("get",Args{v16361,number("0"),},"");
-p1=call("expect",Args{p0,call("get",Args{v16361,number("1"),},""),txt("}"),},"");
+V v21193=call("scan",Args{p0,call("expect",Args{p0,p1,txt("{"),},""),binary("+",Args{v21032,txt(".")}),p3,},"");
+p3=call("get",Args{v21193,number("0"),},"");
+p1=call("expect",Args{p0,call("get",Args{v21193,number("1"),},""),txt("}"),},"");
 continue;
 }
-if (truth(call("std.map.has",Args{p3,v16200,},"")))
+if (truth(call("std.map.has",Args{p3,v21032,},"")))
 {
-throw Failure(render(binary("+",Args{txt("duplicate function or type "),v16200})));
+throw Failure(render(binary("+",Args{txt("duplicate function or type "),v21032})));
 }
-if (truth(binary("==",Args{v16133,txt("fn")})))
+if (truth(binary("==",Args{v20965,txt("fn")})))
 {
 p1=call("expect",Args{p0,p1,txt("("),},"");
-V v16669=number("0");
+V v21501=number("0");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(")")})))
 {
 while (truth(V(true)))
 {
-V v16767=call("token",Args{p0,p1,},"");
-v16669=binary("+",Args{v16669,number("1")});
-p1=call("get",Args{call("annotation",Args{p0,call("get",Args{v16767,number("1"),},""),txt(":"),},""),number("1"),},"");
+V v21599=call("token",Args{p0,p1,},"");
+v21501=binary("+",Args{v21501,number("1")});
+p1=call("get",Args{call("annotation",Args{p0,call("get",Args{v21599,number("1"),},""),txt(":"),},""),number("1"),},"");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
 {
 break;
@@ -814,10 +1036,10 @@ p1=call("expect",Args{p0,p1,txt(","),},"");
 }
 }
 p1=call("get",Args{call("annotation",Args{p0,call("expect",Args{p0,p1,txt(")"),},""),txt("->"),},""),number("1"),},"");
-p3=call("put",Args{p3,v16200,v16669,},"");
-if (truth(binary("==",Args{v16200,txt("main")})))
+p3=call("put",Args{p3,v21032,v21501,},"");
+if (truth(binary("==",Args{v21032,txt("main")})))
 {
-if (truth(binary("!=",Args{v16669,number("0")})))
+if (truth(binary("!=",Args{v21501,number("0")})))
 {
 throw Failure(render(txt("main requires zero parameters")));
 }
@@ -825,15 +1047,23 @@ throw Failure(render(txt("main requires zero parameters")));
 }
 else
 {
-p3=call("put",Args{p3,v16200,binary("-",Args{V(),number("1")}),},"");
+p3=call("put",Args{p3,v21032,binary("-",Args{V(),number("1")}),},"");
+if (truth(binary("==",Args{v20965,txt("class")})))
+{
+p3=call("put",Args{p3,binary("+",Args{txt("@class:"),v21032}),call("contract_info",Args{p0,p1,p2,v20965,},""),},"");
+}
+if (truth(binary("==",Args{v20965,txt("interface")})))
+{
+p3=call("put",Args{p3,binary("+",Args{txt("@interface:"),v21032}),call("contract_info",Args{p0,p1,p2,v20965,},""),},"");
+}
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("{")})))
 {
-V v17321=call("token",Args{p0,p1,},"");
-if (truth(binary("==",Args{call("get",Args{v17321,number("0"),},""),txt("")})))
+V v22349=call("token",Args{p0,p1,},"");
+if (truth(binary("==",Args{call("get",Args{v22349,number("0"),},""),txt("")})))
 {
 throw Failure(render(txt("expected type body")));
 }
-p1=call("get",Args{v17321,number("1"),},"");
+p1=call("get",Args{v22349,number("1"),},"");
 }
 }
 p1=call("skip_body",Args{p0,p1,},"");
@@ -841,30 +1071,30 @@ p1=call("skip_body",Args{p0,p1,},"");
 return array_value(Args{p3,p1,});
 }
 return V();});
-static Register entry17521("resolve",3,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
+static Register entry22549("resolve",3,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
 {
-V v17550=call("get",Args{p0,txt("@signatures"),},"");
-V v17588=binary("+",Args{call("get",Args{p0,txt("@module"),},""),p1});
-if (truth(call("std.map.has",Args{v17550,v17588,},"")))
+V v22578=call("get",Args{p0,txt("@signatures"),},"");
+V v22616=binary("+",Args{call("get",Args{p0,txt("@module"),},""),p1});
+if (truth(call("std.map.has",Args{v22578,v22616,},"")))
 {
-p1=v17588;
+p1=v22616;
 }
-if (truth(binary("==",Args{call("std.map.has",Args{v17550,p1,},""),V(false)})))
+if (truth(binary("==",Args{call("std.map.has",Args{v22578,p1,},""),V(false)})))
 {
-V v17720=call("get",Args{call("std.text.split",Args{p1,txt("."),},""),number("0"),},"");
-if (truth(call("std.map.has",Args{v17550,v17720,},"")))
+V v22748=call("get",Args{call("std.text.split",Args{p1,txt("."),},""),number("0"),},"");
+if (truth(call("std.map.has",Args{v22578,v22748,},"")))
 {
-if (truth(binary("==",Args{call("get",Args{v17550,v17720,},""),binary("-",Args{V(),number("1")})})))
+if (truth(binary("==",Args{call("get",Args{v22578,v22748,},""),binary("-",Args{V(),number("1")})})))
 {
 return p1;
 }
 }
 throw Failure(render(binary("+",Args{txt("unknown function "),p1})));
 }
-V v17918=call("get",Args{v17550,p1,},"");
-if (truth(binary(">=",Args{v17918,number("0")})))
+V v22946=call("get",Args{v22578,p1,},"");
+if (truth(binary(">=",Args{v22946,number("0")})))
 {
-if (truth(binary("!=",Args{v17918,p2})))
+if (truth(binary("!=",Args{v22946,p2})))
 {
 throw Failure(render(binary("+",Args{txt("wrong argument count for "),p1})));
 }
@@ -872,42 +1102,44 @@ throw Failure(render(binary("+",Args{txt("wrong argument count for "),p1})));
 return p1;
 }
 return V();});
-static Register entry18052("function",5,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
+static Register entry23080("function",5,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
 {
-V v18095=call("token",Args{p0,p1,},"");
-V v18118=call("name",Args{call("get",Args{v18095,number("0"),},""),},"");
-V v18145=binary("+",Args{p2,v18118});
-V v18167=txt("");
-V v18186=call("put",Args{call("put",Args{call("map",Args{},""),txt("@module"),p2,},""),txt("@signatures"),p4,},"");
-V v18252=call("map",Args{},"");
-V v18273=number("0");
+V v23123=call("token",Args{p0,p1,},"");
+V v23146=call("name",Args{call("get",Args{v23123,number("0"),},""),},"");
+V v23173=binary("+",Args{p2,v23146});
+V v23195=txt("");
+V v23214=call("put",Args{call("put",Args{call("map",Args{},""),txt("@module"),p2,},""),txt("@signatures"),p4,},"");
+V v23280=call("map",Args{},"");
+V v23301=number("0");
 if (truth(binary("!=",Args{p3,txt("")})))
 {
-v18145=binary("+",Args{binary("+",Args{p3,txt(".")}),v18118});
-v18273=number("1");
-v18167=txt("V receiver=av.at(0);");
-v18186=call("put",Args{v18186,txt("self"),txt("receiver"),},"");
-v18252=call("put",Args{v18252,txt("self"),V(true),},"");
+v23173=binary("+",Args{binary("+",Args{p3,txt(".")}),v23146});
+v23301=number("1");
+v23195=txt("V receiver=av.at(0);");
+v23214=call("put",Args{v23214,txt("self"),txt("receiver"),},"");
+v23280=call("put",Args{v23280,txt("self"),V(true),},"");
 }
-V v18468=binary("+",Args{txt("entry"),call("str",Args{p1,},"")});
-p1=call("expect",Args{p0,call("generic",Args{p0,call("get",Args{v18095,number("1"),},""),},""),txt("("),},"");
+V v23496=binary("+",Args{txt("entry"),call("str",Args{p1,},"")});
+V v23526=call("get",Args{call("parameters",Args{p0,call("get",Args{v23123,number("1"),},""),},""),number("0"),},"");
+v23195=binary("+",Args{binary("+",Args{binary("+",Args{txt("Bindings g("),call("quoted",Args{v23526,},"")}),txt(");")}),v23195});
+p1=call("expect",Args{p0,call("generic",Args{p0,call("get",Args{v23123,number("1"),},""),},""),txt("("),},"");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(")")})))
 {
 while (truth(V(true)))
 {
-V v18597=call("token",Args{p0,p1,},"");
-V v18627=call("name",Args{call("get",Args{v18597,number("0"),},""),},"");
-if (truth(call("std.map.has",Args{v18252,v18627,},"")))
+V v23721=call("token",Args{p0,p1,},"");
+V v23751=call("name",Args{call("get",Args{v23721,number("0"),},""),},"");
+if (truth(call("std.map.has",Args{v23280,v23751,},"")))
 {
 throw Failure(render(txt("duplicate parameter")));
 }
-V v18744=call("annotation",Args{p0,call("get",Args{v18597,number("1"),},""),txt(":"),},"");
-V v18791=binary("+",Args{txt("p"),call("str",Args{v18273,},"")});
-v18167=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{v18167,txt("V ")}),v18791}),txt("=")}),call("guard",Args{call("get",Args{v18744,number("0"),},""),binary("+",Args{binary("+",Args{txt("av.at("),call("str",Args{v18273,},"")}),txt(")")}),},"")}),txt(";")});
-v18186=call("put",Args{v18186,v18627,v18791,},"");
-v18252=call("put",Args{v18252,v18627,V(true),},"");
-v18273=binary("+",Args{v18273,number("1")});
-p1=call("get",Args{v18744,number("1"),},"");
+V v23868=call("annotation",Args{p0,call("get",Args{v23721,number("1"),},""),txt(":"),},"");
+V v23915=binary("+",Args{txt("p"),call("str",Args{v23301,},"")});
+v23195=binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{v23195,txt("V ")}),v23915}),txt("=")}),call("guard",Args{call("get",Args{v23868,number("0"),},""),binary("+",Args{binary("+",Args{txt("av.at("),call("str",Args{v23301,},"")}),txt(")")}),},"")}),txt(";")});
+v23214=call("put",Args{v23214,v23751,v23915,},"");
+v23280=call("put",Args{v23280,v23751,V(true),},"");
+v23301=binary("+",Args{v23301,number("1")});
+p1=call("get",Args{v23868,number("1"),},"");
 if (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(",")})))
 {
 break;
@@ -915,80 +1147,82 @@ break;
 p1=call("expect",Args{p0,p1,txt(","),},"");
 }
 }
-V v19111=call("annotation",Args{p0,call("expect",Args{p0,p1,txt(")"),},""),txt("->"),},"");
-v18186=call("put",Args{v18186,txt("@result"),call("get",Args{v19111,number("0"),},""),},"");
-output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("static Register "),v18468}),txt("(")}),call("quoted",Args{v18145,},"")}),txt(",")}),call("str",Args{v18273,},"")}),txt(",[](const Args& av)->V{")}),v18167}));
-p1=call("statements",Args{p0,call("get",Args{v19111,number("1"),},""),v18186,number("0"),V(false),v18252,},"");
+V v24235=call("annotation",Args{p0,call("expect",Args{p0,p1,txt(")"),},""),txt("->"),},"");
+v23214=call("put",Args{v23214,txt("@result"),call("get",Args{v24235,number("0"),},""),},"");
+output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("static Register "),v23496}),txt("(")}),call("quoted",Args{v23173,},"")}),txt(",")}),call("str",Args{v23301,},"")}),txt(",[](const Args& av)->V{")}),v23195}));
+p1=call("statements",Args{p0,call("get",Args{v24235,number("1"),},""),v23214,number("0"),V(false),v23280,},"");
 output(txt("return V();});"));
 return p1;
 }
 return V();});
-static Register entry19394("record",5,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
+static Register entry24518("record",5,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);V p4=av.at(4);
 {
-V v19434=call("token",Args{p0,p1,},"");
-V v19457=binary("+",Args{p3,call("name",Args{call("get",Args{v19434,number("0"),},""),},"")});
-V v19495=call("str",Args{p1,},"");
-p1=call("generic",Args{p0,call("get",Args{v19434,number("1"),},""),},"");
-V v19543=txt("");
-V v19562=txt("");
+V v24558=call("token",Args{p0,p1,},"");
+V v24581=binary("+",Args{p3,call("name",Args{call("get",Args{v24558,number("0"),},""),},"")});
+V v24619=call("str",Args{p1,},"");
+V v24639=call("get",Args{call("parameters",Args{p0,call("get",Args{v24558,number("1"),},""),},""),number("0"),},"");
+p1=call("generic",Args{p0,call("get",Args{v24558,number("1"),},""),},"");
+V v24712=txt("");
+V v24731=txt("");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("extends")})))
 {
-V v19620=call("token",Args{p0,call("expect",Args{p0,p1,txt("extends"),},""),},"");
-v19543=binary("+",Args{p3,call("name",Args{call("get",Args{v19620,number("0"),},""),},"")});
-p1=call("get",Args{v19620,number("1"),},"");
+V v24789=call("token",Args{p0,call("expect",Args{p0,p1,txt("extends"),},""),},"");
+v24712=binary("+",Args{p3,call("name",Args{call("get",Args{v24789,number("0"),},""),},"")});
+p1=call("get",Args{v24789,number("1"),},"");
 }
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("implements")})))
 {
-V v19765=call("token",Args{p0,call("expect",Args{p0,p1,txt("implements"),},""),},"");
-v19562=binary("+",Args{p3,call("name",Args{call("get",Args{v19765,number("0"),},""),},"")});
-p1=call("get",Args{v19765,number("1"),},"");
+V v24934=call("token",Args{p0,call("expect",Args{p0,p1,txt("implements"),},""),},"");
+v24731=binary("+",Args{p3,call("name",Args{call("get",Args{v24934,number("0"),},""),},"")});
+p1=call("get",Args{v24934,number("1"),},"");
 }
 p1=call("expect",Args{p0,p1,txt("{"),},"");
-V v19900=txt("");
+V v25069=txt("");
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("}")})))
 {
-V v19952=call("token",Args{p0,p1,},"");
-p1=call("get",Args{v19952,number("1"),},"");
-if (truth(binary("==",Args{call("get",Args{v19952,number("0"),},""),txt("fn")})))
+V v25121=call("token",Args{p0,p1,},"");
+p1=call("get",Args{v25121,number("1"),},"");
+if (truth(binary("==",Args{call("get",Args{v25121,number("0"),},""),txt("fn")})))
 {
 if (truth(binary("==",Args{p2,txt("interface")})))
 {
-V v20073=call("token",Args{p0,p1,},"");
-v19900=binary("+",Args{binary("+",Args{v19900,call("quoted",Args{call("name",Args{call("get",Args{v20073,number("0"),},""),},""),},"")}),txt(",")});
+V v25242=call("token",Args{p0,p1,},"");
+v25069=binary("+",Args{binary("+",Args{v25069,call("quoted",Args{call("name",Args{call("get",Args{v25242,number("0"),},""),},""),},"")}),txt(",")});
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt(";")})))
 {
-V v20220=call("token",Args{p0,p1,},"");
-if (truth(binary("==",Args{call("get",Args{v20220,number("0"),},""),txt("")})))
+V v25389=call("token",Args{p0,p1,},"");
+if (truth(binary("==",Args{call("get",Args{v25389,number("0"),},""),txt("")})))
 {
 throw Failure(render(txt("interface method")));
 }
-p1=call("get",Args{v20220,number("1"),},"");
+p1=call("get",Args{v25389,number("1"),},"");
 }
 p1=call("expect",Args{p0,p1,txt(";"),},"");
 }
 else
 {
-p1=call("function",Args{p0,p1,p3,v19457,p4,},"");
+p1=call("function",Args{p0,p1,p3,v24581,p4,},"");
 }
 }
 else
 {
-V v20507=call("name",Args{call("get",Args{v19952,number("0"),},""),},"");
+V v25676=call("name",Args{call("get",Args{v25121,number("0"),},""),},"");
 if (truth(binary("==",Args{p2,txt("enum")})))
 {
-V v20581=txt("");
+V v25750=txt("");
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("(")})))
 {
-V v20654=call("token",Args{p0,call("expect",Args{p0,p1,txt("("),},""),},"");
-p1=call("expect",Args{p0,call("get",Args{v20654,number("1"),},""),txt(")"),},"");
-v20581=txt("\"value\"");
+V v25823=call("token",Args{p0,call("expect",Args{p0,p1,txt("("),},""),},"");
+p1=call("expect",Args{p0,call("get",Args{v25823,number("1"),},""),txt(")"),},"");
+v25750=txt("\"value\"");
 }
-output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("static Type variant"),call("str",Args{p1,},"")}),txt("(")}),call("quoted",Args{binary("+",Args{binary("+",Args{v19457,txt(".")}),v20507}),},"")}),txt(",\"\",\"\",{")}),v20581}),txt("});")}));
+output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("static Type variant"),call("str",Args{p1,},"")}),txt("(")}),call("quoted",Args{binary("+",Args{binary("+",Args{v24581,txt(".")}),v25676}),},"")}),txt(",\"\",\"\",{")}),v25750}),txt("});")}));
 }
 else
 {
-v19900=binary("+",Args{binary("+",Args{v19900,call("quoted",Args{v20507,},"")}),txt(",")});
-p1=call("get",Args{call("annotation",Args{p0,p1,txt(":"),},""),number("1"),},"");
+V v26117=call("annotation",Args{p0,p1,txt(":"),},"");
+v25069=binary("+",Args{binary("+",Args{v25069,call("quoted",Args{binary("+",Args{binary("+",Args{v25676,txt(":")}),call("get",Args{v26117,number("0"),},"")}),},"")}),txt(",")});
+p1=call("get",Args{v26117,number("1"),},"");
 }
 if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt(",")})))
 {
@@ -1008,12 +1242,12 @@ throw Failure(render(txt("expected field separator")));
 }
 if (truth(binary("!=",Args{p2,txt("enum")})))
 {
-output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("static Type type"),v19495}),txt("(")}),call("quoted",Args{v19457,},"")}),txt(",")}),call("quoted",Args{v19543,},"")}),txt(",")}),call("quoted",Args{v19562,},"")}),txt(",{")}),v19900}),txt("},")}),call("str",Args{binary("==",Args{p2,txt("interface")}),},"")}),txt(");")}));
+output(binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{binary("+",Args{txt("static Type type"),v24619}),txt("(")}),call("quoted",Args{v24581,},"")}),txt(",")}),call("quoted",Args{v24712,},"")}),txt(",")}),call("quoted",Args{v24731,},"")}),txt(",{")}),v25069}),txt("},")}),call("str",Args{binary("==",Args{p2,txt("interface")}),},"")}),txt(",")}),call("quoted",Args{v24639,},"")}),txt(");")}));
 }
 return call("expect",Args{p0,p1,txt("}"),},"");
 }
 return V();});
-static Register entry21449("declarations",4,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
+static Register entry26676("declarations",4,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);V p3=av.at(3);
 {
 while (truth(binary("!=",Args{call("peek",Args{p0,p1,},""),txt("")})))
 {
@@ -1021,79 +1255,80 @@ if (truth(binary("==",Args{call("peek",Args{p0,p1,},""),txt("}")})))
 {
 break;
 }
-V v21561=call("token",Args{p0,p1,},"");
-V v21589=call("get",Args{v21561,number("0"),},"");
-p1=call("get",Args{v21561,number("1"),},"");
-if (truth(binary("==",Args{v21589,txt("fn")})))
+V v26788=call("token",Args{p0,p1,},"");
+V v26816=call("get",Args{v26788,number("0"),},"");
+p1=call("get",Args{v26788,number("1"),},"");
+if (truth(binary("==",Args{v26816,txt("fn")})))
 {
 p1=call("function",Args{p0,p1,p2,txt(""),p3,},"");
 }
 else
-if (truth(binary("==",Args{v21589,txt("module")})))
+if (truth(binary("==",Args{v26816,txt("module")})))
 {
 if (truth(binary("!=",Args{p2,txt("")})))
 {
 throw Failure(render(txt("nested module")));
 }
-V v21786=call("token",Args{p0,p1,},"");
-p1=call("declarations",Args{p0,call("expect",Args{p0,call("get",Args{v21786,number("1"),},""),txt("{"),},""),binary("+",Args{call("name",Args{call("get",Args{v21786,number("0"),},""),},""),txt(".")}),p3,},"");
+V v27013=call("token",Args{p0,p1,},"");
+p1=call("declarations",Args{p0,call("expect",Args{p0,call("get",Args{v27013,number("1"),},""),txt("{"),},""),binary("+",Args{call("name",Args{call("get",Args{v27013,number("0"),},""),},""),txt(".")}),p3,},"");
 p1=call("expect",Args{p0,p1,txt("}"),},"");
 }
 else
 {
-if (truth(binary("==",Args{call("std.text.contains",Args{txt(" class struct interface enum "),binary("+",Args{binary("+",Args{txt(" "),v21589}),txt(" ")}),},""),V(false)})))
+if (truth(binary("==",Args{call("std.text.contains",Args{txt(" class struct interface enum "),binary("+",Args{binary("+",Args{txt(" "),v26816}),txt(" ")}),},""),V(false)})))
 {
-throw Failure(render(binary("+",Args{txt("unknown declaration "),v21589})));
+throw Failure(render(binary("+",Args{txt("unknown declaration "),v26816})));
 }
-p1=call("record",Args{p0,p1,v21589,p2,p3,},"");
+p1=call("record",Args{p0,p1,v26816,p2,p3,},"");
 }
 }
 return p1;
 }
 return V();});
-static Register entry22131("expand",3,[](const Args& av)->V{V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
+static Register entry27358("expand",3,[](const Args& av)->V{Bindings g("");V p0=av.at(0);V p1=av.at(1);V p2=av.at(2);
 {
 if (truth(binary(">",Args{p2,number("12")})))
 {
 throw Failure(render(txt("import depth")));
 }
-V v22208=number("0");
-V v22221=txt("");
-while (truth(binary("==",Args{call("peek",Args{p0,v22208,},""),txt("import")})))
+V v27435=number("0");
+V v27448=txt("");
+while (truth(binary("==",Args{call("peek",Args{p0,v27435,},""),txt("import")})))
 {
-V v22275=call("token",Args{p0,call("expect",Args{p0,v22208,txt("import"),},""),},"");
-V v22323=call("get",Args{v22275,number("0"),},"");
-if (truth(binary("!=",Args{call("std.text.slice",Args{v22323,number("0"),number("1"),},""),txt("\"")})))
+V v27502=call("token",Args{p0,call("expect",Args{p0,v27435,txt("import"),},""),},"");
+V v27550=call("get",Args{v27502,number("0"),},"");
+if (truth(binary("!=",Args{call("std.text.slice",Args{v27550,number("0"),number("1"),},""),txt("\"")})))
 {
 throw Failure(render(txt("expected local import")));
 }
-V v22430=binary("+",Args{p1,call("std.text.slice",Args{v22323,number("1"),binary("-",Args{call("len",Args{v22323,},""),number("1")}),},"")});
-V v22488=call("len",Args{v22430,},"");
-while (truth(binary(">",Args{v22488,number("0")})))
+V v27657=binary("+",Args{p1,call("std.text.slice",Args{v27550,number("1"),binary("-",Args{call("len",Args{v27550,},""),number("1")}),},"")});
+V v27715=call("len",Args{v27657,},"");
+while (truth(binary(">",Args{v27715,number("0")})))
 {
-if (truth(binary("==",Args{call("std.text.slice",Args{v22430,binary("-",Args{v22488,number("1")}),v22488,},""),txt("/")})))
+if (truth(binary("==",Args{call("std.text.slice",Args{v27657,binary("-",Args{v27715,number("1")}),v27715,},""),txt("/")})))
 {
 break;
 }
-v22488=binary("-",Args{v22488,number("1")});
+v27715=binary("-",Args{v27715,number("1")});
 }
-v22221=binary("+",Args{binary("+",Args{v22221,call("expand",Args{call("std.source.read",Args{v22430,},""),call("std.text.slice",Args{v22430,number("0"),v22488,},""),binary("+",Args{p2,number("1")}),},"")}),txt("\n")});
-v22208=call("expect",Args{p0,call("get",Args{v22275,number("1"),},""),txt(";"),},"");
+v27448=binary("+",Args{binary("+",Args{v27448,call("expand",Args{call("std.source.read",Args{v27657,},""),call("std.text.slice",Args{v27657,number("0"),v27715,},""),binary("+",Args{p2,number("1")}),},"")}),txt("\n")});
+v27435=call("expect",Args{p0,call("get",Args{v27502,number("1"),},""),txt(";"),},"");
 }
-if (truth(binary("==",Args{v22208,number("0")})))
+if (truth(binary("==",Args{v27435,number("0")})))
 {
 return p0;
 }
-return binary("+",Args{v22221,call("std.text.slice",Args{p0,v22208,call("len",Args{p0,},""),},"")});
+return binary("+",Args{v27448,call("std.text.slice",Args{p0,v27435,call("len",Args{p0,},""),},"")});
 }
 return V();});
-static Register entry22830("main",0,[](const Args& av)->V{
+static Register entry28057("main",0,[](const Args& av)->V{Bindings g("");
 {
-V v22847=call("expand",Args{call("input",Args{},""),txt(""),number("0"),},"");
+V v28074=call("expand",Args{call("input",Args{},""),txt(""),number("0"),},"");
 output(txt("#include \"runtime.hpp\""));
-V v22918=call("get",Args{call("scan",Args{v22847,number("0"),txt(""),call("builtins",Args{},""),},""),number("0"),},"");
-V v22964=call("declarations",Args{v22847,number("0"),txt(""),v22918,},"");
-if (truth(binary("!=",Args{call("peek",Args{v22847,v22964,},""),txt("")})))
+V v28145=call("get",Args{call("scan",Args{v28074,number("0"),txt(""),call("builtins",Args{},""),},""),number("0"),},"");
+V v28191=call("check_contracts",Args{v28145,},"");
+V v28233=call("declarations",Args{v28074,number("0"),txt(""),v28145,},"");
+if (truth(binary("!=",Args{call("peek",Args{v28074,v28233,},""),txt("")})))
 {
 throw Failure(render(txt("trailing input")));
 }
