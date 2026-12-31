@@ -64,7 +64,7 @@ fn project(root: &Path) -> Result<Project, String> {
     }
     Ok(p)
 }
-fn hash(source: &str) -> String {
+pub(super) fn hash(source: &str) -> String {
     use std::fmt::Write;
     let mut hex = String::with_capacity(64);
     for byte in Sha256::digest(source.as_bytes()) {
@@ -118,6 +118,12 @@ pub(super) fn resolve(
     Ok(())
 }
 
+pub(super) fn write_new(path: &Path, content: &str) -> Result<(), String> {
+    fs::File::create_new(path)
+        .and_then(|mut file| file.write_all(content.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 pub(super) fn init(dir: &Path, entry: &str, source: &str) -> Result<String, String> {
     if !dir.exists() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -141,9 +147,7 @@ pub(super) fn init(dir: &Path, entry: &str, source: &str) -> Result<String, Stri
         version: "0.1.0".into(),
         dependencies: BTreeMap::new(),
     };
-    fs::File::create_new(dir.join(entry))
-        .and_then(|mut f| f.write_all(source.as_bytes()))
-        .map_err(|e| e.to_string())?;
+    write_new(&dir.join(entry), source)?;
     save(&dir.join(MANIFEST), &p)?;
     save(&dir.join(LOCK), &Lock::new())?;
     let ignore = dir.join(".gitignore");
@@ -179,6 +183,14 @@ fn cache(root: &Path, pin: &Pin, src: &str) -> Result<(), String> {
     Ok(())
 }
 pub fn command(cmd: &str, args: &[String]) -> Result<String, String> {
+    if cmd == "learn"
+        && matches!(
+            args.first().map(String::as_str),
+            Some("start" | "check" | "lesson" | "progress")
+        )
+    {
+        return super::academy::command(args);
+    }
     if matches!(cmd, "new" | "learn") {
         return super::templates::command(cmd, args);
     }

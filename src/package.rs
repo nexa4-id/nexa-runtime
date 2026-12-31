@@ -3,6 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+mod academy;
 mod project;
 mod templates;
 pub use project::command;

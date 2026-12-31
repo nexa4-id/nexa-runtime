@@ -72,7 +72,7 @@ def main():
     verify(args.vsix)
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         archive.write(binary, name)
-        for path in ("site/starter/README.md", "benchmarks/numeric_vm.py",
+        for path in ("academy/README.md", "site/starter/README.md", "benchmarks/numeric_vm.py",
                      "benchmarks/engines.py", "benchmarks/queued_results.py",
                      "docs/measurements/windows-queued-results.csv",
                      "docs/measurements/windows-engines-025.csv",

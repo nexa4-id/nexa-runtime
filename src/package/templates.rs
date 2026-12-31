@@ -1,5 +1,5 @@
 use super::project;
-use std::{fs, io::Write, path::Path};
+use std::{fs, path::Path};
 
 pub(super) const HELLO: &str = include_str!("../../templates/hello.nx");
 
@@ -69,12 +69,6 @@ Expect ["28"]. Stop the server with Ctrl+C."#,
     },
 ];
 
-fn write_new(path: &Path, content: &str) -> Result<(), String> {
-    fs::File::create_new(path)
-        .and_then(|mut file| file.write_all(content.as_bytes()))
-        .map_err(|e| format!("{}: {e}", path.display()))
-}
-
 fn find(name: &str) -> Result<&'static Template, String> {
     TEMPLATES
         .iter()
@@ -87,6 +81,8 @@ fn catalog() -> String {
     for t in TEMPLATES {
         out.push_str(&format!("\n  {:12} {}", t.name, t.description));
     }
+    out.push_str("\n\n");
+    out.push_str(super::academy::HELP);
     out
 }
 
@@ -121,12 +117,12 @@ pub(super) fn command(cmd: &str, args: &[String]) -> Result<String, String> {
     fs::create_dir(path).map_err(|e| format!("cannot create {dir}: {e}"))?;
     let created = project::init(path, "main.nx", t.source)?;
     if let Some(sample) = &t.sample {
-        write_new(&path.join("input.json"), &format!("{}\n", sample.json))?;
+        project::write_new(&path.join("input.json"), &format!("{}\n", sample.json))?;
         let guide = format!(
             "# {}\n\n```sh\nnexa check\nnexa test\nnexa run\nnexa run --input input.json\n```\n\n{}\n\n## input.json\n\n{}\n\nExpected output / Hasil contoh\n\n```text\n{}\n```\n",
             t.description, t.lesson, sample.guidance, sample.expected
         );
-        write_new(&path.join("README.md"), &guide)?;
+        project::write_new(&path.join("README.md"), &guide)?;
         return Ok(format!("{created} ({template})\nOpen {dir} and run:\n  nexa check\n  nexa test\n  nexa run\n  nexa run --input input.json\n\n{}\nSee README.md for the exercise.", t.lesson));
     }
     Ok(format!(

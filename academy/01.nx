@@ -1,0 +1,13 @@
+// 1. Expressions and output / Ekspresi dan keluaran
+// Execution starts in main. A semicolon ends a statement.
+// Program dimulai di main. Titik koma mengakhiri pernyataan.
+// print(2 * 5); displays 10. Strings use double quotes.
+// print(2 * 5); menampilkan 10. Teks diapit tanda kutip ganda.
+//
+// TODO: Print the number of minutes in the given hours. 2 hours = 120.
+// Cetak jumlah menit dalam jam yang diberikan. 2 jam = 120 menit.
+fn main() {
+    let hours = input();
+    if (std.json.stringify(hours) == "null") { hours = 2; }
+    print(hours);
+}

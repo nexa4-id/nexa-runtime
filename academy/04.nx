@@ -1,0 +1,17 @@
+// 4. Independent tasks / Tugas independen
+// Submit both tasks before waiting. Each handle can be consumed once.
+// Kirim kedua tugas sebelum menunggu. Setiap handle hanya bisa dibaca sekali.
+//
+// TODO: Compute a squared plus b squared. For 3 and 4, print 25.
+// Hitung jumlah kuadrat a dan b. Untuk 3 dan 4, cetak 25.
+// Fix the second task and combine the two results with addition.
+// Perbaiki tugas kedua dan jumlahkan kedua hasilnya.
+fn main() {
+    let data = input();
+    if (std.json.stringify(data) == "null") { data = [3, 4]; }
+    let a = data[0];
+    let b = data[1];
+    let left = worker.submit { a * a };
+    let right = worker.submit { b };
+    print(worker.wait(left) - worker.wait(right));
+}

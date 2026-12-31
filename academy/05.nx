@@ -1,0 +1,20 @@
+// 5. Machine learning / Pembelajaran mesin
+// A linear model predicts weight * x. Squared error is (prediction - y)^2.
+// Model linear memprediksi weight * x. Galat kuadrat adalah kuadrat selisih prediksi dan y.
+// Its gradient is 2 * (prediction - y) * x. Descend against this gradient.
+// Gradiennya 2 * (prediction - y) * x. Bergeraklah berlawanan arah gradien.
+//
+// TODO: Return the new weight after one update with learning rate 0.1.
+// Kembalikan bobot baru setelah satu langkah dengan laju belajar 0.1.
+// Example / Contoh: weight=0, x=2, y=4 -> gradient=-16 -> weight=1.6.
+fn train(weight, x, y) {
+    let prediction = weight * x;
+    let gradient = 2.0 * (prediction - y) * x;
+    return weight;
+}
+
+fn main() {
+    let row = input();
+    if (std.json.stringify(row) == "null") { row = [0.0, 2.0, 4.0]; }
+    print(train(row[0], row[1], row[2]));
+}

@@ -175,3 +175,48 @@ fn new_requires_a_fresh_directory_and_valid_template() {
     cli(d, &["new", "--template", "parallel", "nested/my app"], true);
     assert_eq!(cli(&d.join("nested/my app"), &["run"], true), "7.75");
 }
+
+#[test]
+fn academy_grades_multiple_inputs_and_tracks_current_answers() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path();
+    cli(d, &["learn", "progress"], false);
+    cli(d, &["learn", "start", "course"], true);
+    let dir = d.join("course");
+    cli(&dir, &["learn", "check", "0"], false);
+    cli(&dir, &["learn", "check", "7"], false);
+    assert!(cli(&dir, &["learn", "progress"], true).starts_with("0/6"));
+    let fixes = [
+        ("print(hours);", "print(hours * 60);"),
+        ("total + 1", "total + i"),
+        ("        return self.cents;", "        if (self.discount > self.cents) { return 0; } return self.cents - self.discount;"),
+        ("{ b };", "{ b * b };"),
+        ("return weight;", "return weight - 0.1 * gradient;"),
+        ("return subtotal;", "if (subtotal < 100) { return subtotal + 5; } return subtotal;"),
+    ];
+    for (i, (before, after)) in fixes.iter().enumerate() {
+        let n = (i + 1).to_string();
+        let path = dir.join(format!("0{n}.nx"));
+        let starter = fs::read_to_string(&path).unwrap();
+        assert!(cli(&dir, &["learn", "lesson", &n], true).contains("TODO"));
+        assert!(cli(&dir, &["learn", "check", &n], false).contains("Expected"));
+        let answer = starter
+            .replace(before, after)
+            .replace(" - worker.wait", " + worker.wait");
+        fs::write(&path, &answer).unwrap();
+        let score = cli(&dir, &["learn", "check", &n], true);
+        assert!(score.contains(&format!("{n}/6 passed")), "{score}");
+    }
+    cli(d, &["learn", "start", "course"], false);
+    assert!(cli(&dir, &["learn", "progress"], true).starts_with("6/6"));
+    let first = dir.join("01.nx");
+    let original = fs::read_to_string(&first).unwrap();
+    fs::write(&first, "fn main(){print(120);}").unwrap();
+    assert!(cli(&dir, &["learn", "check", "1"], false).contains("input 0"));
+    let status = cli(&dir, &["learn", "progress"], true);
+    assert!(status.starts_with("5/6") && status.contains("recheck"));
+    fs::write(&first, "fn main(").unwrap();
+    cli(&dir, &["learn", "check", "1"], false);
+    fs::write(&first, original).unwrap();
+    assert!(cli(&dir, &["learn", "check", "1"], true).contains("6/6 passed"));
+}
