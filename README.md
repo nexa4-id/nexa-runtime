@@ -1,5 +1,7 @@
 # Nexa Runtime 0.24.0-alpha.1
 
+[Website](https://nexa4-id.github.io/nexa-runtime/) · [Bahasa Indonesia](https://nexa4-id.github.io/nexa-runtime/id.html) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=nexa4-id.nexa-language)
+
 [English guide](docs/start.md) · [Panduan Indonesia](docs/start-id.md) · [Releases](https://github.com/nexa4-id/nexa-runtime/releases) · [Distribution](docs/distribution.md) · [Contribute](CONTRIBUTING.md) · [Report a bug or ask for help](https://github.com/nexa4-id/nexa-runtime/issues/new/choose) · [MIT](LICENSE)
 
 [0.24 language independence](docs/independence-0.24.md) covers the direct Wasm backend, bootstrap compiler in Nexa, objects, exceptions, modules, HTTP and ODBC.

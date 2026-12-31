@@ -1,6 +1,10 @@
 """Build an allowlisted GitHub Pages tree. Pass verified public release metadata if available."""
 import argparse
 import json
+import os
+import re
+from html import escape
+from urllib.parse import urlsplit
 from pathlib import Path
 import shutil
 from get_nexa import TAG, BASE, TARGETS
@@ -10,7 +14,43 @@ LABELS = {"windows-x64": "Windows x64", "linux-x64": "Linux x64",
           "linux-arm64": "Linux ARM64", "macos-arm64": "macOS Apple Silicon"}
 
 
-def build(out, release=None):
+DEFAULT_SITE = "https://nexa4-id.github.io/nexa-runtime/"
+
+
+def metadata(html, lang, base):
+    url = base + ("id.html" if lang == "id" else "")
+    title = re.search(r"<title>(.*?)</title>", html)[1]
+    description = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
+    schema = {
+        "@context": "https://schema.org", "@type": "SoftwareSourceCode",
+        "name": "Nexa Runtime", "programmingLanguage": "Rust",
+        "codeRepository": "https://github.com/nexa4-id/nexa-runtime",
+        "version": TAG[1:], "license": base + "LICENSE.txt", "url": url,
+        "description": description, "inLanguage": lang,
+    }
+    return f"""<link rel="icon" type="image/png" href="icon.png">
+<link rel="canonical" href="{escape(url)}">
+<link rel="alternate" hreflang="en" href="{escape(base)}">
+<link rel="alternate" hreflang="id" href="{escape(base)}id.html">
+<link rel="alternate" hreflang="x-default" href="{escape(base)}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{escape(title)}">
+<meta property="og:description" content="{escape(description)}">
+<meta property="og:url" content="{escape(url)}">
+<meta property="og:image" content="{escape(base)}icon.png">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{json.dumps(schema, ensure_ascii=False)}</script>"""
+
+
+def build(out, release=None, base=DEFAULT_SITE, verification=""):
+    if verification and not re.fullmatch(r"[A-Za-z0-9_-]+", verification):
+        raise ValueError("Use only the content value from the Google verification tag")
+    parsed = urlsplit(base)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or
+            not re.fullmatch(r"https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*/?", base)):
+        raise ValueError("Expected an HTTPS site URL without credentials, query or fragment")
+    base = base.rstrip("/") + "/"
+
     assert set(LABELS) == TARGETS
     if release and (release["tagName"] != TAG or release["isDraft"]):
         raise ValueError("Expected a public release matching the installer")
@@ -29,10 +69,27 @@ def build(out, release=None):
     out.mkdir(parents=True, exist_ok=False)
     for name in ("style.css", "play.js", "app.js"):
         shutil.copyfile(ROOT / "site" / name, out / name)
-    html = (ROOT / "site/index.html").read_text(encoding="utf8")
+    shutil.copyfile(ROOT / "editors/vscode/icon.png", out / "icon.png")
     marker = '<div class="grid" id="assets">'
-    assert html.count(marker) == 1
-    (out / "index.html").write_text(html.replace(marker, marker + "".join(cards)), encoding="utf8")
+    for lang, filename in (("en", "index.html"), ("id", "id.html")):
+        html = (ROOT / "site" / filename).read_text(encoding="utf8")
+        assert html.count(marker) == 1
+        downloads = "".join(cards)
+        if lang == "id":
+            downloads = (downloads.replace("Download", "Unduh").replace("Awaiting release", "Menunggu rilis")
+                         .replace("Windows x64 installer", "Pemasang Windows x64")
+                         .replace("VS Code extension", "Ekstensi VS Code"))
+        html = html.replace(marker, marker + downloads).replace(DEFAULT_SITE.rstrip("/"), base.rstrip("/"))
+        if verification:
+            html = html.replace("</head>", f'<meta name="google-site-verification" content="{verification}">\n</head>')
+        html = html.replace("</head>", metadata(html, lang, base) + "\n</head>")
+        (out / filename).write_text(html, encoding="utf8")
+    urls = ("", "id.html", "catalog/", "catalog/learn.html", "catalog/reference.html")
+    entries = "".join(f"<url><loc>{escape(base + path)}</loc></url>" for path in urls)
+    (out / "sitemap.xml").write_text(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>', encoding="utf8")
+    if urlsplit(base).path == "/":
+        (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {base}sitemap.xml\n", encoding="utf8")
     for name in ("index.html", "index.json", "functions.json", "reference.html", "learn.html"):
         (out / "catalog").mkdir(exist_ok=True)
         shutil.copyfile(ROOT / "catalog/dist" / name, out / "catalog" / name)
@@ -46,5 +103,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--release", type=Path)
+    parser.add_argument("--site-url", default=DEFAULT_SITE)
     args = parser.parse_args()
-    build(args.output, json.loads(args.release.read_text(encoding="utf8")) if args.release else None)
+    build(args.output, json.loads(args.release.read_text(encoding="utf8")) if args.release else None, args.site_url,
+          os.environ.get("GOOGLE_SITE_VERIFICATION", ""))
