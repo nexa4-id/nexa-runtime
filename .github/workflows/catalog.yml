@@ -25,6 +25,7 @@ jobs:
       - run: python3 tools/reference.py target/debug/nexa --check
       - run: python3 tools/test_catalog.py target/debug/nexa
       - run: node tools/test_learn.cjs
+      - run: node tools/test_academy.cjs target/debug/nexa
       - run: python3 tools/test_site.py
       - run: python3 tools/test_launch.py target/debug/nexa
       - uses: actions/configure-pages@v5

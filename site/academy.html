@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexa Academy · 50 interactive lessons</title>
+<meta name="description" content="Practice Nexa with 30 browser coding exercises and 20 quizzes. Learn in English or Bahasa Indonesia and track your progress locally.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="academy.css">
+<script defer src="play.js"></script>
+<script defer src="course.js"></script>
+<script defer src="academy.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+<a id="home" class="brand" href="index.html"><img src="icon.png" alt="" width="36" height="36">Nexa <span>Academy</span></a>
+<nav><a id="study" href="#1">Lessons</a><a id="dashboard" href="#progress">Dashboard</a></nav>
+<button id="lang" class="plain">Bahasa Indonesia</button>
+</div></header>
+<noscript>Enable JavaScript to run Nexa Academy. Aktifkan JavaScript untuk belajar.</noscript>
+<main class="wrap">
+<div id="storage" role="alert" hidden></div>
+<section id="workspace">
+<aside><details id="contents" open><summary><span id="outline"></span><b id="count"></b></summary>
+<progress max="50" value="0" id="bar"></progress>
+<div id="lessons"></div></details></aside>
+<article>
+<div class="meta"><span id="unit"></span><span id="kind"></span></div>
+<h1 tabindex="-1" id="title"></h1>
+<p id="prompt"></p>
+<div id="coding">
+<div class="editor">
+<div class="tools"><b>main.nx</b><button id="download"></button></div>
+<pre id="prefix"></pre>
+<textarea id="code" aria-label="Nexa" rows="5" maxlength="3000" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<pre>}</pre>
+</div>
+<div class="actions"><button class="primary" id="check"></button><button id="run"></button><button id="reset" class="plain"></button></div>
+<div class="console"><section><small id="expected-label"></small><pre id="expected"></pre></section><section><small id="actual-label"></small><pre id="output" aria-live="polite"></pre></section></div>
+</div>
+<form id="quiz" hidden><fieldset><legend id="question"></legend><div id="choices"></div></fieldset><button class="primary" id="submit"></button></form>
+<div id="feedback" role="status"></div>
+<details id="help"><summary id="hint-label"></summary><p id="hint"></p></details>
+<div class="bottom"><a id="prev"></a><a id="next"></a></div>
+<p class="note" id="scope"></p>
+<a class="guide" href="academy-guide.md" download id="guide"></a>
+</article>
+</section>
+<section id="stats" hidden>
+<div class="banner"><div><small id="eyebrow"></small><h1 id="overview"></h1><a class="cta" id="resume"></a></div><strong id="ring"></strong></div>
+<div id="totals"></div><div id="modules"></div>
+<div id="award"><h2 id="award-title"></h2><p id="award-desc"></p>
+<form id="issue" hidden><label><span id="name-label"></span> <input id="name" maxlength="60" required autocomplete="name"></label><button class="primary" id="print"></button></form></div>
+<p class="note" id="privacy"></p>
+</section>
+</main>
+<section id="certificate" hidden><div class="seal">N</div><h2>Nexa Academy</h2><p id="cert-title"></p><strong id="recipient"></strong><p id="achievement"></p><p id="date"></p><small id="disclaimer"></small></section>
+</body></html>
