@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible problem in Nexa.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Omit credentials, private source and personal paths. Report security problems privately.
+  - type: textarea
+    id: platform
+    attributes:
+      label: Nexa version, OS and CPU
+      description: Include relevant nexa doctor output with personal paths removed.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal .nx program and exact commands
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true

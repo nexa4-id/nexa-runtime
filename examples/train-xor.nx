@@ -1,0 +1,40 @@
+// Two hidden sigmoid units and one binary output. All weights are learned.
+struct Unit { x: float, y: float, bias: float }
+struct Network { left: Unit, right: Unit, output: Unit }
+
+fn activate(self: Unit, x: float, y: float) -> float {
+    return std.math.sigmoid(self.x * x + self.y * y + self.bias);
+}
+
+fn adjust(self: Unit, x: float, y: float, step: float) -> Unit {
+    return Unit(self.x - step * x, self.y - step * y, self.bias - step);
+}
+
+fn predict(self: Network, x: float, y: float) -> float {
+    return self.output.activate(self.left.activate(x, y), self.right.activate(x, y));
+}
+
+fn learn(self: Network, x: float, y: float, label: float, rate: float) -> Network {
+    let a = self.left.activate(x, y);
+    let b = self.right.activate(x, y);
+    let error = self.output.activate(a, b) - label;
+    let da = error * self.output.x * a * (1.0 - a);
+    let db = error * self.output.y * b * (1.0 - b);
+    return Network(self.left.adjust(x, y, rate * da), self.right.adjust(x, y, rate * db), self.output.adjust(a, b, rate * error));
+}
+
+fn main() {
+    let net = Network(Unit(0.6, 0.3, -0.2), Unit(0.3, 0.7, -0.8), Unit(0.5, -0.7, -0.4));
+    let epoch = 0;
+    while (epoch < 900) {
+        net = net.learn(0.0, 0.0, 0.0, 0.5);
+        net = net.learn(0.0, 1.0, 1.0, 0.5);
+        net = net.learn(1.0, 0.0, 1.0, 0.5);
+        net = net.learn(1.0, 1.0, 0.0, 0.5);
+        epoch = epoch + 1;
+    }
+    print(net.predict(0.0, 0.0) > 0.5);
+    print(net.predict(0.0, 1.0) > 0.5);
+    print(net.predict(1.0, 0.0) > 0.5);
+    print(net.predict(1.0, 1.0) > 0.5);
+}

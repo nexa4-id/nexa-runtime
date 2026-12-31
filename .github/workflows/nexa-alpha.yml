@@ -21,10 +21,27 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: cargo fmt --all -- --check
+      - run: rustfmt --check src/aot/integer.rs src/aot/runtime.rs src/aot/heap.rs
       - run: cargo check --locked --all-targets
       - run: cargo test --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --release
+      - if: runner.os == 'Linux'
+        run: |
+          node --check editors/vscode/extension.js
+          node tools/test_editor.cjs target/release/nexa
+          python3 tools/reference.py target/release/nexa --check
+          python3 tools/test_cluster.py target/release/nexa
+          python3 tools/test_accelerate.py
+          python3 tools/test_catalog.py target/release/nexa
+          cargo test --locked --release --all-targets
+      - run: cargo run --locked --release -- check examples/generics.nx --strict
+      - run: cargo run --locked --release -- run examples/generics.nx
+      - run: cargo run --locked --release -- check examples/patterns.nx --strict
+      - run: cargo run --locked --release -- check examples/typed-data.nx --strict
+      - run: cargo run --locked --release -- run examples/typed-data.nx
+      - if: runner.os != 'macOS'
+        run: cargo run --locked --release -- jit examples/typed-data.nx --bench --workers 1
       - run: cargo run --locked --release -- run examples/classify.nx --input examples/features.json
       - run: cargo run --locked --release -- install --locked
         working-directory: examples/sales
@@ -32,8 +49,8 @@ jobs:
         working-directory: examples/sales
       - if: runner.os != 'macOS'
         run: cargo run --locked --release -- jit examples/native.nx --stats --bench
-      - if: runner.os != 'macOS'
-        run: cargo test --locked --release --test simd --test nexajit --test native_functions
+      - if: runner.os != 'Linux'
+        run: cargo test --locked --release --all-targets
       - if: runner.os != 'macOS'
         run: cargo run --locked --release -- jit examples/simd.nx --simd --stats --bench
       - uses: actions/upload-artifact@v4
@@ -44,5 +61,57 @@ jobs:
             target/release/nexa.exe
             README.md
             docs/
+            tools/
+            catalog/dist/
+            compiler/
             examples/
           if-no-files-found: error
+
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --release --locked
+      - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
+      - run: python3 tools/test_production.py target/release/nexa
+      - run: python3 tools/test_24.py target/release/nexa
+      - run: node tools/test_learn.cjs
+      - run: python3 benchmarks/engines.py --require-all
+      - run: python3 benchmarks/invoices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: process-benchmark
+          path: |
+            target/engines/samples.csv
+            target/invoices.csv
+
+  cross-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
+      - run: cargo build --release --locked
+      - name: Compare Linux x64 and emulated ARM64 invoices
+        run: |
+          printf '%s\n' '#!/bin/sh' 'exec rustc -C linker=aarch64-linux-gnu-gcc "$@"' > target/cross-rustc
+          chmod +x target/cross-rustc
+          target/release/nexa build examples/invoices.nx --native --strict --target x86_64-unknown-linux-gnu --output target/invoices-x64
+          RUSTC="$PWD/target/cross-rustc" target/release/nexa build examples/invoices.nx --native --strict --target aarch64-unknown-linux-gnu --output target/invoices-arm64
+          printf 'Total cents\n201940000\n' > target/expected
+          target/invoices-x64 > target/x64.out
+          qemu-aarch64 -L /usr/aarch64-linux-gnu target/invoices-arm64 > target/arm64.out
+          diff -u target/expected target/x64.out
+          diff -u target/expected target/arm64.out

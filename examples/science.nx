@@ -1,0 +1,8 @@
+fn main() {
+    let features = [[1,2],[3,4]];
+    let weights = [[2,0],[0,1]];
+    let scores = std.ai.dense(features,weights,[1,0]);
+    print(scores);
+    print(std.ai.softmax(scores[0]));
+    print(std.ai.mse_gradient(features,[0,0],[1,2]));
+}

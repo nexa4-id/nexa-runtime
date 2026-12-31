@@ -1,0 +1,17 @@
+name: Community
+description: Ask a question or suggest an improvement or package.
+body:
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options: [Getting started, Language, Tooling, Package proposal, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What would you like to do?
+      description: Include a small example. Remove credentials and private data.
+    validations:
+      required: true

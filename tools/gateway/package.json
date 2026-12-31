@@ -1,0 +1,14 @@
+{
+  "name": "nexa-gateway",
+  "private": true,
+  "version": "0.21.0-alpha.1",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  },
+  "scripts": {
+    "test": "node test.cjs"
+  }
+}

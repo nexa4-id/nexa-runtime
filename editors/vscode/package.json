@@ -1,0 +1,59 @@
+{
+  "name": "nexa-language",
+  "displayName": "Nexa Language",
+  "description": "Syntax highlighting, diagnostics, completions and formatting for Nexa.",
+  "version": "0.24.0",
+  "publisher": "nexa4-id",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "https://github.com/nexa4-id/nexa-runtime.git", "directory": "editors/vscode"},
+  "bugs": {"url": "https://github.com/nexa4-id/nexa-runtime/issues"},
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters"
+  ],
+  "activationEvents": [
+    "onLanguage:nexa"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "nexa",
+        "aliases": [
+          "Nexa",
+          "nexa"
+        ],
+        "extensions": [
+          ".nx"
+        ],
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "nexa",
+        "scopeName": "source.nexa",
+        "path": "./syntax.json"
+      }
+    ],
+    "configuration": {
+      "title": "Nexa",
+      "properties": {
+        "nexa.executable": {
+          "type": "string",
+          "default": "nexa",
+          "scope": "application",
+          "description": "Absolute path to Nexa 0.18 or newer, or nexa on PATH. Reload the window after changes."
+        }
+      }
+    }
+  }
+}

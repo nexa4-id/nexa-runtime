@@ -1,3 +1,4 @@
+mod scientific;
 mod vector;
 use crate::value::Value as V;
 use serde_json::Value as J;
@@ -22,6 +23,15 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("std.math.max", 2),
     ("std.math.pow", 2),
     ("std.math.dot", 2),
+    ("std.tensor.matmul", 2),
+    ("std.tensor.transpose", 1),
+    ("std.tensor.shape", 1),
+    ("std.ai.softmax", 1),
+    ("std.ai.grad", 2),
+    ("std.ai.dense", 3),
+    ("std.ai.mse_gradient", 3),
+    ("std.data.column", 2),
+    ("std.math.multiply", 2),
     ("std.math.sigmoid", 1),
     ("std.array.len", 1),
     ("std.array.append", 2),
@@ -77,10 +87,11 @@ impl V {
             Self::Bool(b) => Ok(b.into()),
             Self::Float(f) => Ok(f.into()),
             Self::Data(d) => Ok(std::sync::Arc::unwrap_or_clone(d)),
+            Self::Closure(..) => Err("cannot serialize a closure".into()),
             _ => Err("cannot serialize a task handle".into()),
         }
     }
-    fn decode(j: J) -> Result<Self, String> {
+    pub(crate) fn decode(j: J) -> Result<Self, String> {
         match j {
             J::Bool(b) => Ok(Self::Bool(b)),
             J::String(s) => Ok(Self::Text(s.into())),
@@ -97,9 +108,9 @@ impl V {
         }
     }
 }
-pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
+pub fn call(name: &str, args: &[V]) -> Result<V, String> {
     use V::*;
-    let name = match (name, args.as_slice()) {
+    let name = match (name, args) {
         ("std.text.len", [Text(_)]) => "len",
         ("std.array.len", [Data(v)]) if v.is_array() => "len",
         ("std.map.len", [Data(v)]) if v.is_object() => "len",
@@ -115,7 +126,13 @@ pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
         ("std.convert.string", _) => "str",
         _ => name,
     };
-    match (name, args.as_slice()) {
+    if name.starts_with("std.ai.")
+        || name.starts_with("std.tensor.")
+        || name.starts_with("std.data.")
+    {
+        return scientific::call(name, args);
+    }
+    match (name, args) {
         ("std.text.trim", [Text(s)]) => Ok(Text(s.trim().into())),
         ("std.text.lower", [Text(s)]) => Ok(Text(s.to_lowercase().into())),
         ("std.text.upper", [Text(s)]) => Ok(Text(s.to_uppercase().into())),
@@ -267,6 +284,10 @@ pub fn call(name: &str, args: Vec<V>) -> Result<V, String> {
         ("json_parse", [Text(s)]) => V::decode(serde_json::from_str(s).map_err(|e| e.to_string())?),
         ("json_stringify", [v]) => Ok(Text(v.clone().json()?.to_string().into())),
         ("sigmoid", [n]) => V::finite(1.0 / (1.0 + (-n.number()?).exp())),
+        ("std.math.multiply", [Data(a), Data(b)]) => vector::multiply(
+            a.as_array().ok_or("expected vector")?,
+            b.as_array().ok_or("expected vector")?,
+        ),
         ("dot", [Data(a), Data(b)]) => {
             let a = a.as_array().ok_or("expected vector")?;
             let b = b.as_array().ok_or("expected vector")?;

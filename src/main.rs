@@ -1,19 +1,48 @@
 use nexa_runtime::{compiler, package, Vm};
 use std::{env, fs, io::Write, path::Path, process::ExitCode};
+mod aot;
+mod app;
+mod devtools;
+mod formatter;
 mod jit;
+mod lsp;
 mod server;
+mod wasm;
 
+fn report(result: Result<(), String>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
 fn main() -> ExitCode {
+    match app::embedded() {
+        Ok(Some((source, jit))) => return report(app::execute(&source, jit)),
+        Err(e) => return report(Err(e.to_string())),
+        Ok(None) => {}
+    }
     let mut args = env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".into());
     if matches!(command.as_str(), "help" | "--help" | "--version") {
         println!("Nexa {}", env!("CARGO_PKG_VERSION"));
         println!(
-            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE]
-nexa check [FILE]
+            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory]
+nexa check [FILE] [--strict]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm]
+nexa db FILE SQL [JSON_ARRAY]
+nexa sql postgres|mysql SQL [JSON_ARRAY]
+nexa http URL [JSON_BODY]
+nexa bootstrap COMPILER.nx INPUT.nx --output FILE.wasm
+nexa fmt [FILE] [--check]
+nexa test [FILE] [--strict]
+nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
+nexa repl | doctor | lsp
 nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
-nexa serve FILE [--workers N] [--port PORT]
+nexa serve FILE [--workers N] [--port PORT] [--instances N]
 nexa std
 nexa init [--lib] [DIRECTORY]
 nexa registry DIRECTORY [PORT]
@@ -26,6 +55,54 @@ nexa install MODULE.nx NAME@VERSION
 nexa list | verify | update | remove NAME"
         );
         return ExitCode::SUCCESS;
+    }
+    match command.as_str() {
+        "bootstrap" => return report(wasm::bootstrap(args.collect())),
+        "http" => {
+            return report((|| {
+                let url = args.next().ok_or("expected URL")?;
+                let data = args.next();
+                if args.next().is_some() {
+                    return Err("too many HTTP arguments".into());
+                }
+                let value = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| e.to_string())?
+                    .block_on(nexa_runtime::network::request(&url, data.as_deref()))?;
+                println!("{value}");
+                Ok(())
+            })())
+        }
+        "sql" | "db" => {
+            return report((|| {
+                let path = args.next().ok_or("expected database path")?;
+                let sql = args.next().ok_or("expected SQL statement")?;
+                let params: Vec<serde_json::Value> =
+                    serde_json::from_str(&args.next().unwrap_or_else(|| "[]".into()))
+                        .map_err(|e| e.to_string())?;
+                if args.next().is_some() {
+                    return Err("too many database arguments".into());
+                }
+                if command == "sql" {
+                    #[cfg(any(windows, feature = "odbc"))]
+                    println!("{}", nexa_runtime::odbc::query(&path, &sql, &params)?);
+                    #[cfg(not(any(windows, feature = "odbc")))]
+                    return Err("rebuild with --features odbc and unixODBC".into());
+                } else {
+                    println!("{}", nexa_runtime::database::execute(&path, &sql, &params)?);
+                }
+                Ok(())
+            })())
+        }
+        "fmt" => return report(formatter::command(args.collect())),
+        "repl" | "doctor" | "lsp" if args.len() != 0 => {
+            return report(Err(format!("{command} does not accept arguments")))
+        }
+        "doctor" => return report(devtools::doctor()),
+        "repl" => return report(devtools::repl()),
+        "lsp" => return report(lsp::serve()),
+        _ => {}
     }
     if command == "std" {
         for (name, n) in nexa_runtime::standard_functions() {
@@ -58,8 +135,10 @@ nexa list | verify | update | remove NAME"
         };
     }
     let mut args = args.peekable();
-    let path = if matches!(command.as_str(), "run" | "check")
-        && args.peek().is_none_or(|s| s.starts_with("--"))
+    let path = if matches!(
+        command.as_str(),
+        "run" | "check" | "build" | "bench" | "test"
+    ) && args.peek().is_none_or(|s| s.starts_with("--"))
     {
         "main.nx".to_owned()
     } else if let Some(path) = args.next() {
@@ -68,6 +147,13 @@ nexa list | verify | update | remove NAME"
         eprintln!("expected a program file");
         return ExitCode::from(2);
     };
+    let mut memory = false;
+    let mut wasm = false;
+    let mut jit_app = false;
+    let mut native = false;
+    let mut target = None;
+    let mut bench_jit = false;
+    let mut strict = false;
     let mut simd = false;
     let mut bench = false;
     let mut cache = None;
@@ -77,8 +163,33 @@ nexa list | verify | update | remove NAME"
         .min(64);
     let mut input = None;
     let mut output = None;
+    let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
+        if command == "run" && flag == "--memory" {
+            memory = true;
+            continue;
+        }
+        if command == "build" && flag == "--wasm" {
+            wasm = true;
+            continue;
+        }
+        if command == "build" && flag == "--jit" {
+            jit_app = true;
+            continue;
+        }
+        if command == "build" && flag == "--native" {
+            native = true;
+            continue;
+        }
+        if command == "bench" && flag == "--jit" {
+            bench_jit = true;
+            continue;
+        }
+        if matches!(command.as_str(), "check" | "test" | "build") && flag == "--strict" {
+            strict = true;
+            continue;
+        }
         if command == "jit" && flag == "--simd" {
             simd = true;
             continue;
@@ -96,16 +207,24 @@ nexa list | verify | update | remove NAME"
             return ExitCode::from(2);
         };
         match (flag.as_str(), command.as_str()) {
-            ("--workers", "run" | "serve" | "jit") => match value.parse() {
+            ("--workers", "run" | "serve" | "jit" | "bench") => match value.parse() {
                 Ok(v @ 1..=256) => n = v,
                 _ => {
                     eprintln!("invalid worker count");
                     return ExitCode::from(2);
                 }
             },
+            ("--target", "build") => target = Some(value),
             ("--cache-dir", "jit") => cache = Some(std::path::PathBuf::from(value)),
-            ("--input", "run" | "jit") => input = Some(value),
-            ("--output", "run" | "bundle") => output = Some(value),
+            ("--input", "run" | "jit" | "bench") => input = Some(value),
+            ("--output", "run" | "bundle" | "build") => output = Some(value),
+            ("--instances", "serve") => match value.parse() {
+                Ok(v @ 1..=32) => instances = v,
+                _ => {
+                    eprintln!("invalid instance count");
+                    return ExitCode::from(2);
+                }
+            },
             ("--port", "serve") => match value.parse() {
                 Ok(v) => port = v,
                 _ => {
@@ -120,26 +239,55 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if wasm && (jit_app || native) {
+            return Err("--wasm requires a separate build".into());
+        }
+        if jit_app && native {
+            return Err("choose either --jit or --native".into());
+        }
+        if target.is_some() && !native {
+            return Err("--target requires --native".into());
+        }
         let src = package::bundle(Path::new(&path))?;
-        let code = compiler::compile(&src)?;
+        if command == "test" {
+            return devtools::tests(src, strict);
+        }
+        let code = if strict {
+            compiler::compile_strict(&src)?
+        } else {
+            compiler::compile(&src)?
+        };
         let result = match command.as_str() {
             "check" => {
                 println!("OK");
                 return Ok(());
             }
+            "build" if wasm => return wasm::build(&code, Path::new(&path), output.as_deref()),
+            "build" if native => {
+                return aot::build(
+                    &code,
+                    Path::new(&path),
+                    output.as_deref(),
+                    target.as_deref(),
+                )
+            }
+            "build" => return app::build(&src, Path::new(&path), output.as_deref(), jit_app),
             "bundle" => {
                 if output.is_none() {
                     return Err("bundle requires --output".into());
                 }
                 src
             }
-            "serve" => return server::serve(code, n, port),
-            "jit" | "run" => {
+            "serve" => return server::serve(code, n, port, instances),
+            "jit" | "run" | "bench" => {
                 let data = match input {
                     Some(p) => fs::read_to_string(p).map_err(|e| e.to_string())?,
                     None => "null".into(),
                 };
                 serde_json::from_str::<serde_json::Value>(&data).map_err(|e| e.to_string())?;
+                if command == "bench" {
+                    return devtools::benchmark(&code, &data, n, bench_jit);
+                }
                 if command == "jit" {
                     let lines = jit::execute(&code, &data, n, bench, stats, cache, simd)?;
                     for line in lines {
@@ -148,10 +296,23 @@ nexa list | verify | update | remove NAME"
                     return Ok(());
                 }
                 let mut vm = Vm::new(n).map_err(|e| e.to_string())?;
+                if memory {
+                    vm.enable_profile();
+                }
                 let mut result = String::new();
                 for line in vm.run_input(&code, &data)? {
                     result.push_str(line);
                     result.push('\n');
+                }
+                if let Some(p) = vm.take_profile() {
+                    drop(vm);
+                    eprintln!(
+                        "heap observed={} peak_live={} early_releases={} survivors={} task_sweeps={} reclaimed_tasks={}",
+                        p.observed,
+                        p.peak_live,
+                        p.early_releases,
+                        p.survivors(),p.task_sweeps,p.reclaimed_tasks
+                    );
                 }
                 result
             }
@@ -166,11 +327,5 @@ nexa list | verify | update | remove NAME"
         }
         Ok(())
     };
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("error: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    report(run())
 }

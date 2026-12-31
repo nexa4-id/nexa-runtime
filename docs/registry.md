@@ -24,10 +24,10 @@ Replace report/main.nx with the contents of [metrics.nx](../examples/registry/me
 
 ## Install from HTTPS
 
-Set the registry base URL in your shell. Replace the example domain with a trusted deployed server or a static catalog directory containing index.json.
+Set the registry base URL in your shell. The project Pages URL below works after deployment. For local development use the loopback server above.
 
 ```powershell
-$env:NEXA_REGISTRY = "https://packages.example.org"
+$env:NEXA_REGISTRY = "https://nexa4-id.github.io/nexa-runtime"
 nexa install "numbers@^1.0"
 nexa install --locked
 ```

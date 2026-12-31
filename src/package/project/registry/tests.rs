@@ -37,11 +37,22 @@ fn curated_catalog_is_valid() {
     for r in data {
         accept(&mut index, r).unwrap();
     }
-    assert_eq!(index.len(), 4);
+    for name in ["numbers", "metrics", "labels", "vectors"] {
+        assert!(index.iter().any(|release| release.name == name));
+    }
 }
 #[test]
 fn rejects_false_documentation() {
     let mut r = release("demo", "1.0.0", &[]);
     r.api.clear();
     assert!(accept(&mut vec![], r).is_err());
+}
+
+#[test]
+fn docs_include_generic_result_but_skip_anonymous_functions() {
+    let api = document("fn id<T>(x: T) -> T {return x;} fn maker() -> closure {return fn(y){y};}")
+        .unwrap();
+    assert_eq!(api.len(), 2);
+    assert_eq!(api[0].signature, "fn id<T>(x: T) -> T");
+    assert_eq!(api[1].signature, "fn maker() -> closure");
 }

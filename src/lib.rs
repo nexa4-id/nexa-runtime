@@ -1,4 +1,5 @@
 pub mod compiler;
+pub mod database;
 pub mod lexer;
 mod value;
 pub mod vm;
@@ -12,3 +13,6 @@ mod stdlib;
 pub fn standard_functions() -> &'static [(&'static str, usize)] {
     stdlib::BUILTINS
 }
+pub mod network;
+#[cfg(any(windows, feature = "odbc"))]
+pub mod odbc;

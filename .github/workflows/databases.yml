@@ -1,0 +1,74 @@
+name: Gateway database integration
+on:
+  push:
+    branches: [main, 'feature/nexa-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nexa
+          POSTGRES_USER: nexa
+          POSTGRES_PASSWORD: local-ci-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U nexa -d nexa" --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: nexa
+          MYSQL_USER: nexa
+          MYSQL_PASSWORD: local-ci-only
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'psycopg[binary]>=3.2,<4' 'PyMySQL[rsa]>=1.1,<2'
+      - run: python tools/test_metrics.py
+        env:
+          NEXA_TEST_DATABASES: '1'
+          NEXA_DB_HOST: 127.0.0.1
+          NEXA_DB_NAME: nexa
+          NEXA_DB_USER: nexa
+          NEXA_DB_PASSWORD: local-ci-only
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install unixODBC and database drivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev unixodbc odbc-postgresql odbc-mariadb
+          odbcinst -q -d
+          cat > "$HOME/.odbc.ini" <<'DSN'
+          [nexapg]
+          Driver=PostgreSQL Unicode
+          Servername=127.0.0.1
+          Port=5432
+          Database=nexa
+
+          [nexamysql]
+          Driver=MariaDB Unicode
+          Server=127.0.0.1
+          Port=3306
+          Database=nexa
+          DSN
+      - run: cargo build --locked --features odbc
+      - run: python tools/test_24.py target/debug/nexa
+        env:
+          NEXA_TEST_ODBC: '1'
+          NEXA_POSTGRES_DSN: nexapg
+          NEXA_MYSQL_DSN: nexamysql
+          NEXA_DB_USER: nexa
+          NEXA_DB_PASSWORD: local-ci-only

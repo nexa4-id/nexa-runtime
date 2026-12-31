@@ -1,0 +1,9 @@
+import "lib/units.nx";
+
+module other {
+    fn double(n: int) -> int { return n + 2; }
+}
+
+fn main() {
+    print(units.four(10) + other.double(0));
+}

@@ -1,0 +1,9 @@
+fn main() {
+    let names = std.text.split(std.text.trim("  NÉXA,Surabaya  "), ",");
+    let more = std.array.append(names, "Bandung");
+    print(names);
+    print(std.text.join(std.array.reverse(more), " / "));
+    print(std.text.lower(std.text.slice(names[0], 0, 2)));
+    print(std.array.sum(std.array.slice([1, 2, 3, 4], 1, 4)));
+    print(std.text.contains(std.text.replace(names[1], "Sura", "Jaya"), "Jaya"));
+}

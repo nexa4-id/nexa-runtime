@@ -15,7 +15,13 @@ struct Function {
     used: usize,
 }
 impl Specializations {
-    pub(in crate::vm) fn call(&self, engine: &Engine, code: &[I], args: &[Value]) -> Option<Value> {
+    pub(in crate::vm) fn call(
+        &self,
+        engine: &Engine,
+        code: &[I],
+        args: &[Value],
+        functions: &crate::vm::Functions,
+    ) -> Option<Value> {
         if args.len() >= SLOTS {
             return None;
         }
@@ -34,7 +40,7 @@ impl Specializations {
         }
         let slot = if fp { &self.floats } else { &self.ints };
         let f = slot
-            .get_or_init(|| Function::lower(engine, code, args.len(), fp))
+            .get_or_init(|| Function::lower(engine, code, args.len(), fp, functions))
             .as_ref()?;
         for &(pos, value) in &f.constants {
             frame[pos] = value;
@@ -59,7 +65,13 @@ impl Specializations {
     }
 }
 impl Function {
-    fn lower(engine: &Engine, code: &[I], arity: usize, fp: bool) -> Option<Self> {
+    fn lower(
+        engine: &Engine,
+        code: &[I],
+        arity: usize,
+        fp: bool,
+        functions: &crate::vm::Functions,
+    ) -> Option<Self> {
         let mut bindings = [None; SLOTS];
         for (i, binding) in bindings.iter_mut().enumerate().take(arity) {
             *binding = Some(i);
@@ -69,9 +81,36 @@ impl Function {
         let mut constants = Vec::new();
         let mut stack = Vec::new();
         let mut steps = Vec::new();
-        for op in code.iter().take(256) {
+        let expanded = inline(code, functions)?;
+        let mut checked_vars = std::collections::HashMap::new();
+        for op in expanded {
             match *op {
                 I::Offset(_) => continue,
+                I::Check {
+                    ref expected,
+                    parameter,
+                    ..
+                } => {
+                    // The caller already verified that every argument has this
+                    // specialization's numeric type. Constants may still be ints.
+                    use crate::compiler::Type;
+                    let slot = match parameter {
+                        Some(i) if i < arity => i,
+                        Some(_) => return None,
+                        None => *stack.last()?,
+                    };
+                    let actual = if typed[slot] { Type::Float } else { Type::Int };
+                    if let Type::Var(i) | Type::Numeric(i) | Type::Scalar(i) = expected {
+                        if parameter.is_some() {
+                            checked_vars.insert(*i, actual.clone());
+                        }
+                        if checked_vars.get(i) != Some(&actual) {
+                            return None;
+                        }
+                    } else if *expected != actual {
+                        return None;
+                    }
+                }
                 I::Load(s) => stack.push((*bindings.get(s)?)?),
                 I::Store(s) => *bindings.get_mut(s)? = Some(stack.pop()?),
                 I::Const(n) if next < SLOTS => {
@@ -116,7 +155,10 @@ impl Function {
                     next += 1;
                 }
                 I::Return if !steps.is_empty() && stack.len() == 1 => {
-                    let result = stack[0];
+                    let mut result = stack[0];
+                    if !fp {
+                        reuse_slots(&mut steps, &mut result);
+                    }
                     if fp && !typed[result] {
                         return None;
                     }
@@ -162,4 +204,81 @@ fn vectorize(steps: &mut Vec<Step>) {
         i += 1;
     }
     steps.truncate(out);
+}
+
+// Inline unary arithmetic leaves that consume their input exactly once.
+// Keep the caller bytecode intact so bailout replays original diagnostics.
+fn inline<'a>(code: &'a [I], functions: &'a crate::vm::Functions) -> Option<Vec<&'a I>> {
+    let mut out = Vec::new();
+    for op in code.iter().take(256) {
+        if let I::Call(name, 1) = op {
+            let callee = functions.entries.get(name)?;
+            let [I::Load(0), rest @ .., I::Return] = callee.code.as_slice() else {
+                return None;
+            };
+            if callee.arity != 1
+                || rest.len() > 32
+                || !rest.iter().all(|x| {
+                    matches!(
+                        x,
+                        I::Const(_)
+                            | I::Float(_)
+                            | I::Offset(_)
+                            | I::Add
+                            | I::Sub
+                            | I::Mul
+                            | I::Div
+                    )
+                })
+            {
+                return None;
+            }
+            out.extend(rest);
+        } else {
+            out.push(op);
+        }
+        if out.len() > 256 {
+            return None;
+        }
+        if matches!(op, I::Return) {
+            break;
+        }
+    }
+    Some(out)
+}
+
+// Integer functions are straight-line SSA. Reuse the register or frame slot
+// of a source at its final read. Float intermediates must remain observable.
+fn reuse_slots(steps: &mut [Step], result: &mut usize) {
+    let mut last = [0; SLOTS];
+    last[*result] = steps.len() + 1;
+    for (i, step) in steps.iter().enumerate() {
+        let (Step::Add(_, a, Operand::Local(b))
+        | Step::Sub(_, a, Operand::Local(b))
+        | Step::Mul(_, a, Operand::Local(b))) = step
+        else {
+            return;
+        };
+        for &s in [a, b] {
+            last[s] = last[s].max(i + 1);
+        }
+    }
+    let mut slots: [usize; SLOTS] = std::array::from_fn(|i| i);
+    for (i, step) in steps.iter_mut().enumerate() {
+        let (Step::Add(d, a, Operand::Local(b))
+        | Step::Sub(d, a, Operand::Local(b))
+        | Step::Mul(d, a, Operand::Local(b))) = step
+        else {
+            unreachable!()
+        };
+        if last[*a] == i + 1 {
+            slots[*d] = slots[*a];
+        } else if last[*b] == i + 1 {
+            slots[*d] = slots[*b];
+        }
+        *a = slots[*a];
+        *b = slots[*b];
+        *d = slots[*d];
+    }
+    *result = slots[*result];
 }

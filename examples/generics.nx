@@ -1,0 +1,18 @@
+fn choose<T>(flag: bool, left: T, right: T) -> T {
+    if (flag) {
+        return left;
+    }
+    return right;
+}
+
+fn first<A, B>(a: A, b: B) -> A {
+    return a;
+}
+
+fn main() {
+    let score = choose(true, 40 + 2, 0);
+    let label: string = choose(false, "idle", "ready");
+    let answer: int = first(score, label);
+    print(answer);
+    print(label);
+}

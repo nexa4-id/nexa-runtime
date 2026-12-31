@@ -1,0 +1,13 @@
+fn main() {
+    print(std.math.abs(-10));
+    print(std.math.sqrt(81));
+    print(std.math.floor(1.9));
+    print(std.math.ceil(1.1));
+    print(std.math.round(3.5));
+    print(std.math.min(42, 13));
+    print(std.math.max(3, 4.5));
+    print(std.math.pow(2, 8));
+    print(std.math.sigmoid(0));
+    print(std.math.multiply([1, 2, 3], [2, 3, 4]));
+    print(std.math.dot([1.5, 2], [2, 3]));
+}

@@ -1,4 +1,28 @@
-# Nexa Runtime 0.12.0-alpha.1
+# Nexa Runtime 0.24.0-alpha.1
+
+[Beginner guide](docs/start.md) · [Releases](https://github.com/nexa4-id/nexa-runtime/releases) · [Contribute](CONTRIBUTING.md) · [Report a bug or ask for help](https://github.com/nexa4-id/nexa-runtime/issues/new/choose) · [MIT](LICENSE)
+
+[0.24 language independence](docs/independence-0.24.md) covers the direct Wasm backend, bootstrap compiler in Nexa, objects, exceptions, modules, HTTP and ODBC.
+
+See [0.23 methods, training in Nexa, SQLite and JIT applications](docs/language-0.23.md) and the [draft language specification](docs/specification.md). Try `nexa run examples/train-xor.nx`.
+
+Start with [0.22 performance, native math, training and database export](docs/recovery-0.22.md). Run `nexa registry catalog/dist 7878` and open [Learn Nexa](http://127.0.0.1:7878/learn.html).
+
+Read the [0.21 guide](docs/production-0.21.md) for task collection, dense neural inference, the WebSocket gateway, SQLite metrics and publisher permissions.
+
+See [memory profiling, native workers and invoice measurements](docs/native-0.20.md). Try `nexa run examples/invoices.nx --workers 2 --memory`.
+
+Try [native compilation](docs/native-0.19.md) with `nexa build examples/aot.nx --native --output demo.exe`. Native builds require rustc and a linker.
+
+Start with the [developer tools and installation guide](docs/developer-tools.md). Run `nexa doctor` and `nexa test examples/unit.nx --strict` to check your installation.
+
+See the [0.17 guide](docs/alpha-0.17.md) for payload variants, pattern matching, typed closures, GPU fallback and recoverable batches. Try `nexa run examples/patterns.nx`.
+
+Try [generic structs, typed arrays and numeric functions](docs/types.md) with `nexa jit examples/typed-data.nx --stats`. See [typed-call measurements](docs/performance-0.16.md) for the Windows comparison with 0.15.
+
+Start with the [language, scientific computing and HTTP guide](docs/alpha-0.14.md). The [release policy](docs/release-policy.md) lists validation requirements for 1.0.
+
+See [roadmap progress](docs/roadmap-progress.md) and [0.13 performance measurements](docs/performance-0.13.md).
 
 [NexaJIT](docs/performance.md) compiles eligible integer loops and numeric functions. With the experimental `--simd` option the compiler automatically pairs eligible independent float operations. Try `nexa jit examples/simd.nx --simd --stats` on Windows x64. Linux x64 and ARM64 backends await hardware verification. Read the [native compiler review](docs/native-safety.md) before enabling the JIT. Run `nexa jit examples/hot-loop.nx --bench --workers 1` for a measured example, or `nexa run examples/hot-loop.nx` to use the portable VM. Both print `500000500000`. Neither command requires Node.js.
 
@@ -56,7 +80,7 @@ nexa serve examples/classify.nx --port 8080 --workers 2
 curl -H "Content-Type: application/json" --data-binary @examples/features.json http://127.0.0.1:8080/run
 ```
 
-Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed strings. Press Ctrl+C to stop the server. It accepts one program execution at a time and can respond with HTTP 503 when busy. Requests are limited to 64 KiB. Only run trusted programs with trusted inputs. The server binds to loopback and has no authentication, execution timeout, or memory quota.
+Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed strings. Press Ctrl+C to stop the server. The default is one VM. Use `--instances N` to serve concurrent requests. A busy pool returns HTTP 503. Requests are limited to 64 KiB. Only run trusted programs with trusted inputs. The server binds to loopback and has no authentication, execution timeout, or memory quota.
 
 ## Language guide
 
@@ -67,7 +91,7 @@ Use `curl.exe` in Windows PowerShell. The response is a JSON array of printed st
 - Build arrays with `[1, 2]` and maps with `put(map(), "key", value)`. Use `len`, `get`, brackets, or field access to read them. `append` and `put` return new collections. A declaration such as `struct Point { x, y }` creates a positional constructor that returns a map.
 - Use `input()`, `json_parse`, `json_stringify`, and `str` for data conversion. Use `dot` and `sigmoid` for numeric inference.
 - Workers capture values on submission. Each task handle can be consumed once. Nested submissions execute inline to avoid waiting on a saturated pool. Tasks cannot transfer handles across workers.
-- The compiler checks names, duplicate declarations, argument counts, and loop control. Operand types are checked at runtime.
+- The compiler checks names, duplicate declarations, argument counts, and loop control. Annotations and `check --strict` enable static type checks. The VM guards dynamic values at typed boundaries.
 
 ## Development
 
@@ -78,6 +102,6 @@ cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-This alpha is for experimentation. Distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. No performance comparison with other languages has been established.
+This alpha is for experimentation. Automatic distributed job recovery, multi-user publisher accounts, general model loading, and production service hardening are future work. The recorded 0.13 results are specific to one benchmark.
 
 The Cargo manifest declares the MIT license.

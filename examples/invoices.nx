@@ -1,0 +1,26 @@
+struct Line { cents: int, quantity: int }
+
+fn invoice(items: array<Line>, repeats: int) -> int {
+    let tax = 11;
+    let with_tax = fn(amount: int) -> int { amount + amount * tax / 100 };
+    let total = 0;
+    let i = 0;
+    while (i < repeats) {
+        let j = 0;
+        while (j < len(items)) {
+            let item = items[j];
+            total = total + with_tax(item.cents * item.quantity);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    return total;
+}
+
+fn main() {
+    let sales = [Line(1250, 2), Line(799, 3), Line(4200, 1)];
+    let first = async { invoice(sales, 10000) };
+    let second = async { invoice(sales, 10000) };
+    print("Total " + "cents");
+    print(await { first } + await { second });
+}

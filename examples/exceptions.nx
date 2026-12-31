@@ -1,0 +1,9 @@
+fn divide(n: int, d: int) -> int {
+    if (d == 0) { throw "zero divisor"; }
+    return n / d;
+}
+
+fn main() {
+    print(try { divide(84, 2) } catch (err) { 0 });
+    print(try { divide(84, 0) } catch (err) { err });
+}

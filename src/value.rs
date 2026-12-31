@@ -8,6 +8,7 @@ pub(crate) enum Value {
     Data(Arc<serde_json::Value>),
     Bool(bool),
     Text(Arc<str>),
+    Closure(usize, Arc<Vec<Instruction>>, Arc<[Value]>),
     Task(usize),
     UnavailableTask,
 }
@@ -15,6 +16,7 @@ pub(crate) enum Value {
 impl Value {
     fn kind(&self) -> &'static str {
         match self {
+            Self::Closure(..) => "closure",
             Self::Float(_) => "float",
             Self::Data(_) => "JSON",
             Self::Int(_) => "integer",
@@ -42,6 +44,7 @@ impl Value {
             Self::Int(n) => Ok(n.to_string()),
             Self::Bool(b) => Ok(b.to_string()),
             Self::Text(s) => Ok(s.to_string()),
+            Self::Closure(..) => Err("cannot print a closure".into()),
             _ => Err("cannot print a task handle".into()),
         }
     }

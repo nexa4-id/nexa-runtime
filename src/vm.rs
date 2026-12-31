@@ -5,14 +5,37 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod integer;
+mod memory;
+pub use memory::MemoryProfile;
 mod trace;
 
 #[derive(Default)]
 struct Tasks {
+    profile: Option<MemoryProfile>,
     next: usize,
     pending: HashMap<usize, TaskHandle<Value>>,
 }
 impl Tasks {
+    // Older identifiers can still be held in suspended callers. Newer ones
+    // cannot escape to them before return. JSON and closure environments
+    // never contain transferable task handles.
+    fn sweep(&mut self, floor: usize, stack: &[Value], locals: &[Value]) {
+        let live: std::collections::HashSet<_> = stack
+            .iter()
+            .chain(locals)
+            .filter_map(|v| match v {
+                Value::Task(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let before = self.pending.len();
+        self.pending
+            .retain(|id, _| *id < floor || live.contains(id));
+        if let Some(p) = &mut self.profile {
+            p.task_sweeps += 1;
+            p.reclaimed_tasks += before - self.pending.len();
+        }
+    }
     // Never recycle identifiers: aliases of consumed handles must stay invalid.
     fn insert(&mut self, handle: TaskHandle<Value>) -> Result<usize, String> {
         let id = self.next;
@@ -55,6 +78,7 @@ pub struct JitStats {
     pub fallback: usize,
 }
 pub struct Vm {
+    profile: Option<MemoryProfile>,
     pool: WorkerPool,
     jit: Option<Arc<trace::Engine>>,
     output: Vec<String>,
@@ -62,7 +86,8 @@ pub struct Vm {
 impl Vm {
     pub fn new(workers: usize) -> Result<Self, WorkerError> {
         Ok(Self {
-            pool: WorkerPool::new(workers)?,
+            pool: WorkerPool::for_vm(workers)?,
+            profile: None,
             jit: None,
             output: Vec::new(),
         })
@@ -86,6 +111,12 @@ impl Vm {
         engine.simd = simd;
         vm.jit = Some(Arc::new(engine));
         Ok(vm)
+    }
+    pub fn enable_profile(&mut self) {
+        self.profile = Some(MemoryProfile::default());
+    }
+    pub fn take_profile(&mut self) -> Option<MemoryProfile> {
+        self.profile.take()
     }
     pub fn jit_stats(&self) -> JitStats {
         self.jit
@@ -131,7 +162,8 @@ impl Vm {
             return Err("main function must not take parameters".into());
         }
         let (mut tasks, mut stack) = (Tasks::default(), Vec::new());
-        Self::execute(
+        tasks.profile = self.profile.take();
+        let outcome = Self::execute(
             &main.code,
             &mut stack,
             &mut Vec::new(),
@@ -139,7 +171,9 @@ impl Vm {
             Some(&self.pool),
             &functions,
             &mut self.output,
-        )?;
+        );
+        self.profile = tasks.profile.take();
+        outcome?;
         Ok(&self.output)
     }
     fn execute(
@@ -151,11 +185,26 @@ impl Vm {
         functions: &Arc<Functions>,
         output: &mut Vec<String>,
     ) -> Result<(), String> {
+        // Sibling calls can reuse capacity. Recursive calls own separate buffers.
+        let (mut frame, mut result) = (Vec::new(), Vec::new());
         let mut pc = 0;
         let mut offset = None;
+        let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
+        let direct_fields = tasks.profile.is_none() && !functions.entries.contains_key("get");
+        let floor = tasks.next;
+        let mut checkpoint = floor;
         while pc < code.len() {
+            if tasks.next - checkpoint >= 64 {
+                if tasks.pending.len() >= 64 {
+                    tasks.sweep(floor, stack, locals);
+                }
+                checkpoint = tasks.next;
+            }
+            if let (Some(p), Some(v)) = (&mut tasks.profile, stack.last()) {
+                p.observe(v);
+            }
             match &code[pc] {
                 Instruction::Float(n) => stack.push(Value::Float(*n)),
                 Instruction::Neg => {
@@ -177,14 +226,53 @@ impl Vm {
                 Instruction::Text(s) => stack.push(Value::Text(s.as_str().into())),
                 Instruction::Bool(b) => stack.push(Value::Bool(*b)),
                 Instruction::Offset(pos) => offset = Some(*pos),
+                Instruction::Check {
+                    expected,
+                    parameter,
+                    label,
+                } => {
+                    let value = match parameter {
+                        Some(i) => locals.get(*i),
+                        None => stack.last(),
+                    }
+                    .ok_or("missing value for type check")?;
+                    expected.guard(value, &mut bindings, parameter.is_some(), label)?;
+                }
                 Instruction::Load(slot) => {
                     if let Some(next) = integer::step(code, pc, locals) {
                         pc = next;
                         continue;
                     }
-                    stack.push(locals.get(*slot).ok_or("invalid local slot")?.clone())
+                    // Borrow the literal field name directly. Leave misses to the
+                    // ordinary call path for the same validation and diagnostics.
+                    if direct_fields {
+                        if let [Instruction::Text(key), Instruction::Call(name, 2), ..] =
+                            &code[pc + 1..]
+                        {
+                            if name == "get" {
+                                if let Some(Value::Data(data)) = locals.get(*slot) {
+                                    if let Some(item) = data.get(key.as_str()) {
+                                        stack.push(Value::decode(item.clone())?);
+                                        pc += 3;
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let v = locals.get_mut(*slot).ok_or("invalid local slot")?;
+                    if matches!(v, Value::Data(_) | Value::Text(_) | Value::Closure(..))
+                        && memory::last_use(code, pc, *slot)
+                    {
+                        if let Some(p) = &mut tasks.profile {
+                            p.early_releases += 1;
+                        }
+                        stack.push(std::mem::replace(v, Value::Int(0)));
+                    } else {
+                        stack.push(v.clone());
+                    }
                 }
-                Instruction::Store(slot) => {
+                Instruction::Store(slot) | Instruction::Reassign(slot) => {
                     let value = stack.pop().ok_or("stack underflow")?;
                     if *slot >= locals.len() {
                         locals.resize(slot + 1, Value::Int(0));
@@ -240,11 +328,15 @@ impl Vm {
                         continue;
                     }
                 }
+                Instruction::Call(name, 1) if name == "@throw" => {
+                    return Err(stack.pop().ok_or("missing exception")?.render()?);
+                }
                 Instruction::Call(name, argc) => {
                     let Some(function) = functions.entries.get(name) else {
                         let start = stack.len().checked_sub(*argc).ok_or("missing arguments")?;
-                        let args = stack.split_off(start);
-                        stack.push(crate::stdlib::call(name, args)?);
+                        let value = crate::stdlib::call(name, &stack[start..])?;
+                        stack.truncate(start);
+                        stack.push(value);
                         pc += 1;
                         continue;
                     };
@@ -262,7 +354,7 @@ impl Vm {
                         if let Some(value) =
                             function
                                 .native
-                                .call(engine, &function.code, &stack[start..])
+                                .call(engine, &function.code, &stack[start..], functions)
                         {
                             stack.truncate(start);
                             stack.push(value);
@@ -270,8 +362,7 @@ impl Vm {
                             continue;
                         }
                     }
-                    let mut frame = stack.split_off(start);
-                    let mut result = Vec::new();
+                    frame.extend(stack.drain(start..));
                     Self::execute(
                         &function.code,
                         &mut result,
@@ -282,16 +373,135 @@ impl Vm {
                         output,
                     )?;
                     stack.push(result.pop().unwrap_or(Value::Int(0)));
+                    frame.clear();
+                    result.clear();
                 }
                 Instruction::Return => return Ok(()),
+                Instruction::Variant(tag) => {
+                    let payload = stack.pop().ok_or("missing variant payload")?.json()?;
+                    let mut fields = serde_json::Map::new();
+                    fields.insert("tag".into(), serde_json::Value::String(tag.clone()));
+                    fields.insert("value".into(), payload);
+                    stack.push(Value::Data(Arc::new(fields.into())));
+                }
+                Instruction::Match(arms) => {
+                    let subject = stack.pop().ok_or("missing match subject")?;
+                    let (tag, payload) = match &subject {
+                        Value::Text(tag) => (Some(tag.as_ref()), None),
+                        Value::Data(v) => (v.get("tag").and_then(|t| t.as_str()), v.get("value")),
+                        _ => (None, None),
+                    };
+                    let arm = arms
+                        .iter()
+                        .find(|a| a.tag.is_none() || a.tag.as_deref() == tag)
+                        .ok_or("no matching enum variant")?;
+                    if let Some((slot, ty)) = &arm.binding {
+                        let item =
+                            Value::decode(payload.ok_or("missing variant payload")?.clone())?;
+                        ty.guard(&item, &mut HashMap::new(), false, "match payload")?;
+                        frame.extend_from_slice(locals.get(..*slot).ok_or("invalid match scope")?);
+                        frame.push(item);
+                        Self::execute(
+                            &arm.body,
+                            &mut result,
+                            &mut frame,
+                            tasks,
+                            pool,
+                            functions,
+                            output,
+                        )?;
+                        frame.clear();
+                    } else {
+                        if arm.tag.is_some() && !matches!(subject, Value::Text(_)) {
+                            return Err("expected unit variant".into());
+                        }
+                        Self::execute(
+                            &arm.body,
+                            &mut result,
+                            locals,
+                            tasks,
+                            pool,
+                            functions,
+                            output,
+                        )?;
+                    }
+                    stack.push(result.pop().ok_or("match arm returned no value")?);
+                    result.clear();
+                }
+                Instruction::Closure(n, arity, body) => {
+                    let captured =
+                        memory::capture(locals.get(..*n).ok_or("invalid capture")?, body);
+                    stack.push(Value::Closure(*arity, Arc::clone(body), captured.into()));
+                }
+                Instruction::Invoke(slot, argc) => {
+                    let Some(Value::Closure(arity, body, captures)) = locals.get(*slot) else {
+                        return Err("value is not callable".into());
+                    };
+                    if arity != argc {
+                        return Err(format!("closure expects {arity} arguments"));
+                    }
+                    let index = stack
+                        .len()
+                        .checked_sub(*argc)
+                        .ok_or("missing closure arguments")?;
+                    frame.extend_from_slice(captures);
+                    frame.extend(stack.drain(index..));
+                    Self::execute(
+                        body,
+                        &mut result,
+                        &mut frame,
+                        tasks,
+                        pool,
+                        functions,
+                        output,
+                    )?;
+                    stack.push(result.pop().ok_or("missing closure result")?);
+                    result.clear();
+                    frame.clear();
+                }
+                Instruction::Catch(slot, handler) => {
+                    let Some(Value::Data(outcome)) = stack.pop() else {
+                        return Err("expected try outcome".into());
+                    };
+                    if let Some(message) = outcome.get("error").and_then(serde_json::Value::as_str)
+                    {
+                        frame.extend_from_slice(locals.get(..*slot).ok_or("invalid catch scope")?);
+                        frame.push(Value::Text(message.into()));
+                        Self::execute(
+                            handler,
+                            &mut result,
+                            &mut frame,
+                            tasks,
+                            pool,
+                            functions,
+                            output,
+                        )?;
+                        stack.push(result.pop().ok_or("catch returned no value")?);
+                        frame.clear();
+                        result.clear();
+                    } else {
+                        stack.push(Value::decode(
+                            outcome.get("value").ok_or("missing try value")?.clone(),
+                        )?);
+                    }
+                }
+                Instruction::Attempt(body) => {
+                    let mut values = Vec::new();
+                    let outcome =
+                        Self::execute(body, &mut values, locals, tasks, pool, functions, output)
+                            .and_then(|_| {
+                                values.pop().ok_or_else(|| "missing try result".to_string())
+                            })
+                            .and_then(Value::json);
+                    let value = match outcome {
+                        Ok(v) => serde_json::json!({"ok":true,"value":v}),
+                        Err(e) => serde_json::json!({"ok":false,"error":e}),
+                    };
+                    stack.push(Value::Data(Arc::new(value)));
+                }
                 Instruction::Submit(body) => {
                     // Task indices are valid only within the submitting VM's task table.
-                    let mut captures = locals.clone();
-                    for v in &mut captures {
-                        if matches!(v, Value::Task(_)) {
-                            *v = Value::UnavailableTask;
-                        }
-                    }
+                    let captures = memory::capture(locals, body);
                     let task_code = body.clone();
                     let function_table = Arc::clone(functions);
                     let job = move || {

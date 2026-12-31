@@ -1,0 +1,16 @@
+fn churn() {
+    let keep = async { 40 };
+    let alias = keep;
+    let i = 0;
+    while (i < 256) {
+        let unused = async { i };
+        i = i + 1;
+    }
+    return await { alias };
+}
+
+fn main() {
+    let outer = async { 2 };
+    let part = churn();
+    print(part + await { outer });
+}

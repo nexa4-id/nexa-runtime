@@ -1,0 +1,28 @@
+struct Pair<T> { left: T, right: T }
+struct Batch<T> { name: string, scores: array<T> }
+
+fn first<T>(items: array<T>) -> T {
+    return items[0];
+}
+
+fn square<T: number>(x: T) -> T {
+    return x * x;
+}
+
+fn scale(x: float, factor: float) -> float {
+    let result: float = x * factor;
+    return result + 0.5;
+}
+
+fn total(pair: Pair<int>) -> int {
+    return pair.left + pair.right;
+}
+
+fn main() {
+    let batch: Batch<float> = Batch("demo", [1.5, 2.5]);
+    let pair: Pair<int> = Pair(20, 22);
+    print(batch.name);
+    print(square(7));
+    print(total(pair));
+    print(scale(first(batch.scores), 3.0));
+}

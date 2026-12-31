@@ -1,0 +1,14 @@
+enum State { Ready, Busy }
+struct Job { state, score }
+fn apply(f,x) { return f(x); }
+fn main() {
+    let factor = 3;
+    let scale = fn(x) { x * factor };
+    factor = 10;
+    let task = async { apply(scale, 14) };
+    let job = Job(State.Ready, await { task });
+    print(job["state"]);
+    print(job["score"]);
+    let result = try { 1 / 0 };
+    print(result["ok"]);
+}

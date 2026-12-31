@@ -1,0 +1,18 @@
+enum Reading { Value(int), Error(string), Missing }
+
+fn same<T: scalar>(x: T, y: T) -> bool {
+    return x == y;
+}
+
+fn main() {
+    let factor = 2;
+    let scale = fn(x: int) -> int { x * factor };
+    let data = Reading.Value(21);
+    let answer = match data {
+        Reading.Value(n) => scale(n),
+        Reading.Error(message) => 0,
+        Reading.Missing => 0,
+    };
+    print(answer);
+    print(same(answer, 42));
+}

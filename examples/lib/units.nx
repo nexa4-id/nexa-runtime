@@ -1,0 +1,4 @@
+module units {
+    fn double(n: int) -> int { return n * 2; }
+    fn four(n: int) -> int { return double(double(n)); }
+}
