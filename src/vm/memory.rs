@@ -32,6 +32,8 @@ pub struct MemoryProfile {
     pub minor_collections: usize,
     pub promoted_tasks: usize,
     pub peak_pending: usize,
+    pub heap_sweeps: usize,
+    pub released_roots: usize,
 }
 impl MemoryProfile {
     /// Counts of observed text, JSON and closure allocations still alive.
@@ -177,4 +179,72 @@ fn worker_capture_omits_unused_tail_without_changing_slots() {
         256
     );
     assert_eq!(capture(&locals, &[I::Load(1)]).len(), 256);
+}
+
+// At a loop header, follow both successors of every conditional. An assignment
+// kills the previous root on that path. Shared nested bytecode and debug hooks
+// can inspect locals, so retain every candidate that reaches them.
+pub(super) fn sweep_heap(
+    code: &[I],
+    start: usize,
+    locals: &mut [Value],
+    profile: Option<&mut MemoryProfile>,
+) {
+    if code.len() > 2048 || !matches!(code.last(), Some(I::Return)) {
+        return;
+    }
+    let mut dead = 0u64;
+    for (i, value) in locals.iter().take(64).enumerate() {
+        if matches!(value, Value::Data(_) | Value::Text(_) | Value::Closure(..)) {
+            dead |= 1 << i;
+        }
+    }
+    if dead == 0 {
+        return;
+    }
+    let mut seen = vec![0u64; code.len()];
+    let mut paths = vec![(start, dead)];
+    let bit = |s: usize| if s < 64 { 1u64 << s } else { 0 };
+    while let Some((mut pc, mut pending)) = paths.pop() {
+        while let Some(op) = code.get(pc) {
+            pending &= dead & !seen[pc];
+            if pending == 0 {
+                break;
+            }
+            seen[pc] |= pending;
+            match *op {
+                I::Store(s) | I::Reassign(s) => pending &= !bit(s),
+                I::Load(s)
+                | I::Invoke(s, _)
+                | I::Check {
+                    parameter: Some(s), ..
+                } => dead &= !(pending & bit(s)),
+                I::JumpIfFalse(to) => paths.push((to, pending)),
+                I::Jump(to) => {
+                    pc = to;
+                    continue;
+                }
+                I::Return | I::Halt => break,
+                I::Attempt(_)
+                | I::Catch(..)
+                | I::Submit(_)
+                | I::Match(_)
+                | I::Closure(..)
+                | I::Breakpoint(..) => {
+                    dead &= !pending;
+                    break;
+                }
+                _ => {}
+            }
+            pc += 1;
+        }
+    }
+    if let Some(p) = profile {
+        p.heap_sweeps += 1;
+        p.released_roots += dead.count_ones() as usize;
+    }
+    while dead != 0 {
+        locals[dead.trailing_zeros() as usize] = Value::Int(0);
+        dead &= dead - 1;
+    }
 }

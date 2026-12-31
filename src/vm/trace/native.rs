@@ -166,3 +166,12 @@ impl Drop for Kernel {
         }
     }
 }
+
+#[cfg(target_arch = "x86_64")]
+pub(super) fn object_image(
+    steps: &[Step],
+    constants: &[(usize, i64)],
+    result: usize,
+) -> Option<Vec<u8>> {
+    Emitter::encode(steps, constants, Some(result))
+}

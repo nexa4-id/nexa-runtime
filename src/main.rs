@@ -34,7 +34,7 @@ fn main() -> ExitCode {
 nexa debug FILE --break 3,7
 nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object]
 nexa db FILE SQL [JSON_ARRAY]
 nexa sql postgres|mysql SQL [JSON_ARRAY]
 nexa http URL [JSON_BODY]
@@ -161,6 +161,7 @@ nexa list | verify | update | remove NAME"
     let mut wasm = false;
     let mut jit_app = false;
     let mut native = false;
+    let mut object = false;
     let mut target = None;
     let mut bench_jit = false;
     let mut strict = false;
@@ -188,6 +189,10 @@ nexa list | verify | update | remove NAME"
         }
         if command == "build" && flag == "--jit" {
             jit_app = true;
+            continue;
+        }
+        if command == "build" && flag == "--object" {
+            object = true;
             continue;
         }
         if command == "build" && flag == "--native" {
@@ -251,6 +256,9 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if object && (wasm || jit_app || native) {
+            return Err("--object requires a separate build".into());
+        }
         if wasm && (jit_app || native) {
             return Err("--wasm requires a separate build".into());
         }
@@ -273,6 +281,19 @@ nexa list | verify | update | remove NAME"
             "check" => {
                 println!("OK");
                 return Ok(());
+            }
+            "build" if object => {
+                #[cfg(all(nexa_native, target_arch = "x86_64"))]
+                {
+                    let path = output.ok_or("--object requires --output FILE.obj")?;
+                    let bytes = nexa_runtime::vm::coff(&code)?;
+                    fs::File::create_new(path)
+                        .and_then(|mut f| f.write_all(&bytes))
+                        .map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+                #[cfg(not(all(nexa_native, target_arch = "x86_64")))]
+                return Err("--object requires a Windows or Linux x64 host".into());
             }
             "build" if wasm => return wasm::build(&code, Path::new(&path), output.as_deref()),
             "build" if native => {
@@ -324,6 +345,10 @@ nexa list | verify | update | remove NAME"
                         p.peak_live,
                         p.early_releases,
                         p.survivors(),p.task_sweeps,p.reclaimed_tasks
+                    );
+                    eprintln!(
+                        "heap_sweeps={} released_roots={}",
+                        p.heap_sweeps, p.released_roots
                     );
                     let [text, data, closures] = p.live_by_kind();
                     eprintln!("tasks minor={} major={} promoted={} peak_pending={} live_text={text} live_data={data} live_closures={closures}",p.minor_collections,p.major_collections,p.promoted_tasks,p.peak_pending);

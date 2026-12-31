@@ -75,6 +75,10 @@ for statements in [
     assert p.returncode == 0 and p.stdout.strip() == cli("run", src), (statements,p)
 for program in [
     Path("examples/bootstrap-functions.nx").read_text(),
+    Path("examples/bootstrap-recursion.nx").read_text(),
+    "fn main(){let x=0;while(1){x=x+1;if(x<3){continue;}else if(x==4){break;}print(x);}print(x);}",
+    "fn main(){let i=0;while(i<2){i=i+1;while(1){break;}continue;print(1/0);}}",
+    "fn sum(n,a){if(n<=0){return a;}return sum(n-1,a+n);}fn main(){print(sum(5,0));}",
     "fn answer(){return 42;} fn main(){while(0){print(1/0);}print(answer());}",
     "fn sub(a,b){return a-b;}fn main(){let i=3;while(i){if(i==2){let i=6;print(i);}i=sub(i,1);}print(i);}",
     "fn div(a,b){return a/b;}fn main(){if(0){print(div(4,0));}print(div(6,3));}",
@@ -88,6 +92,8 @@ for program in [
     "fn f(x){return x+1;}fn main(){print(f(9223372036854775807));}",
     "fn main(){let i=2;while(i){i=i-1;print(1/i);}}",
     "fn main(){while(1){}}",
+    "fn main(){break;}", "fn main(){if(0){continue;}}",
+    "fn forever(n){return forever(n);}fn main(){print(forever(1));}",
 ]:
     src.write_text(program)
     out = work / (uuid.uuid4().hex + ".wasm")

@@ -64,9 +64,32 @@ impl Specializations {
         }
     }
 }
+struct Plan {
+    steps: Vec<Step>,
+    constants: Vec<(usize, i64)>,
+    result: usize,
+    used: usize,
+}
 impl Function {
     fn lower(
         engine: &Engine,
+        code: &[I],
+        arity: usize,
+        fp: bool,
+        functions: &crate::vm::Functions,
+    ) -> Option<Self> {
+        let plan = Plan::lower(engine.simd, code, arity, fp, functions)?;
+        Some(Self {
+            kernel: engine.kernel(&plan.steps)?,
+            constants: plan.constants,
+            result: plan.result,
+            used: plan.used,
+        })
+    }
+}
+impl Plan {
+    fn lower(
+        simd: bool,
         code: &[I],
         arity: usize,
         fp: bool,
@@ -183,12 +206,12 @@ impl Function {
                     if fp && !typed[result] {
                         return None;
                     }
-                    if fp && engine.simd {
+                    if fp && simd {
                         vectorize(&mut steps);
                     }
                     steps.push(Step::Jump(steps.len() + 1));
                     return Some(Self {
-                        kernel: engine.kernel(&steps)?,
+                        steps,
                         constants,
                         result,
                         used: next,
@@ -345,4 +368,27 @@ fn allocate(
     }
     *result = slots[*result];
     Some(())
+}
+
+#[cfg(target_arch = "x86_64")]
+pub(crate) fn object_image(code: &[I]) -> Option<Vec<u8>> {
+    let mut functions = crate::vm::Functions {
+        entries: Default::default(),
+        on_break: None,
+        jit: None,
+    };
+    for instr in code {
+        if let I::DefineFunction(name, args, body) = instr {
+            functions.entries.insert(
+                name.clone(),
+                crate::vm::Function::new(args.len(), body.clone()),
+            );
+        }
+    }
+    let kernel = functions.entries.get("kernel")?;
+    if kernel.arity >= SLOTS {
+        return None;
+    }
+    let p = Plan::lower(false, &kernel.code, kernel.arity, false, &functions)?;
+    super::native::object_image(&p.steps, &p.constants, p.result)
 }

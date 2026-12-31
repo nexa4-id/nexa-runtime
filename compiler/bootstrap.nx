@@ -70,7 +70,7 @@ fn reserved(name) {
     return std.text.contains(" fn let print worker submit wait if else while return break continue true false ", " " + name + " ");
 }
 
-// Helper bodies are pure arithmetic on their parameters. Emit an actual
+// Helper bodies can use a base case and direct recursion. Emit an actual
 // Wasm call and independently check the concrete path for integer errors.
 fn call_helper(s, word, env, active, depth) {
     let key = "#" + word.text;
@@ -91,10 +91,37 @@ fn call_helper(s, word, env, active, depth) {
     i = expect(s, i, ")");
     let value = 0;
     if (active) {
-        let evaluated = parse(s, helper.start, 1, 0, args, true);
+        let level = 0;
+        if (std.map.has(env,"@depth")) { level = get(env,"@depth"); }
+        if (level >= 10) { throw "recursive call budget exceeded"; }
+        args = put(put(args,key,helper),"@depth",level+1);
+        let evaluated = function_body(s, helper.start, args, true);
         value = evaluated.value;
     }
     return Expr(i, value, join_bytes(bytes, [16,helper.index]));
+}
+
+fn returned(s, start, env, active) {
+    let keyword = identifier(s,start);
+    if (keyword.text != "return") { throw "expected return"; }
+    let expr = parse(s,keyword.next,1,0,env,active);
+    return Expr(expect(s,expr.next,";"),expr.value,expr.bytes);
+}
+
+// Wasm if with an i64 result keeps both return paths in the binary.
+fn function_body(s, start, env, active) {
+    let keyword = identifier(s,start);
+    if (keyword.text != "if") { return returned(s,start,env,active); }
+    let test = condition(s,expect(s,keyword.next,"("),env,active);
+    let yes = false;
+    let no = false;
+    if (active) { if (test.taken) { yes = true; } else { no = true; } }
+    let base = returned(s,expect(s,test.next,"{"),env,yes);
+    let rest = returned(s,expect(s,base.next,"}"),env,no);
+    let bytes = join_bytes(join_bytes(test.bytes,[4,126]),base.bytes);
+    bytes = append(join_bytes(append(bytes,5),rest.bytes),11);
+    if (yes) { return Expr(rest.next,base.value,bytes); }
+    return Expr(rest.next,rest.value,bytes);
 }
 
 fn parse(s, start, minimum, depth, env, active) {
@@ -165,7 +192,7 @@ fn size_bytes(n) {
 
 // i64 comparisons yield an i32, the condition type required by Wasm if.
 struct Condition { next, taken, bytes }
-struct Block { next, env, count, bytes }
+struct Block { next, env, count, bytes, signal }
 
 fn condition(s, start, env, active) {
     let a = parse(s, start, 1, 0, env, active);
@@ -206,13 +233,14 @@ fn branch(s, start, env, count, active, depth) {
     let i = skip(s, yes.next);
     let bytes = join_bytes(join_bytes(test.bytes, [4,64]), yes.bytes);
     let result = env;
-    if (test.taken) { result = yes.env; }
+    let signal = 0;
+    if (test.taken) { result = yes.env; signal = yes.signal; }
     let peak = yes.count;
     if (read_char(s, i) == "e") {
         let keyword = identifier(s, i);
         if (keyword.text == "else") {
             i = skip(s, keyword.next);
-            let no = Block(i, env, count, []);
+            let no = Block(i, env, count, [],0);
             if (read_char(s, i) == "{") {
                 no = statements(s, i, env, count, no_live, depth);
             } else {
@@ -221,23 +249,25 @@ fn branch(s, start, env, count, active, depth) {
                 no = branch(s, alternative.next, env, count, no_live, depth + 1);
             }
             i = no.next;
-            if (test.taken == false) { result = no.env; }
+            if (test.taken == false) { result = no.env; signal = no.signal; }
             if (no.count > peak) { peak = no.count; }
             bytes = join_bytes(append(bytes, 5), no.bytes);
         }
     }
-    return Block(i, result, peak, append(bytes, 11));
+    if (active == false) { result = env; }
+    return Block(i, result, peak, append(bytes, 11),signal);
 }
 
 // Check each live iteration, emitting only one block/loop pair.
 fn repetition(s, start, env, count, active, depth) {
     if (depth > 8) { throw "loop nesting too deep"; }
-    if (std.map.has(env, "#loop")) { throw "nested loops unsupported"; }
+    let outer = -1;
+    if (std.map.has(env,"@loop")) { outer = get(env,"@loop"); }
     let at = expect(s, start, "(");
     let test = condition(s, at, env, active);
     let live = false;
     if (active) { live = test.taken; }
-    let result = statements(s, test.next, put(env,"#loop",true), count, live, depth);
+    let result = statements(s, test.next, put(env,"@loop",depth), count, live, depth);
     let bytes = join_bytes([2,64,3,64], test.bytes);
     bytes = join_bytes(join_bytes(bytes, [69,13,1]),result.bytes);
     bytes = join_bytes(bytes, [12,0,11,11]);
@@ -250,14 +280,19 @@ fn repetition(s, start, env, count, active, depth) {
             env = put(env,keys[k],get(result.env, keys[k]));
             k = k + 1;
         }
+        if (outer >= 0) { env = put(env,"@loop",outer); }
+        let fuel = get(env,"@fuel");
+        if (fuel <= 0) { throw "loop budget exceeded"; }
+        env = put(env,"@fuel",fuel-1);
+        if (result.signal == 1) { break; }
         test = condition(s, at, env, true);
         live = test.taken;
         if (live) {
             if (iterations >= 256) { throw "loop budget exceeded"; }
-            result = statements(s, test.next, put(env,"#loop",true), count, true, depth);
+            result = statements(s, test.next, put(env,"@loop",depth), count, true, depth);
         }
     }
-    return Block(result.next, env, result.count, bytes);
+    return Block(result.next, env, result.count, bytes,0);
 }
 
 fn statements(s, start, incoming, first, active, depth) {
@@ -266,10 +301,21 @@ fn statements(s, start, incoming, first, active, depth) {
     let env = incoming;
     let shadow = map();
     let count = first;
+    let signal = 0;
     while (read_char(s, skip(s, i)) != "}") {
         let command = identifier(s, i);
         i = command.next;
-        if (command.text == "while") {
+        let control = 0;
+        if (command.text == "break") { control = 1; }
+        if (command.text == "continue") { control = 2; }
+        if (control != 0) {
+            if (std.map.has(env,"@loop") == false) { throw "loop control outside loop"; }
+            let label = depth - get(env,"@loop");
+            if (control == 1) { label = label+1; }
+            body = join_bytes(body,[12,label]);
+            i = expect(s,i,";");
+            if (active) { signal = control; active = false; }
+        } else if (command.text == "while") {
             let repeat = repetition(s,i,env,count,active,depth+1);
             i = repeat.next;
             env = repeat.env;
@@ -281,6 +327,7 @@ fn statements(s, start, incoming, first, active, depth) {
             count = choice.count;
             env = choice.env;
             body = join_bytes(body, choice.bytes);
+            if (choice.signal != 0) { signal = choice.signal; active = false; }
         } else if (command.text == "print") {
             i = expect(s, i, "(");
             let expr = parse(s, i, 1, 0, env, active);
@@ -310,7 +357,8 @@ fn statements(s, start, incoming, first, active, depth) {
             i = expect(s, i, "=");
             let rhs = parse(s, i, 1, 0, env, active);
             i = expect(s, rhs.next, ";");
-            env = put(env, name, Binding(slot, rhs.value));
+            if (signal == 0) { env = put(env, name, Binding(slot, rhs.value)); }
+            else if (slot >= first) { env = put(env,name,Binding(slot,0)); }
             body = join_bytes(join_bytes(body, rhs.bytes), [33,slot]);
         }
     }
@@ -329,7 +377,7 @@ fn statements(s, start, incoming, first, active, depth) {
         }
         k = k + 1;
     }
-    return Block(i, outer, count, body);
+    return Block(i, outer, count, body,signal);
 }
 
 fn main() {
@@ -368,16 +416,15 @@ fn main() {
             }
         }
         i = expect(s,expect(s,i,")"),"{");
-        let keyword = identifier(s,i);
-        if (keyword.text != "return") { throw "expected return"; }
-        let expr = parse(s,keyword.next,1,0,locals,false);
-        i = expect(s,expect(s,expr.next,";"),"}");
-        env = put(env,key,Helper(len(types)+1,params,keyword.next));
+        let helper = Helper(len(types)+1,params,i);
+        let expr = function_body(s,i,put(locals,key,helper),false);
+        i = expect(s,expr.next,"}");
+        env = put(env,key,helper);
         types = append(types,1+len(params));
         let compiled = append(join_bytes([0],expr.bytes),11);
         bodies = join_bytes(join_bytes(bodies,size_bytes(len(compiled))),compiled);
     }
-    let program = statements(s, i, env, 0, true, 0);
+    let program = statements(s, i, put(env,"@fuel",256), 0, true, 0);
     i = program.next;
     let count = program.count;
     let body = program.bytes;

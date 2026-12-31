@@ -8,6 +8,10 @@ mod memory;
 mod numeric;
 pub use memory::MemoryProfile;
 mod trace;
+#[cfg(all(nexa_native, target_arch = "x86_64"))]
+pub use machine::coff;
+#[cfg(all(nexa_native, target_arch = "x86_64"))]
+mod machine;
 
 #[derive(Default)]
 struct Tasks {
@@ -131,6 +135,7 @@ pub struct JitStats {
     pub functions: usize,
     pub floats: usize,
     pub simd_pairs: usize,
+    pub vector_loops: usize,
     pub disk_hits: usize,
     pub disk_writes: usize,
     pub disk_rejects: usize,
@@ -263,6 +268,7 @@ impl Vm {
         let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
+        let mut heap_tick = 0u8;
         let mut loop_cache = trace::LoopCache::default();
         let direct_fields = tasks.profile.is_none() && !functions.entries.contains_key("get");
         let floor = tasks.next;
@@ -401,6 +407,10 @@ impl Vm {
                 }
                 Instruction::Jump(target) => {
                     if *target < pc {
+                        heap_tick = (heap_tick + 1) % 16;
+                        if heap_tick == 0 {
+                            memory::sweep_heap(code, *target, locals, tasks.profile.as_mut());
+                        }
                         if back_edge != pc {
                             back_edge = pc;
                             visits = 0;

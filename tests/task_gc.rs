@@ -62,3 +62,22 @@ fn nursery_survivors_are_rechecked_during_major_collection() {
     assert_eq!((p.minor_collections, p.major_collections), (7, 1));
     assert!(p.promoted_tasks >= 8 && p.reclaimed_tasks >= 509 && p.peak_pending <= 79);
 }
+
+#[test]
+fn loop_sweep_preserves_aliases_and_roots_on_exit_paths() {
+    let src = r#"fn main(){
+        let saved=["ok"];let alias=saved;let i=0;
+        while(i<64){let discarded=[i];let text="unused";i=i+1;if(i==48){print(alias[0]);}}
+        print(saved[0]);
+    }"#;
+    let mut vm = Vm::new(1).unwrap();
+    vm.enable_profile();
+    assert_eq!(
+        vm.run(&compiler::compile(src).unwrap()).unwrap(),
+        ["ok", "ok"]
+    );
+    let p = vm.take_profile().unwrap();
+    drop(vm);
+    assert!(p.heap_sweeps >= 1 && p.released_roots >= 2);
+    assert_eq!(p.survivors(), 0);
+}

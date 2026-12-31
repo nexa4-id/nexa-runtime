@@ -50,8 +50,8 @@ pub fn execute(
             s.compiled, s.hits, s.completed, s.bailouts, s.fallback
         );
         eprintln!(
-            "functions={} floats={} simd_pairs={} disk_hits={} disk_writes={} disk_rejects={}",
-            s.functions, s.floats, s.simd_pairs, s.disk_hits, s.disk_writes, s.disk_rejects
+            "functions={} floats={} simd_pairs={} disk_hits={} disk_writes={} disk_rejects={} vector_loops={}",
+            s.functions, s.floats, s.simd_pairs, s.disk_hits, s.disk_writes, s.disk_rejects, s.vector_loops
         );
     }
     if s.completed == 0 {

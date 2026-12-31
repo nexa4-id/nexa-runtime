@@ -192,6 +192,15 @@ pub(super) fn run(
         return None;
     };
     let mut r = registers(locals);
+    #[cfg(all(nexa_native, target_arch = "x86_64"))]
+    if let Some(jit) = engine.filter(|j| j.simd) {
+        if vector_loop(&steps, &mut r).is_some() {
+            jit.vector_loops.fetch_add(1, Relaxed);
+            jit.completed.fetch_add(1, Relaxed);
+            commit(r, locals);
+            return Some(end + 1);
+        }
+    }
     // Keep the common counted loop's header and increment outside dispatch.
     // Only reduce a branch that skips exactly one update of the tested slot.
     if let Some(ok) = engine.and_then(|jit| jit.execute(&steps, &mut r, cache, end, locals)) {
@@ -340,6 +349,8 @@ enum Math {
 }
 #[cfg(nexa_native)]
 mod function;
+#[cfg(all(nexa_native, target_arch = "x86_64"))]
+pub(crate) use function::object_image;
 #[cfg(nexa_native)]
 pub(super) use function::Specializations;
 #[cfg(not(nexa_native))]
@@ -375,6 +386,7 @@ pub(super) struct Engine {
     functions: AtomicUsize,
     floats: AtomicUsize,
     simd_pairs: AtomicUsize,
+    vector_loops: AtomicUsize,
     compiled: AtomicUsize,
     hits: AtomicUsize,
     completed: AtomicUsize,
@@ -394,6 +406,7 @@ impl Engine {
             functions: self.functions.load(Relaxed),
             floats: self.floats.load(Relaxed),
             simd_pairs: self.simd_pairs.load(Relaxed),
+            vector_loops: self.vector_loops.load(Relaxed),
             disk_hits: self.disk_hits.load(Relaxed),
             disk_writes: self.disk_writes.load(Relaxed),
             disk_rejects: self.disk_rejects.load(Relaxed),
@@ -447,4 +460,50 @@ impl Engine {
         self.compiled.fetch_add(1, Relaxed);
         Some(kernel)
     }
+}
+
+// Pack two independent recurrences. Since each lane has a constant delta,
+// endpoint checks prove that no intermediate signed addition can overflow.
+#[cfg(all(nexa_native, target_arch = "x86_64"))]
+fn vector_loop(steps: &[Step], r: &mut [i64; SLOTS]) -> Option<()> {
+    use std::arch::x86_64::{_mm_add_epi64, _mm_set_epi64x, _mm_storeu_si128};
+    let &[Step::Branch(i, limit, Test::Lt, 4), Step::Add(a, x, Operand::Imm(p)), Step::Add(b, y, Operand::Imm(q)), Step::Add(j, k, Operand::Imm(1))] =
+        steps
+    else {
+        return None;
+    };
+    if i != j
+        || j != k
+        || a != x
+        || b != y
+        || a == b
+        || i == a
+        || i == b
+        || matches!(limit,Operand::Local(n) if n==a || n==b || n==i)
+    {
+        return None;
+    }
+    let end = limit.get(r);
+    let n = end.checked_sub(r[i])?;
+    if n < 16 {
+        return None;
+    }
+    for (d, v) in [(a, p), (b, q)] {
+        i64::try_from(i128::from(r[d]) + i128::from(v) * i128::from(n)).ok()?;
+    }
+    let mut lanes = [0i64; 2];
+    // SAFETY: SSE2 is baseline on x86-64. The unaligned store writes
+    // exactly the two i64 elements of the output array.
+    unsafe {
+        let mut pair = _mm_set_epi64x(r[b], r[a]);
+        let delta = _mm_set_epi64x(q, p);
+        for _ in 0..n {
+            pair = _mm_add_epi64(pair, delta);
+        }
+        _mm_storeu_si128(lanes.as_mut_ptr().cast(), pair);
+    }
+    r[a] = lanes[0];
+    r[b] = lanes[1];
+    r[i] = end;
+    Some(())
 }
