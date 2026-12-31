@@ -1,0 +1,116 @@
+name: Test Nexa distribution
+on:
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - 'packaging/**'
+      - '.github/workflows/distribution.yml'
+  workflow_dispatch:
+    inputs:
+      publish_msi:
+        description: Attach the tested MSI and checksum to v0.24.0-alpha.1
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  TAG: v0.24.0-alpha.1
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install PyYAML
+          gh release download "$TAG" -D target/packages -p '*.zip' -p '*.zip.sha256'
+          python tools/test_distribution.py target/packages
+          unzip -q "target/packages/nexa-$TAG-linux-x64.zip" nexa -d target
+          chmod +x target/nexa
+          python tools/test_launch.py target/nexa
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and compare payload with the release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $base = "nexa-$env:TAG-windows-x64"
+          gh release download $env:TAG -p "$base.zip"
+          if ($LASTEXITCODE) { throw "Missing release ZIP" }
+          ./packaging/windows/build.ps1 -Archive "$base.zip" -Output "$base.msi"
+          python packaging/windows/verify.py "$base.msi" "$base.zip"
+      - name: Install, test and uninstall in a disposable runner
+        shell: powershell
+        run: |
+          $package = Join-Path $PWD "nexa-$env:TAG-windows-x64.msi"
+          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha024\bin'
+          $previous = [Environment]::GetEnvironmentVariable('Path','User')
+          $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/i `"$package`" /qn /norestart /L*v install.log").ExitCode
+          if ($rc) { Get-Content install.log -Tail 100; throw "Install failed $rc" }
+          try {
+            if (![Environment]::GetEnvironmentVariable('Path','User').Contains($bin)) { throw 'PATH not set' }
+            $value = & "$bin\nexa.exe" run examples/worker-basic.nx
+            if ($LASTEXITCODE -or $value -ne '42') { throw 'Worker failed' }
+          } finally {
+            $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/x `"$package`" /qn /norestart").ExitCode
+            if ($rc -or (Test-Path "$bin\nexa.exe")) { throw 'Uninstall failed' }
+            if ([Environment]::GetEnvironmentVariable('Path','User').TrimEnd(';') -ne $previous.TrimEnd(';')) { throw 'PATH changed' }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexa-msi
+          path: nexa-*.msi*
+          if-no-files-found: error
+  winget:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: winget validate --manifest packaging/winget/manifests/n/nexa4-id/Nexa/0.24.0-alpha.1
+  brew:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: Homebrew/actions/setup-homebrew@master
+      - run: |
+          brew tap-new nexa4-id/nexa
+          cp Formula/nexa.rb "$(brew --repository nexa4-id/nexa)/Formula/"
+          brew install nexa4-id/nexa/nexa
+          brew test nexa4-id/nexa/nexa
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_msi && github.ref == 'refs/heads/main'
+    needs: [windows, metadata]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexa-msi
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -i 's/\r$//' *.msi.sha256
+          sha256sum -c *.msi.sha256
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" *.msi *.msi.sha256
