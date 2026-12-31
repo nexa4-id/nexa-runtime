@@ -27,6 +27,8 @@ Expect **7.75**. In main.nx change the right signal from [2.0, 0.5] to [3.0, 0.5
 | automation | Convert a batch of labels to lowercase with hyphens. |
 | parallel | Calculate the energy of two signals. |
 
+The four application templates include a README, two tests in main.nx and an editable input.json. Run `nexa test` in the generated folder, then compare `nexa run` with `nexa run --input input.json`. The supplied JSON changes the example without editing the code. Passing JSON null uses the default example.
+
 Use `nexa learn NAME` to read the source and exercise without creating files. Choose a fresh directory for each project. Use `nexa init` for an existing folder. The command `nexa update` updates project dependencies.
 
 ## Bahasa Indonesia
@@ -54,7 +56,22 @@ Hasilnya adalah `new-order`, `ready-to-ship`, dan `delivered` pada baris terpisa
 | automation | Rapikan daftar teks dan ganti spasi dengan tanda hubung. |
 | parallel | Jalankan `nexa run --workers 2` untuk menghitung energi dua sinyal. Hasilnya 7.75. |
 
+Keempat template aplikasi menyertakan README, dua pengujian dalam main.nx, dan input.json yang bisa diubah. Jalankan `nexa test` dari folder proyek. Bandingkan hasil `nexa run` dengan `nexa run --input input.json`. Nilai JSON null menjalankan contoh bawaan.
+
 Perintah `nexa learn NAMA` menampilkan kode dan latihan berbahasa Inggris tanpa membuat berkas. Gunakan nama folder baru untuk setiap proyek. Untuk folder yang sudah ada, gunakan `nexa init`. Perintah `nexa update` memperbarui dependensi proyek.
+
+## Sample results / Hasil contoh
+
+| Project | `nexa run` | `nexa run --input input.json` |
+| --- | --- | --- |
+| backend | 36 | 28 |
+| ai | 0.126928… | 2.126928… |
+| automation | new-order, ready-to-ship, delivered | in-transit, out-for-delivery |
+| parallel | 7.75 | 12.75 |
+
+AI also prints gradients. Automation prints one label per line and skips blank labels.
+
+Contoh AI juga mencetak gradien. Contoh otomasi mencetak satu label per baris dan melewati label kosong.
 
 ## HTTP
 

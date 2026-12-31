@@ -132,9 +132,23 @@ fn offline_templates_are_runnable() {
         } else {
             assert_eq!(output.replace("\r\n", "\n"), expected);
         }
+        if name != "hello" {
+            assert!(cli(&app, &["test"], true).contains("2 passed, 0 failed"));
+            assert!(fs::read_to_string(app.join("README.md"))
+                .unwrap()
+                .contains("nexa run --input input.json"));
+            let run = cli(&app, &["run", "--input", "input.json"], true).replace("\r\n", "\n");
+            match name {
+                "backend" => assert_eq!(run, "28"),
+                "ai" => assert!(run.starts_with("2.126928"), "{run}"),
+                "automation" => assert_eq!(run, "in-transit\nout-for-delivery"),
+                "parallel" => assert_eq!(run, "12.75"),
+                _ => unreachable!(),
+            }
+        }
         if name == "backend" {
-            fs::write(app.join("order.json"), r#"{"price":7,"quantity":4}"#).unwrap();
-            assert_eq!(cli(&app, &["run", "--input", "order.json"], true), "28");
+            fs::write(app.join("order.json"), r#"{"price":7,"quantity":0}"#).unwrap();
+            assert!(cli(&app, &["run", "--input", "order.json"], false).contains("quantity"));
         }
     }
 }
