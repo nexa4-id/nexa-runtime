@@ -79,6 +79,28 @@ pub(super) fn last_use(code: &[I], pc: usize, slot: usize) -> bool {
         })
 }
 
+// Worker expressions have no appended parameters. Omit unused trailing
+// slots entirely, while keeping the full layout for nested scopes.
+pub(super) fn worker_capture(locals: &[Value], body: &[I]) -> Vec<Value> {
+    let mut end = 0;
+    for op in body {
+        match op {
+            I::Load(i)
+            | I::Invoke(i, _)
+            | I::Check {
+                parameter: Some(i), ..
+            } => {
+                end = end.max(i.saturating_add(1));
+            }
+            I::Closure(..) | I::Submit(_) | I::Attempt(_) | I::Catch(..) | I::Match(_) => {
+                return capture(locals, body);
+            }
+            _ => {}
+        }
+    }
+    capture(&locals[..end.min(locals.len())], body)
+}
+
 // Preserve indices for the compiler while avoiding retention of unused values.
 pub(super) fn capture(locals: &[Value], body: &[I]) -> Vec<Value> {
     let mut out = vec![Value::Int(0); locals.len()];
@@ -121,4 +143,20 @@ fn detects_retained_alias_and_collection() {
     assert_eq!((p.observed, p.survivors()), (1, 1));
     drop(other);
     assert_eq!(p.survivors(), 0);
+}
+
+#[test]
+fn worker_capture_omits_unused_tail_without_changing_slots() {
+    let locals = vec![Value::Int(42); 256];
+    assert!(worker_capture(&locals, &[I::Const(7)]).is_empty());
+    let captured = worker_capture(&locals, &[I::Load(1)]);
+    assert!(matches!(
+        captured.as_slice(),
+        [Value::Int(0), Value::Int(42)]
+    ));
+    assert_eq!(
+        worker_capture(&locals, &[I::Attempt(vec![I::Load(255)])]).len(),
+        256
+    );
+    assert_eq!(capture(&locals, &[I::Load(1)]).len(), 256);
 }

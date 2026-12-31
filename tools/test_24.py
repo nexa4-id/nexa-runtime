@@ -58,7 +58,25 @@ for expression in ["9223372036854775807+x","(-9223372036854775807-1)-x","9223372
 example = Path("examples/bootstrap-locals.nx")
 p = wasm(example, True)
 assert p.returncode == 0 and p.stdout.strip() == cli("run", example) == "42\n-6", p
-for bad in ["let a=a;", "let a=1;let a=2;", "a=1;", "let true=1;",
+example = Path("examples/bootstrap-branches.nx")
+p = wasm(example, True)
+assert p.returncode == 0 and p.stdout.strip() == cli("run", example) == "41", p
+for statements in [
+    "let x=5;if(x){x=x+1;let x=x+1;print(x);}print(x);",
+    "if(0){print(1/0);}else{print(7);}",
+    "let x=0;if(0){x=3;}else if(-1){x=9;}print(45/x);",
+    "if(0){print(9223372036854775807+1);}print(2);",
+    "print(9223372036854775807);",
+    "if(1){" * 8 + "print(42);" + "}" * 8,
+    *["let a=-4;if(a"+op+"-3){print(1);}else{print(2);}" for op in ("==","!=","<",">","<=",">=")],
+]:
+    src.write_text("fn main(){"+statements+"}")
+    p = wasm(src, True)
+    assert p.returncode == 0 and p.stdout.strip() == cli("run", src), (statements,p)
+for bad in ["if(0){print(missing);}", "if(1){let x=1;}print(x);",
+            "if(1){print(3/0);}", "if(0){}else{print(9223372036854775807+1);}",
+            "if(1){"*9+"print(0);"+"}"*9, "if(1){let n=0;let n=1;}",
+            "let a=a;", "let a=1;let a=2;", "a=1;", "let true=1;",
             "let a=2;print(1/(a-2));", "let x=9223372036854775807;x=x+1;"]:
     src.write_text("fn main(){" + bad + "}")
     out = work / (uuid.uuid4().hex + ".wasm")

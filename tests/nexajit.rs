@@ -116,3 +116,26 @@ mod native {
         assert_eq!(stats.fallback, 2);
     }
 }
+
+#[cfg(nexa_native)]
+#[test]
+fn repeated_inner_loop_guards_types_and_replays_overflow() {
+    let program = include_str!("../examples/repeated-loop.nx").replace("60000", "4");
+    let mut jit = Vm::with_jit(1).unwrap();
+    assert_eq!(
+        jit.run(&compiler::compile(&program).unwrap()).unwrap(),
+        ["4512"]
+    );
+    assert_eq!(jit.jit_stats().completed, 4);
+    assert_eq!(jit.jit_stats().hits, 3);
+    for change in ["total = 1.5;", "total = 9223372036854775807;"] {
+        let source = program.replace(
+            "let i = 0;",
+            &format!("if (batch == 1) {{ {change} }} let i = 0;"),
+        );
+        let code = compiler::compile(&source).unwrap();
+        let mut plain = Vm::new(1).unwrap();
+        let mut fast = Vm::with_jit(1).unwrap();
+        assert_eq!(fast.run(&code), plain.run(&code));
+    }
+}

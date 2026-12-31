@@ -1,0 +1,14 @@
+// Many short trips through one inner loop stress JIT dispatch.
+fn main() {
+    let batch = 0;
+    let total = 0;
+    while (batch < 60000) {
+        let i = 0;
+        while (i < 48) {
+            total = total + i;
+            i = i + 1;
+        }
+        batch = batch + 1;
+    }
+    print(total);
+}

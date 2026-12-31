@@ -36,6 +36,32 @@ impl Tasks {
             p.reclaimed_tasks += before - self.pending.len();
         }
     }
+    // Only the returned handle escapes a completed function frame. Older IDs
+    // can still be held by callers, including in their suspended operand stacks.
+    fn finish_call(&mut self, floor: usize, result: &Value) {
+        if self.next == floor || self.pending.is_empty() {
+            return;
+        }
+        let keep = match result {
+            Value::Task(id) => Some(*id),
+            _ => None,
+        };
+        let before = self.pending.len();
+        if self.next - floor <= self.pending.len() {
+            for id in floor..self.next {
+                if Some(id) != keep {
+                    self.pending.remove(&id);
+                }
+            }
+        } else {
+            self.pending
+                .retain(|id, _| *id < floor || Some(*id) == keep);
+        }
+        if let Some(p) = &mut self.profile {
+            p.task_sweeps += 1;
+            p.reclaimed_tasks += before - self.pending.len();
+        }
+    }
     // Never recycle identifiers: aliases of consumed handles must stay invalid.
     fn insert(&mut self, handle: TaskHandle<Value>) -> Result<usize, String> {
         let id = self.next;
@@ -203,6 +229,7 @@ impl Vm {
         let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
+        let mut loop_cache = trace::LoopCache::default();
         let direct_fields = tasks.profile.is_none() && !functions.entries.contains_key("get");
         let floor = tasks.next;
         let mut checkpoint = floor;
@@ -340,10 +367,15 @@ impl Vm {
                             visits = 0;
                         }
                         visits = visits.saturating_add(1);
-                        if visits == 16 {
-                            if let Some(exit) =
-                                trace::run(code, *target, pc, locals, functions.jit.as_deref())
-                            {
+                        if visits == 16 || (visits == 1 && loop_cache.ready(pc)) {
+                            if let Some(exit) = trace::run(
+                                code,
+                                *target,
+                                pc,
+                                locals,
+                                functions.jit.as_deref(),
+                                &mut loop_cache,
+                            ) {
                                 pc = exit;
                                 continue;
                             }
@@ -393,6 +425,7 @@ impl Vm {
                         }
                     }
                     frame.extend(stack.drain(start..));
+                    let call_floor = tasks.next;
                     Self::execute(
                         &function.code,
                         &mut result,
@@ -402,7 +435,9 @@ impl Vm {
                         functions,
                         output,
                     )?;
-                    stack.push(result.pop().unwrap_or(Value::Int(0)));
+                    let returned = result.pop().unwrap_or(Value::Int(0));
+                    tasks.finish_call(call_floor, &returned);
+                    stack.push(returned);
                     frame.clear();
                     result.clear();
                 }
@@ -531,7 +566,7 @@ impl Vm {
                 }
                 Instruction::Submit(body) => {
                     // Task indices are valid only within the submitting VM's task table.
-                    let captures = memory::capture(locals, body);
+                    let captures = memory::worker_capture(locals, body);
                     let task_code = body.clone();
                     let function_table = Arc::clone(functions);
                     let job = move || {

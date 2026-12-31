@@ -28,3 +28,19 @@ fn sweeping_keeps_operand_stack_and_rejects_reuse() {
         .unwrap_err()
         .contains("reused"));
 }
+
+#[test]
+fn short_frames_release_orphans_and_preserve_returned_aliases() {
+    let source = r#"
+fn spawn() { let lost = async { 9 }; let keep = async { 20 }; let alias = keep; return alias; }
+fn pass(t) { let ignored = async { 42 }; return t; }
+fn main() {
+    let held = async { 22 };
+    let x = pass(spawn());
+    print(await { x } + await { held });
+}"#;
+    let mut vm = Vm::new(1).unwrap();
+    vm.enable_profile();
+    assert_eq!(vm.run(&compiler::compile(source).unwrap()).unwrap(), ["42"]);
+    assert_eq!(vm.take_profile().unwrap().reclaimed_tasks, 2);
+}

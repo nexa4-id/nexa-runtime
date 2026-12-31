@@ -1,4 +1,6 @@
-# Nexa Runtime 0.25.0-alpha.1
+# Nexa Runtime 0.26.0-dev.1
+
+[0.26 development notes and measurements](docs/development-0.26.md) · [Public alpha 0.25.0-alpha.1](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.25.0-alpha.1)
 
 [Developer tools and release notes](docs/release-0.25.md) · [Community package guide](docs/registry.md)
 
