@@ -12,11 +12,15 @@ for name, base in [("project", DEFAULT_SITE), ("domain", "https://nexa.example/"
     output = work / name
     build(output, base=base, verification="verification-test" if name == "domain" else "")
     urls = [el.text for el in ElementTree.parse(output / "sitemap.xml").findall(".//{*}loc")]
-    assert len(set(urls)) == len(urls) == 5
+    assert len(set(urls)) == len(urls) == 6
     for url in urls:
         assert url.startswith(base)
         assert (output / url[len(base):]).exists()
     assert (output / "robots.txt").exists() == (name == "domain")
+    academy = (output / "academy.html").read_text(encoding="utf8")
+    for link in re.findall(r'(?:href|src)="([^"]+)"', academy):
+        if not link.startswith("#"):
+            assert (output / link).is_file(), link
     for page, lang in [("index.html", "en"), ("id.html", "id")]:
         html = (output / page).read_text(encoding="utf8")
         canonical = base + (page if lang == "id" else "")
@@ -34,11 +38,12 @@ for name, base in [("project", DEFAULT_SITE), ("domain", "https://nexa.example/"
         assert schema["url"] == canonical and schema["inLanguage"] == lang
         assert len(title) <= 60 and len(schema["description"]) <= 155
         assert f'export NEXA_REGISTRY={base.rstrip("/")}</pre>' in html
+        assert ("academy.html?lang=id" if lang == "id" else "academy.html") in html
         for link in re.findall(r'(?:href|src)="([^"]+)"', html):
             if link.startswith("#"):
                 assert f'id="{link[1:]}"' in html, link
             elif not link.startswith("https://"):
-                assert (output / link).is_file(), link
+                assert (output / link.split("?", 1)[0]).is_file(), link
         print(name, lang, "title", len(title), "description", len(schema["description"]))
         assert ("Menunggu rilis" if lang == "id" else "Awaiting release") in html
 msi = f"nexa-{TAG}-windows-x64.msi"

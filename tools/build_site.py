@@ -83,8 +83,9 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
         cards.append(f'<div data-platform="{platform}"><strong>{label}</strong><br>{links}</div>')
     out.mkdir(parents=True, exist_ok=False)
     build_starter(out / "nexa-starter.zip")
-    for name in ("style.css", "play.js", "app.js"):
+    for name in ("style.css", "play.js", "app.js", "academy.html", "academy.css", "course.js", "academy.js"):
         shutil.copyfile(ROOT / "site" / name, out / name)
+    shutil.copyfile(ROOT / "academy/README.md", out / "academy-guide.md")
     shutil.copyfile(ROOT / "editors/vscode/icon.png", out / "icon.png")
     marker = '<div class="grid" id="assets">'
     for lang, filename in (("en", "index.html"), ("id", "id.html")):
@@ -100,7 +101,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
             html = html.replace("</head>", f'<meta name="google-site-verification" content="{verification}">\n</head>')
         html = html.replace("</head>", metadata(html, lang, base) + "\n</head>")
         (out / filename).write_text(html, encoding="utf8")
-    urls = ("", "id.html", "catalog/", "catalog/learn.html", "catalog/reference.html")
+    urls = ("", "id.html", "academy.html", "catalog/", "catalog/learn.html", "catalog/reference.html")
     entries = "".join(f"<url><loc>{escape(base + path)}</loc></url>" for path in urls)
     (out / "sitemap.xml").write_text(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>', encoding="utf8")

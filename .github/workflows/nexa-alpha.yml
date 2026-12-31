@@ -35,6 +35,10 @@ jobs:
           python3 tools/test_accelerate.py
           python3 tools/test_catalog.py target/release/nexa
           cargo test --locked --release --all-targets
+      - if: matrix.os == 'ubuntu-latest'
+        run: |
+          node tools/test_academy.cjs target/release/nexa
+          node tools/test_academy_browser.cjs
       - run: cargo run --locked --release -- check examples/generics.nx --strict
       - run: cargo run --locked --release -- run examples/generics.nx
       - run: cargo run --locked --release -- check examples/patterns.nx --strict
