@@ -1,6 +1,7 @@
 {
   "name": "nexa-language",
   "displayName": "Nexa Language",
+  "icon": "icon.png",
   "description": "Syntax highlighting, diagnostics, completions and formatting for Nexa.",
   "version": "0.24.0",
   "publisher": "nexa4-id",
