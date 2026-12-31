@@ -5,7 +5,7 @@ import re
 import shutil
 import uuid
 from xml.etree import ElementTree
-from build_site import build, DEFAULT_SITE
+from build_site import build, DEFAULT_SITE, TAG
 
 work = Path("target") / ("web-" + uuid.uuid4().hex)
 for name, base in [("project", DEFAULT_SITE), ("domain", "https://nexa.example/")]:
@@ -26,6 +26,9 @@ for name, base in [("project", DEFAULT_SITE), ("domain", "https://nexa.example/"
         assert f'hreflang="id" href="{base}id.html"' in html
         assert ('content="verification-test"' in html) == (name == "domain")
         assert "nexa4-id.nexa-language" in html
+        for platform in ("windows", "linux", "macos", "vsix"):
+            assert f'data-platform="{platform}"' in html
+        assert 'id="platform-picker"' in html and 'id="challenge"' in html
         title = re.search(r"<title>(.*?)</title>", html)[1]
         schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
         assert schema["url"] == canonical and schema["inLanguage"] == lang
@@ -37,4 +40,15 @@ for name, base in [("project", DEFAULT_SITE), ("domain", "https://nexa.example/"
             elif not link.startswith("https://"):
                 assert (output / link).is_file(), link
         print(name, lang, "title", len(title), "description", len(schema["description"]))
+        assert ("Menunggu rilis" if lang == "id" else "Awaiting release") in html
+msi = f"nexa-{TAG}-windows-x64.msi"
+for verified in (False, True):
+    output = work / ("paired" if verified else "missing-checksum")
+    assets = [{"name": msi}]
+    if verified:
+        assets.append({"name": msi + ".sha256"})
+    build(output, {"tagName": TAG, "isDraft": False, "assets": assets})
+    for page in ("index.html", "id.html"):
+        html = (output / page).read_text(encoding="utf8")
+        assert (msi in html) == verified and (msi + ".sha256" in html) == verified
 shutil.rmtree(work)

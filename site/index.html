@@ -20,19 +20,27 @@
     print(workers * jobs);
 }</textarea>
 <div class="bar"><button type="button" class="save" id="save">Save main.nx</button><button id="run" type="button">▶ Run</button></div>
+<details id="challenge" hidden><summary>Try a challenge</summary><p id="exercise"></p><p id="feedback" role="status"></p></details>
 <pre id="output" role="status">Press Run to try the code.</pre>
 <p>Runs locally using a small JavaScript interpreter. Supports main, let, print, strings and integer arithmetic. Use the CLI for workers and loops.</p></div></section>
 <section id="download"><small>Runtime</small><h2>Download Nexa</h2>
 <p>Experimental builds for learning and testing. Each ZIP includes the runtime, examples and an offline installer.</p>
+<label class="platform" hidden id="platform-picker">Operating system
+<select id="platform"><option value="">All platforms</option><option value="windows">Windows x64</option><option value="linux">Linux x64 / ARM64</option><option value="macos">macOS Apple Silicon</option></select></label>
+<p>Choose one installation method. If using a ZIP, verify SHA-256 before extracting.</p>
+<p data-platform="windows">On Windows x64, use the MSI if available. Then open a new PowerShell window and run <code>nexa doctor</code>.</p>
+<p data-platform="linux">On Linux, run <code>uname -m</code>. Choose x64 for <code>x86_64</code> and ARM64 for <code>aarch64</code>.</p>
 <div class="grid" id="assets"><a href="https://github.com/nexa4-id/nexa-runtime/releases">Check GitHub Releases</a></div>
 <h3>Automatic installation</h3>
 <p>Save <a href="get_nexa.py" download>get_nexa.py</a> and run it with Python 3.9 or newer. It selects your platform, verifies SHA-256, runs diagnostics and installs the binary without replacing existing files.</p>
-<div class="grid"><div>Windows · PowerShell<pre>py -3 get_nexa.py
+<p>Open a terminal in the folder where you saved the script. Run one line at a time and stop if a command fails.</p>
+<div class="grid"><div data-platform="windows">Windows · PowerShell<pre>py -3 get_nexa.py
 $env:Path = "$env:LOCALAPPDATA\Nexa\bin;$env:Path"
 nexa doctor</pre></div>
-<div>Linux &amp; macOS<pre>python3 get_nexa.py
+<div data-platform="linux macos">Linux &amp; macOS<pre>python3 get_nexa.py
 export PATH="$HOME/.local/bin:$PATH"
 nexa doctor</pre></div></div>
+<p>If your terminal cannot find <code>nexa</code>, check its location with <code>where.exe nexa</code> (Windows) or <code>command -v nexa</code> (Linux / macOS).</p>
 <p>These PATH changes last for one session. For manual setup, extract your ZIP and run the included binary directly. Use <code>.\nexa.exe doctor</code> on Windows or <code>./nexa doctor</code> on Unix.</p></section>
 <aside class="editor"><img src="icon.png" width="56" height="56" alt=""><div><h2>Nexa Language for VS Code</h2><p>Open a .nx file for syntax highlighting, diagnostics and formatting. Install the runtime first and run <code>nexa doctor</code> to check your setup.</p></div>
 <a class="button" href="https://marketplace.visualstudio.com/items?itemName=nexa4-id.nexa-language">View extension</a></aside>
@@ -43,7 +51,9 @@ nexa doctor</pre></div></div>
 <h3>Or write a program from scratch</h3>
 <ol><li>Open a terminal in a writable folder and create a project.
 <pre>nexa init hello
-cd hello</pre></li>
+cd hello
+nexa run</pre>
+The generated project prints <strong>HELLO, NEXA!</strong> If the hello folder exists, use a new name in both of the first two commands.</li>
 <li>Replace the contents of <code>main.nx</code> with this program. Save the file as UTF-8.
 <pre>fn main() {
     let task = worker.submit { 6 * 7 };

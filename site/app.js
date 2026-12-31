@@ -16,8 +16,27 @@ get("save").onclick = () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+const exercises = indonesian ? [
+    ["Ubah tugas menjadi 8 agar baris kedua menampilkan 48.", "Halo, Nexa!\n48"],
+    ['Ubah nama "Nexa" menjadi "Dunia" agar muncul Halo, Dunia!', "Halo, Dunia!"],
+    ["Ubah 16 menjadi 10 agar hasilnya 45.", "45"]
+] : [
+    ["Change jobs to 8 so the second line prints 48.", "Hello, Nexa!\n48"],
+    ['Change "Nexa" to "World" so the program prints Hello, World!', "Hello, World!"],
+    ["Change 16 to 10 so the result is 45.", "45"]
+];
+let active = 0;
+function updateExercise() {
+    get("exercise").textContent = exercises[active][0];
+    get("feedback").textContent = "";
+}
+updateExercise();
+get("challenge").hidden = false;
+code.oninput = () => { get("feedback").textContent = ""; };
 get("sample").onchange = event => {
-    code.value = samples[event.target.selectedIndex];
+    active = event.target.selectedIndex;
+    code.value = samples[active];
+    updateExercise();
     get("output").textContent = indonesian ? "Tekan Jalankan untuk mencoba kode." : "Press Run to try the code.";
 };
 function errorText(message) {
@@ -40,6 +59,23 @@ function errorText(message) {
         .replace(" at token ", " pada token ");
 }
 get("run").onclick = () => {
-    try { get("output").textContent = runNexa(code.value) || (indonesian ? "(tanpa keluaran)" : "(no output)"); }
-    catch (error) { get("output").textContent = errorText(error.message); }
+    get("feedback").textContent = "";
+    try {
+        const result = runNexa(code.value);
+        get("output").textContent = result || (indonesian ? "(tanpa keluaran)" : "(no output)");
+        if (get("challenge").open) {
+            get("feedback").textContent = result === exercises[active][1]
+                ? (indonesian ? "Berhasil! Coba contoh lain." : "Correct! Try another example.")
+                : (indonesian ? "Coba lagi. Target keluaran" : "Try again. Expected output") + "\n" + exercises[active][1];
+        }
+    } catch (error) { get("output").textContent = errorText(error.message); }
 };
+const platform = get("platform");
+get("platform-picker").hidden = false;
+platform.onchange = () => {
+    for (const item of document.querySelectorAll("[data-platform]")) {
+        const targets = item.dataset.platform.split(" ");
+        item.hidden = !!platform.value && !targets.includes("vsix") && !targets.includes(platform.value);
+    }
+};
+platform.onchange();

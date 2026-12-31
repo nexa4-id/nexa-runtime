@@ -78,6 +78,7 @@ for (const x of ['1/0','9223372036854775807+1','unknown','process.exit()','(' .r
 """], check=True)
 subprocess.run([exe, "init", "hello"], cwd=root, check=True)
 project = root / "hello"
+assert subprocess.check_output([exe, "run"], cwd=project, text=True, timeout=15).strip() == "HELLO, NEXA!"
 (project / "main.nx").write_text(next(x for x in re.findall("<pre>(.*?)</pre>", html, re.S) if "worker.submit" in x))
 subprocess.run([exe, "check", "main.nx"], cwd=project, check=True)
 assert subprocess.check_output([exe, "run", "main.nx", "--workers", "2"], cwd=project, text=True).strip() == "42"

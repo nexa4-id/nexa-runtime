@@ -20,19 +20,27 @@
     print(pekerja * tugas);
 }</textarea>
 <div class="bar"><button type="button" class="save" id="save">Simpan main.nx</button><button id="run" type="button">▶ Jalankan</button></div>
+<details id="challenge" hidden><summary>Coba latihan</summary><p id="exercise"></p><p id="feedback" role="status"></p></details>
 <pre id="output" role="status">Tekan Jalankan untuk mencoba kode.</pre>
 <p>Program berjalan di browser melalui interpreter JavaScript sederhana yang mendukung main, let, print, teks, dan bilangan bulat. Untuk worker dan perulangan, gunakan CLI.</p></div></section>
 <section id="download"><small>Runtime</small><h2>Unduh Nexa</h2>
 <p>Versi alfa untuk belajar dan bereksperimen. Setiap ZIP berisi runtime, contoh program, dan pemasang luring.</p>
+<label class="platform" hidden id="platform-picker">Sistem operasi
+<select id="platform"><option value="">Semua platform</option><option value="windows">Windows x64</option><option value="linux">Linux x64 / ARM64</option><option value="macos">macOS Apple Silicon</option></select></label>
+<p>Pilih satu cara pemasangan. Jika memakai ZIP, cocokkan SHA-256 sebelum mengekstrak.</p>
+<p data-platform="windows">Untuk Windows x64, gunakan MSI jika tersedia. Setelah selesai, buka PowerShell baru dan jalankan <code>nexa doctor</code>.</p>
+<p data-platform="linux">Di Linux, jalankan <code>uname -m</code>. Pilih x64 untuk <code>x86_64</code> dan ARM64 untuk <code>aarch64</code>.</p>
 <div class="grid" id="assets"><a href="https://github.com/nexa4-id/nexa-runtime/releases">Lihat rilis di GitHub</a></div>
 <h3>Pemasangan otomatis</h3>
 <p>Simpan <a href="get_nexa.py" download>get_nexa.py</a> lalu jalankan dengan Python 3.9 atau lebih baru. Skrip memilih platform, memeriksa SHA-256, menjalankan diagnostik, dan memasang Nexa tanpa menimpa berkas yang sudah ada.</p>
-<div class="grid"><div>Windows · PowerShell<pre>py -3 get_nexa.py
+<p>Buka terminal di folder tempat Anda menyimpan skrip. Jalankan satu baris setiap kali dan hentikan jika muncul galat.</p>
+<div class="grid"><div data-platform="windows">Windows · PowerShell<pre>py -3 get_nexa.py
 $env:Path = "$env:LOCALAPPDATA\Nexa\bin;$env:Path"
 nexa doctor</pre></div>
-<div>Linux &amp; macOS<pre>python3 get_nexa.py
+<div data-platform="linux macos">Linux &amp; macOS<pre>python3 get_nexa.py
 export PATH="$HOME/.local/bin:$PATH"
 nexa doctor</pre></div></div>
+<p>Jika terminal tidak mengenali <code>nexa</code>, periksa lokasinya dengan <code>where.exe nexa</code> (Windows) atau <code>command -v nexa</code> (Linux / macOS).</p>
 <p>Perubahan PATH hanya berlaku selama sesi ini. Untuk mencoba langsung, ekstrak ZIP lalu jalankan <code>.\nexa.exe doctor</code> di Windows atau <code>./nexa doctor</code> di Linux dan macOS.</p></section>
 <aside class="editor"><img src="icon.png" width="56" height="56" alt=""><div><h2>Nexa Language untuk VS Code</h2><p>Buka berkas .nx untuk melihat penyorotan sintaks, pesan diagnostik, dan pemformatan kode. Pasang runtime terlebih dahulu dan periksa dengan <code>nexa doctor</code>.</p></div>
 <a class="button" href="https://marketplace.visualstudio.com/items?itemName=nexa4-id.nexa-language">Lihat ekstensi</a></aside>
@@ -43,7 +51,9 @@ nexa doctor</pre></div></div>
 <h3>Atau tulis program dari awal</h3>
 <ol><li>Buka terminal di folder kerja yang bisa Anda tulis, lalu buat proyek.
 <pre>nexa init hello
-cd hello</pre></li>
+cd hello
+nexa run</pre>
+Proyek bawaan mencetak <strong>HELLO, NEXA!</strong> Jika folder hello sudah ada, pilih nama baru untuk kedua perintah pertama.</li>
 <li>Ganti isi <code>main.nx</code> dengan program berikut. Simpan sebagai UTF-8.
 <pre>fn main() {
     let task = worker.submit { 6 * 7 };

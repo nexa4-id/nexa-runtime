@@ -72,14 +72,15 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
     cards = []
     msi = f"nexa-{TAG}-windows-x64.msi"
     if {msi, msi + ".sha256"} <= assets:
-        cards.append(f'<div><strong>Windows x64 installer</strong><br><a href="{BASE}{msi}">Download MSI</a> · <a href="{BASE}{msi}.sha256">SHA-256</a></div>')
+        cards.append(f'<div data-platform="windows"><strong>Windows x64 installer</strong><br><a href="{BASE}{msi}">Download MSI</a> · <a href="{BASE}{msi}.sha256">SHA-256</a></div>')
     for key, label in [*LABELS.items(), ("vsix", "VS Code extension")]:
         name = "nexa-language.vsix" if key == "vsix" else f"nexa-{TAG}-{key}.zip"
         if {name, name + ".sha256"} <= assets:
             links = f'<a href="{BASE}{name}">Download</a> · <a href="{BASE}{name}.sha256">SHA-256</a>'
         else:
             links = "Awaiting release"
-        cards.append(f"<div><strong>{label}</strong><br>{links}</div>")
+        platform = key.split("-", 1)[0]
+        cards.append(f'<div data-platform="{platform}"><strong>{label}</strong><br>{links}</div>')
     out.mkdir(parents=True, exist_ok=False)
     build_starter(out / "nexa-starter.zip")
     for name in ("style.css", "play.js", "app.js"):

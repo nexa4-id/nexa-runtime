@@ -52,3 +52,10 @@ code{overflow-wrap:anywhere}
 .starter h3,.starter p,.starter .button{margin:0}
 .starter p{margin-top:.6rem}
 @media(max-width:640px){.panel .bar{padding:.9rem;gap:.5rem}.hero{grid-template-columns:minmax(0,1fr)}.hero .button{display:block;width:fit-content}h1{overflow-wrap:anywhere}textarea,pre{font-size:.93rem;padding:.9rem}}
+
+.platform select{margin-left:.5rem;max-width:100%;border:1px solid var(--line);font:inherit}
+#challenge{margin:1rem 1.4rem}
+#challenge summary{cursor:pointer;color:var(--mint);font-weight:600}
+#challenge p{padding:0}
+#feedback{white-space:pre-wrap;color:var(--mint)}
+#feedback:empty{display:none}
