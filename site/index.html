@@ -48,7 +48,7 @@ Each program starts at main. The worker computes a value while the caller can co
 <pre>nexa check main.nx
 nexa run main.nx --workers 2</pre></li>
 <li>Install a package. The <a href="catalog/">community catalog</a> is read-only. Set the registry URL in your terminal first.
-<pre># PowerShell
+<pre id="registry-setup"># PowerShell
 $env:NEXA_REGISTRY = "https://nexa4-id.github.io/nexa-runtime"
 
 # Bash or zsh
@@ -60,7 +60,7 @@ Replace main.nx again and run <code>nexa run</code>. The mean should be 20.
 fn main() {
     print(std.json.stringify(summarize([10, 20, 30])));
 }</pre></li></ol>
-<p><a href="catalog/learn.html">More lessons</a> · <a href="catalog/reference.html">Standard library</a> · <a href="https://github.com/nexa4-id/nexa-runtime/blob/main/docs/start.md">Troubleshooting and editor setup</a></p></section>
+<p><a href="catalog/learn.html">More lessons</a> · <a href="catalog/reference.html">Standard library</a> · <a href="https://github.com/nexa4-id/nexa-runtime/blob/main/docs/start.md">English guide</a> · <a lang="id" href="https://github.com/nexa4-id/nexa-runtime/blob/main/docs/start-id.md">Panduan Indonesia</a></p></section>
 <section id="community"><small>03 / Community</small><h2>Build with us</h2>
 <p>Ask a question, report unexpected behaviour or propose a package for review. Remove credentials and private data from all examples.</p>
 <nav><a href="https://github.com/nexa4-id/nexa-runtime/issues/new/choose">Open an issue ↗</a>

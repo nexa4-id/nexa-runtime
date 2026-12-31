@@ -1,5 +1,7 @@
 # Your first Nexa program
 
+[Baca dalam bahasa Indonesia](start-id.md) · [Distribution options](distribution.md)
+
 This alpha is for experiments. Run trusted programs only. Windows x64, Linux
 x64 and ARM64, and Apple Silicon macOS are the release targets. Availability
 depends on the assets listed under [Releases](https://github.com/nexa4-id/nexa-runtime/releases).
@@ -76,6 +78,19 @@ and 25. Use `nexa fmt main.nx --check` to check formatting.
 Try [a worker](../examples/worker-basic.nx), [control flow](../examples/control-flow.nx),
 [classes and modules](independence-0.24.md) or [your first package](registry.md).
 Use `nexa std` to list built-in functions.
+
+## Submit parallel work
+
+```nx
+fn main() {
+    let a = worker.submit { 6 * 5 };
+    let b = worker.submit { 3 * 4 };
+    print(worker.wait(a) + worker.wait(b));
+}
+```
+
+Run `nexa run main.nx --workers 2`. Both jobs are submitted before either
+result is collected. Each handle can be consumed once. Expect 42.
 
 ## Editor and troubleshooting
 

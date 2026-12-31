@@ -16,6 +16,9 @@ def build(out, release=None):
         raise ValueError("Expected a public release matching the installer")
     assets = {a["name"] for a in release["assets"]} if release else set()
     cards = []
+    msi = f"nexa-{TAG}-windows-x64.msi"
+    if {msi, msi + ".sha256"} <= assets:
+        cards.append(f'<div><strong>Windows x64 installer</strong><br><a href="{BASE}{msi}">Download MSI</a> · <a href="{BASE}{msi}.sha256">SHA-256</a></div>')
     for key, label in [*LABELS.items(), ("vsix", "VS Code extension")]:
         name = "nexa-language.vsix" if key == "vsix" else f"nexa-{TAG}-{key}.zip"
         if {name, name + ".sha256"} <= assets:

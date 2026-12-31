@@ -66,10 +66,13 @@ project = root / "hello"
 (project / "main.nx").write_text(next(x for x in re.findall("<pre>(.*?)</pre>", html, re.S) if "worker.submit" in x))
 subprocess.run([exe, "check", "main.nx"], cwd=project, check=True)
 assert subprocess.check_output([exe, "run", "main.nx", "--workers", "2"], cwd=project, text=True).strip() == "42"
-for number, snippet in enumerate(re.findall(r"```nx\n(.*?)```", Path("docs/start.md").read_text(encoding="utf8"), re.S)):
-    (project / "main.nx").write_text(snippet)
-    result = subprocess.check_output([exe, "run"], cwd=project, text=True).strip()
-    assert result == ["Hello, Nexa!", "1\n4\n9"][number], result
+for guide, greeting in [("start.md", "Hello, Nexa!"), ("start-id.md", "Halo, Nexa!")]:
+    snippets = re.findall(r"```nx\n(.*?)```", (Path("docs") / guide).read_text(encoding="utf8"), re.S)
+    assert len(snippets) == 3, guide
+    for snippet, expected in zip(snippets, [greeting, "1\n4\n9", "42"]):
+        (project / "main.nx").write_text(snippet, encoding="utf8")
+        result = subprocess.check_output([exe, "run", "main.nx", "--workers", "2"], cwd=project, text=True).strip()
+        assert result == expected, (guide, result)
 env = os.environ.copy()
 env.pop("NEXA_TOKEN", None)
 registry = subprocess.Popen([exe, "registry", root / "live", "0"], stderr=subprocess.PIPE, text=True, env=env)
