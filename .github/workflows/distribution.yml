@@ -19,7 +19,7 @@ jobs:
   metadata:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -40,7 +40,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -81,7 +81,7 @@ jobs:
   winget:
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check WinGet availability
         shell: pwsh
         run: |
@@ -108,12 +108,13 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: Homebrew/actions/setup-homebrew@main
       - run: |
-          brew tap-new nexa4-id/nexa
+          # This temporary test tap needs no repository or initial commit.
+          brew tap-new --no-git nexa4-id/nexa
           cp Formula/nexa.rb "$(brew --repository nexa4-id/nexa)/Formula/"
           brew install nexa4-id/nexa/nexa
           brew test nexa4-id/nexa/nexa
