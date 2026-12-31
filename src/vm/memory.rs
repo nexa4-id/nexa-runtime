@@ -33,6 +33,9 @@ pub struct MemoryProfile {
     pub promoted_tasks: usize,
     pub peak_pending: usize,
     pub heap_sweeps: usize,
+    pub heap_minor: usize,
+    pub heap_major: usize,
+    pub promoted_roots: usize,
     pub released_roots: usize,
 }
 impl MemoryProfile {
@@ -181,30 +184,99 @@ fn worker_capture_omits_unused_tail_without_changing_slots() {
     assert_eq!(capture(&locals, &[I::Load(1)]).len(), 256);
 }
 
+// Young and mature roots are identified by frame slot, never by address.
+// An overwrite demotes its slot even if an allocator reuses the same pointer.
+// Values are immutable so there are no old-to-young mutations inside objects.
+#[derive(Default)]
+pub(super) struct Generations {
+    mature: Vec<u64>,
+    ticks: u8,
+    writes: u8,
+    age: u8,
+}
+impl Generations {
+    pub(super) fn store(&mut self, slot: usize, value: &Value) -> bool {
+        if let Some(bits) = self.mature.get_mut(slot / 64) {
+            *bits &= !(1u64 << (slot % 64));
+        }
+        if heap(value) {
+            self.writes += 1;
+        }
+        self.writes == 64
+    }
+    pub(super) fn back_edge(&mut self) -> bool {
+        self.ticks += 1;
+        self.ticks == 16
+    }
+    pub(super) fn collect(
+        &mut self,
+        code: &[I],
+        start: usize,
+        locals: &mut [Value],
+        mut profile: Option<&mut MemoryProfile>,
+    ) {
+        self.ticks = 0;
+        self.writes = 0;
+        if !matches!(code.last(), Some(I::Return)) || code.len() > 4096 {
+            return;
+        }
+        self.age = (self.age + 1) % 8;
+        let major = self.age == 0;
+        if let Some(p) = profile.as_deref_mut() {
+            if major {
+                p.heap_major += 1;
+            } else {
+                p.heap_minor += 1;
+            }
+        }
+        for (index, page) in locals.chunks_mut(64).enumerate() {
+            let prior = self.mature.get(index).copied().unwrap_or(0);
+            let mut mask = 0;
+            for (slot, value) in page.iter().enumerate() {
+                if heap(value) {
+                    mask |= 1u64 << slot;
+                }
+            }
+            let candidates = if major { mask } else { mask & !prior };
+            if candidates == 0 {
+                continue;
+            }
+            let dead = unreachable(code, start, index * 64, candidates);
+            let survivors = mask & !dead;
+            if self.mature.len() <= index {
+                self.mature.resize(index + 1, 0);
+            }
+            self.mature[index] = survivors;
+            if let Some(p) = profile.as_deref_mut() {
+                p.heap_sweeps += 1;
+                p.promoted_roots += (survivors & !prior).count_ones() as usize;
+                p.released_roots += dead.count_ones() as usize;
+            }
+            let mut bits = dead;
+            while bits != 0 {
+                page[bits.trailing_zeros() as usize] = Value::Int(0);
+                bits &= bits - 1;
+            }
+        }
+    }
+}
+fn heap(value: &Value) -> bool {
+    matches!(value, Value::Data(_) | Value::Text(_) | Value::Closure(..))
+}
+
 // At a loop header, follow both successors of every conditional. An assignment
 // kills the previous root on that path. Shared nested bytecode and debug hooks
 // can inspect locals, so retain every candidate that reaches them.
-pub(super) fn sweep_heap(
-    code: &[I],
-    start: usize,
-    locals: &mut [Value],
-    profile: Option<&mut MemoryProfile>,
-) {
-    if code.len() > 2048 || !matches!(code.last(), Some(I::Return)) {
-        return;
-    }
-    let mut dead = 0u64;
-    for (i, value) in locals.iter().take(64).enumerate() {
-        if matches!(value, Value::Data(_) | Value::Text(_) | Value::Closure(..)) {
-            dead |= 1 << i;
-        }
-    }
-    if dead == 0 {
-        return;
-    }
+fn unreachable(code: &[I], start: usize, base: usize, mut dead: u64) -> u64 {
     let mut seen = vec![0u64; code.len()];
     let mut paths = vec![(start, dead)];
-    let bit = |s: usize| if s < 64 { 1u64 << s } else { 0 };
+    let bit = |s: usize| {
+        if (base..base + 64).contains(&s) {
+            1u64 << (s - base)
+        } else {
+            0
+        }
+    };
     while let Some((mut pc, mut pending)) = paths.pop() {
         while let Some(op) = code.get(pc) {
             pending &= dead & !seen[pc];
@@ -239,12 +311,5 @@ pub(super) fn sweep_heap(
             pc += 1;
         }
     }
-    if let Some(p) = profile {
-        p.heap_sweeps += 1;
-        p.released_roots += dead.count_ones() as usize;
-    }
-    while dead != 0 {
-        locals[dead.trailing_zeros() as usize] = Value::Int(0);
-        dead &= dead - 1;
-    }
+    dead
 }

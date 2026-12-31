@@ -2,12 +2,14 @@ use nexa_runtime::{compiler, package, Vm};
 use std::{env, fs, io::Write, path::Path, process::ExitCode};
 mod aot;
 mod app;
+mod core_front;
 mod develop;
 mod devtools;
 mod formatter;
 mod jit;
 mod lsp;
 mod server;
+mod standalone;
 mod wasm;
 
 fn report(result: Result<(), String>) -> ExitCode {
@@ -34,10 +36,11 @@ fn main() -> ExitCode {
 nexa debug FILE --break 3,7
 nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --standalone [--target windows-x64|linux-x64|macos-x64]]
 nexa db FILE SQL [JSON_ARRAY]
 nexa sql postgres|mysql SQL [JSON_ARRAY]
 nexa http URL [JSON_BODY]
+nexa core FILE | nexa core --bootstrap
 nexa bootstrap COMPILER.nx INPUT.nx --output FILE.wasm
 nexa fmt [FILE] [--check]
 nexa test [FILE] [--strict]
@@ -65,6 +68,7 @@ nexa list | verify | update | remove NAME"
     match command.as_str() {
         "debug" => return report(develop::debug(args.collect())),
         "dev" => return report(develop::watch(args.collect())),
+        "core" => return report(core_front::run(args.collect())),
         "bootstrap" => return report(wasm::bootstrap(args.collect())),
         "http" => {
             return report((|| {
@@ -162,6 +166,7 @@ nexa list | verify | update | remove NAME"
     let mut jit_app = false;
     let mut native = false;
     let mut object = false;
+    let mut standalone = false;
     let mut target = None;
     let mut bench_jit = false;
     let mut strict = false;
@@ -189,6 +194,10 @@ nexa list | verify | update | remove NAME"
         }
         if command == "build" && flag == "--jit" {
             jit_app = true;
+            continue;
+        }
+        if command == "build" && flag == "--standalone" {
+            standalone = true;
             continue;
         }
         if command == "build" && flag == "--object" {
@@ -256,6 +265,17 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if standalone {
+            if object || native || wasm || jit_app || strict {
+                return Err("use --standalone as a separate Core build".into());
+            }
+            let source = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            return standalone::build(
+                &core_front::compile(&source)?,
+                target.as_deref(),
+                output.as_deref().ok_or("expected --output")?,
+            );
+        }
         if object && (wasm || jit_app || native) {
             return Err("--object requires a separate build".into());
         }
@@ -347,8 +367,8 @@ nexa list | verify | update | remove NAME"
                         p.survivors(),p.task_sweeps,p.reclaimed_tasks
                     );
                     eprintln!(
-                        "heap_sweeps={} released_roots={}",
-                        p.heap_sweeps, p.released_roots
+                        "heap_sweeps={} released_roots={} heap_minor={} heap_major={} promoted_roots={}",
+                        p.heap_sweeps, p.released_roots,p.heap_minor,p.heap_major,p.promoted_roots
                     );
                     let [text, data, closures] = p.live_by_kind();
                     eprintln!("tasks minor={} major={} promoted={} peak_pending={} live_text={text} live_data={data} live_closures={closures}",p.minor_collections,p.major_collections,p.promoted_tasks,p.peak_pending);

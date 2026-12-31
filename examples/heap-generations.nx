@@ -1,0 +1,13 @@
+fn main() {
+    let saved = ["persistent",42];
+    let alias = saved;
+    let i = 0;
+    while (i < 256) {
+        let record = [i,i+1];
+        let message = "row " + str(i);
+        if (i == 80) { saved = ["updated",9]; }
+        i = i+1;
+    }
+    print(alias[1]);
+    print(saved[1]);
+}

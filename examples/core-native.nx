@@ -1,0 +1,20 @@
+fn scale(x,y) { return x*y; }
+fn fib(n) {
+    if (n<2) { return n; }
+    return fib(n-1)+fib(n-2);
+}
+fn main() {
+    let i=0;
+    let sum=0;
+    while (i<8) {
+        i=i+1;
+        if (i==3) { continue; }
+        sum=sum+scale(i,2);
+    }
+    print(sum);
+    print(fib(10));
+    print(10+(9+(8+(7+(6+scale(5,4))))));
+    print(-37/4);
+    print(12/(-1));
+    print(-9223372036854775807-1);
+}

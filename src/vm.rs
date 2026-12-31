@@ -268,7 +268,7 @@ impl Vm {
         let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
-        let mut heap_tick = 0u8;
+        let mut heap = memory::Generations::default();
         let mut loop_cache = trace::LoopCache::default();
         let direct_fields = tasks.profile.is_none() && !functions.entries.contains_key("get");
         let floor = tasks.next;
@@ -379,7 +379,11 @@ impl Vm {
                     if *slot >= locals.len() {
                         locals.resize(slot + 1, Value::Int(0));
                     }
+                    let due = heap.store(*slot, &value);
                     locals[*slot] = value;
+                    if due {
+                        heap.collect(code, pc + 1, locals, tasks.profile.as_mut());
+                    }
                 }
                 Instruction::Add
                 | Instruction::Sub
@@ -407,9 +411,8 @@ impl Vm {
                 }
                 Instruction::Jump(target) => {
                     if *target < pc {
-                        heap_tick = (heap_tick + 1) % 16;
-                        if heap_tick == 0 {
-                            memory::sweep_heap(code, *target, locals, tasks.profile.as_mut());
+                        if heap.back_edge() {
+                            heap.collect(code, *target, locals, tasks.profile.as_mut());
                         }
                         if back_edge != pc {
                             back_edge = pc;

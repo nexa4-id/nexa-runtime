@@ -26,6 +26,12 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --release
+      - run: cargo run --locked --release -- core --bootstrap
+      - if: runner.os == 'macOS'
+        run: |
+          target/release/nexa build examples/core-native.nx --standalone --target macos-x64 --output target/core-mac
+          otool -hv target/core-mac
+          otool -l target/core-mac | grep LC_UNIXTHREAD
       - if: runner.os == 'Linux'
         run: |
           node --check editors/vscode/extension.js

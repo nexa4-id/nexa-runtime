@@ -81,3 +81,22 @@ fn loop_sweep_preserves_aliases_and_roots_on_exit_paths() {
     assert!(p.heap_sweeps >= 1 && p.released_roots >= 2);
     assert_eq!(p.survivors(), 0);
 }
+
+#[test]
+fn generations_trace_across_pages_and_demote_changed_slots() {
+    let mut src = String::from("fn main(){let anchor=[42];");
+    for i in 0..80 {
+        src += &format!("let discarded{i}=[{i}];");
+    }
+    src+="let changing=[0];let i=0;while(i<150){if(i==40){changing=[9];}i=i+1;}print(anchor[0]);print(changing[0]);}";
+    let mut vm = Vm::new(1).unwrap();
+    vm.enable_profile();
+    assert_eq!(
+        vm.run(&compiler::compile(&src).unwrap()).unwrap(),
+        ["42", "9"]
+    );
+    let p = vm.take_profile().unwrap();
+    assert!(
+        p.heap_major > 0 && p.heap_minor >= 7 && p.promoted_roots >= 3 && p.released_roots >= 80
+    );
+}
