@@ -1,5 +1,7 @@
 """Cold process times including startup, parsing and output. Run from repository root."""
 import csv
+import os
+import platform
 import pathlib
 import shutil
 import statistics
@@ -24,7 +26,7 @@ paths = {}
 for ext, text in sources.items():
     paths[ext] = root / ("work." + ext)
     paths[ext].write_text(text, encoding="utf8")
-nexa = pathlib.Path("target/release/nexa" + suffix)
+nexa = pathlib.Path(os.environ.get("NEXA_BENCH_BIN", "target/release/nexa" + suffix)).resolve()
 commands = {mode: [nexa, mode, paths["nx"], "--workers","1"] for mode in ["run","jit"]}
 commands["jit"].append("--stats")
 if not only_go:
@@ -66,5 +68,28 @@ with (root/("go-only.csv" if only_go else "samples.csv")).open("w",newline="") a
             if n>=2:
                 times[name].append(elapsed)
                 writer.writerow([n-1,name,elapsed,x])
-for name,rows in times.items():
-    print(name,round(statistics.median(rows),4),"ms")
+def version(*cmd):
+    return subprocess.check_output(cmd, text=True, timeout=20).splitlines()[0]
+
+labels = {"run":"Nexa VM", "jit":"Nexa JIT", "aot":"Nexa native", "python":"Python",
+          "node":"JavaScript / Node.js", "go":"Go", "rust":"Rust"}
+report = ["## Nexa process benchmark", "",
+          f"{platform.system()} {platform.machine()} · one million integer iterations · checked result {x}",
+          "", "Median of nine fresh processes after two discarded runs. Includes startup and output. "
+          "Compilation of standalone executables is excluded. Nexa VM and JIT parse source each run.",
+          "", "| Runtime | Median ms | Min ms | Max ms |", "|---|---:|---:|---:|"]
+for name, rows in times.items():
+    report.append(f"| {labels[name]} | {statistics.median(rows):.3f} | {min(rows):.3f} | {max(rows):.3f} |")
+report.extend(["", f"Python {platform.python_version()}"])
+for name, cmd in [("node", ["node","--version"]), ("rust", ["rustc","-V"]), ("go", ["go","version"])]:
+    if name in times:
+        report.append(f"- {name}: {version(*cmd)}")
+    elif not only_go:
+        report.append(f"- {name}: unavailable")
+report.append("\nRun with `python benchmarks/engines.py --require-all` on the same machine for complete comparisons.")
+text = "\n".join(report) + "\n"
+print(text)
+(root / ("go-only.md" if only_go else "report.md")).write_text(text, encoding="utf8")
+if os.environ.get("GITHUB_STEP_SUMMARY"):
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as summary:
+        summary.write(text)

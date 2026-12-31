@@ -1,0 +1,7 @@
+fn main() {
+    let width = 6;
+    let area_1 = width * 7;
+    width = width + 1; // area_1 retains the original product
+    print(area_1);
+    print(-area_1 / width);
+}

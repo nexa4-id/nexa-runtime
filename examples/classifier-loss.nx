@@ -1,0 +1,6 @@
+fn main() {
+    let logits = std.ai.dense([[1,0],[0,1]], [[2,0],[0,2]], [0,0]);
+    let batch = std.ai.cross_entropy(logits, [0,1]);
+    print(batch.loss);
+    print(batch.gradient);
+}

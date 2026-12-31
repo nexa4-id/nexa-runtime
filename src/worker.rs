@@ -1,6 +1,5 @@
 use crossbeam_channel as queue;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
@@ -26,7 +25,7 @@ impl std::fmt::Display for WorkerError {
 impl std::error::Error for WorkerError {}
 pub struct TaskHandle<R>(Completion<R>);
 enum Completion<R> {
-    Queued(mpsc::Receiver<Result<R, WorkerError>>),
+    Queued(queue::Receiver<Result<R, WorkerError>>),
     Inline(Result<R, WorkerError>),
 }
 impl<R> TaskHandle<R> {
@@ -73,12 +72,30 @@ impl WorkerPool {
         }
         Ok(Self { sender, threads })
     }
+    // VM submissions have a single producer. When the queue is saturated,
+    // let that producer compute the new task without allocating a channel.
+    // Nested VM jobs already run inline. Public submit stays asynchronous.
+    pub(crate) fn submit_vm<F, R>(&self, task: F) -> Result<TaskHandle<R>, WorkerError>
+    where
+        F: FnOnce() -> Result<R, WorkerError> + Send + 'static,
+        R: Send + 'static,
+    {
+        if self.sender.is_full() {
+            let result =
+                catch_unwind(AssertUnwindSafe(task)).unwrap_or(Err(WorkerError::TaskPanicked));
+            Ok(TaskHandle::ready(result))
+        } else {
+            self.submit(task)
+        }
+    }
     pub fn submit<F, R>(&self, task: F) -> Result<TaskHandle<R>, WorkerError>
     where
         F: FnOnce() -> Result<R, WorkerError> + Send + 'static,
         R: Send + 'static,
     {
-        let (sender, receiver) = mpsc::channel();
+        // Each job produces exactly one result. A one-slot channel never waits
+        // for the handle owner and avoids allocating an unbounded queue block.
+        let (sender, receiver) = queue::bounded(1);
         let job = Box::new(move || {
             let result =
                 catch_unwind(AssertUnwindSafe(task)).unwrap_or(Err(WorkerError::TaskPanicked));
@@ -126,6 +143,23 @@ mod tests {
             Err(WorkerError::TaskPanicked)
         );
         assert_eq!(pool.execute(|| 7).unwrap(), 7);
+    }
+    #[test]
+    fn saturated_vm_queue_runs_on_producer_and_preserves_errors() {
+        let pool = WorkerPool::create(1, Some(1)).unwrap();
+        let (send, recv) = queue::bounded(1);
+        let held = pool.submit(move || Ok(recv.recv().unwrap())).unwrap();
+        let waiting = pool.submit(|| Ok(7)).unwrap();
+        let caller = thread::current().id();
+        let task = pool.submit_vm(move || Ok(thread::current().id())).unwrap();
+        let failed = pool
+            .submit_vm(|| -> Result<(), WorkerError> { panic!("test") })
+            .unwrap();
+        send.send(42).unwrap();
+        assert_eq!(task.wait().unwrap(), caller);
+        assert_eq!(failed.wait(), Err(WorkerError::TaskPanicked));
+        assert_eq!(held.wait(), Ok(42));
+        assert_eq!(waiting.wait(), Ok(7));
     }
     #[test]
     fn zero_workers_rejected() {

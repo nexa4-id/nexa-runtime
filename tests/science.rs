@@ -57,3 +57,30 @@ fn autodiff_shared_inputs() {
         assert!(eval(bad).is_err());
     }
 }
+
+#[test]
+fn mse_columns_match_scalar_with_tails() {
+    for n in 1..=35 {
+        let row: Vec<_> = (1..=n).collect();
+        let zeros = vec![0; n];
+        let expr = format!("std.ai.mse_gradient([{row:?}],{zeros:?},[2])");
+        assert_eq!(
+            eval(&expr).unwrap(),
+            row.iter().map(|x| -4.0 * *x as f64).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn batch_cross_entropy() {
+    let call = "std.ai.cross_entropy([[10000,10000],[-1000,1000]],[1,0])";
+    let result = eval(&format!("[{call}.loss,{call}.gradient[0][0],{call}.gradient[0][1],{call}.gradient[1][0],{call}.gradient[1][1]]")).unwrap();
+    assert!((result[0] - (2000.0 + std::f64::consts::LN_2) / 2.0).abs() < 1e-12);
+    assert_eq!(&result[1..], &[0.25, -0.25, -0.5, 0.5]);
+    for labels in ["[]", "[2]", "[-1]", "[0.1]", "[true]", "[1,0]"] {
+        assert!(eval(&format!(
+            "std.ai.cross_entropy([[1,2]],{labels}).gradient[0]"
+        ))
+        .is_err());
+    }
+}

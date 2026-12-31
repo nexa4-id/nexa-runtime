@@ -531,7 +531,7 @@ impl Vm {
                         }
                     };
                     let handle = match pool {
-                        Some(p) => p.submit(job).map_err(|error| error.to_string())?,
+                        Some(p) => p.submit_vm(job).map_err(|error| error.to_string())?,
                         None => TaskHandle::ready(job()),
                     };
                     stack.push(Value::Task(tasks.insert(handle)?));

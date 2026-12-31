@@ -55,6 +55,15 @@ for expression in ["9223372036854775807+x","(-9223372036854775807-1)-x","9223372
     src.write_text("fn f(x){return "+expression+";} fn main(){print(f(1));}")
     p=wasm(src)
     assert p.returncode!=0 and "RuntimeError" in p.stderr,p
+example = Path("examples/bootstrap-locals.nx")
+p = wasm(example, True)
+assert p.returncode == 0 and p.stdout.strip() == cli("run", example) == "42\n-6", p
+for bad in ["let a=a;", "let a=1;let a=2;", "a=1;", "let true=1;",
+            "let a=2;print(1/(a-2));", "let x=9223372036854775807;x=x+1;"]:
+    src.write_text("fn main(){" + bad + "}")
+    out = work / (uuid.uuid4().hex + ".wasm")
+    cli("bootstrap", "compiler/bootstrap.nx", src, "--output", out, success=False)
+    assert not out.exists()
 src.write_text("fn main(){print(5+);}")
 cli("bootstrap","compiler/bootstrap.nx",src,"--output",work/"bad.wasm",success=False)
 assert not (work/"bad.wasm").exists()
