@@ -104,3 +104,60 @@ fn nested_local_files_and_two_packages() {
     cli(d, &["install"], true);
     cli(d, &["verify"], true);
 }
+
+#[test]
+fn offline_templates_are_runnable() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path();
+    let list = cli(d, &["new", "--list"], true);
+    assert_eq!(list, cli(d, &["learn"], true));
+    for (name, expected) in [
+        ("hello", "HELLO, NEXA!"),
+        ("backend", "36"),
+        ("automation", "new-order\nready-to-ship\ndelivered"),
+        ("parallel", "7.75"),
+        ("ai", "0.126928"),
+    ] {
+        assert!(list.contains(name));
+        let lesson = cli(d, &["learn", name], true);
+        assert!(lesson.contains("fn main()"));
+        assert!(!d.join("demo").exists());
+        cli(d, &["new", name, "--template", name], true);
+        let app = d.join(name);
+        cli(&app, &["check"], true);
+        cli(&app, &["verify"], true);
+        let output = cli(&app, &["run", "--workers", "2"], true);
+        if name == "ai" {
+            assert!(output.starts_with(expected), "{output}");
+        } else {
+            assert_eq!(output.replace("\r\n", "\n"), expected);
+        }
+        if name == "backend" {
+            fs::write(app.join("order.json"), r#"{"price":7,"quantity":4}"#).unwrap();
+            assert_eq!(cli(&app, &["run", "--input", "order.json"], true), "28");
+        }
+    }
+}
+
+#[test]
+fn new_requires_a_fresh_directory_and_valid_template() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path();
+    for args in [
+        vec!["new"],
+        vec!["new", "--template"],
+        vec!["new", "bad", "--template", "missing"],
+        vec!["new", "bad", "--wrong", "ai"],
+        vec!["learn", "missing"],
+    ] {
+        cli(d, &args, false);
+    }
+    assert_eq!(fs::read_dir(d).unwrap().count(), 0);
+    cli(d, &["new", "demo"], true);
+    let main = d.join("demo/main.nx");
+    fs::write(&main, "keep me").unwrap();
+    cli(d, &["new", "demo", "--template", "backend"], false);
+    assert_eq!(fs::read_to_string(main).unwrap(), "keep me");
+    cli(d, &["new", "--template", "parallel", "nested/my app"], true);
+    assert_eq!(cli(&d.join("nested/my app"), &["run"], true), "7.75");
+}

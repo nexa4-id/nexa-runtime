@@ -1,0 +1,10 @@
+// Normalize a batch of labels before exporting them.
+fn main() {
+    let labels = ["  New Order ", "Ready To Ship", " Delivered "];
+    let i = 0;
+    while (i < len(labels)) {
+        let label = std.text.lower(std.text.trim(labels[i]));
+        print(std.text.replace(label, " ", "-"));
+        i = i + 1;
+    }
+}

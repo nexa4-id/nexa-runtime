@@ -1,0 +1,3 @@
+fn main() {
+    print(std.text.upper("Hello, Nexa!"));
+}

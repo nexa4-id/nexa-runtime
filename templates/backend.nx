@@ -1,0 +1,8 @@
+// POST a JSON object with price and quantity to /run.
+fn main() {
+    let order = input();
+    if (std.json.stringify(order) == "null") {
+        order = std.json.parse("{\"price\":12,\"quantity\":3}");
+    }
+    print(order["price"] * order["quantity"]);
+}

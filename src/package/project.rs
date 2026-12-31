@@ -118,12 +118,11 @@ pub(super) fn resolve(
     Ok(())
 }
 
-fn init(dir: &Path, library: bool) -> Result<String, String> {
+pub(super) fn init(dir: &Path, entry: &str, source: &str) -> Result<String, String> {
     if !dir.exists() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let dir = dir.canonicalize().map_err(|e| e.to_string())?;
-    let entry = if library { "lib.nx" } else { "main.nx" };
     for name in [MANIFEST, LOCK, entry] {
         let path = dir.join(name);
         if path.exists() || path.is_symlink() {
@@ -143,14 +142,7 @@ fn init(dir: &Path, library: bool) -> Result<String, String> {
         dependencies: BTreeMap::new(),
     };
     fs::File::create_new(dir.join(entry))
-        .and_then(|mut f| {
-            if library {
-                return f.write_all(
-                    b"/// Return the input unchanged.\nfn identity(value) { return value; }\n",
-                );
-            }
-            f.write_all(b"fn main() {\n    print(std.text.upper(\"Hello, Nexa!\"));\n}\n")
-        })
+        .and_then(|mut f| f.write_all(source.as_bytes()))
         .map_err(|e| e.to_string())?;
     save(&dir.join(MANIFEST), &p)?;
     save(&dir.join(LOCK), &Lock::new())?;
@@ -187,6 +179,9 @@ fn cache(root: &Path, pin: &Pin, src: &str) -> Result<(), String> {
     Ok(())
 }
 pub fn command(cmd: &str, args: &[String]) -> Result<String, String> {
+    if matches!(cmd, "new" | "learn") {
+        return super::templates::command(cmd, args);
+    }
     if cmd == "registry" {
         return registry::serve(args);
     }
@@ -197,9 +192,18 @@ pub fn command(cmd: &str, args: &[String]) -> Result<String, String> {
         if rest.len() > 1 {
             return Err("init [--lib] [DIRECTORY]".into());
         }
+        let (entry, source) = if library {
+            (
+                "lib.nx",
+                "/// Return the input unchanged.\nfn identity(value) { return value; }\n",
+            )
+        } else {
+            ("main.nx", super::templates::HELLO)
+        };
         return init(
             &root.join(rest.first().map_or(".", String::as_str)),
-            library,
+            entry,
+            source,
         );
     }
     if let ("install", [module, id]) = (cmd, args) {

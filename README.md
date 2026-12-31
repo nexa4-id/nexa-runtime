@@ -1,6 +1,6 @@
 # Nexa Runtime 0.24.0-alpha.1
 
-[0.25 development preview and benchmark data](docs/development-0.25.md) · [Classifier example](examples/classifier-loss.nx)
+[Project templates / Template proyek](docs/templates.md) · [0.25 development preview and benchmark data](docs/development-0.25.md) · [Classifier example](examples/classifier-loss.nx)
 
 **Try parallel tasks** · [Two-channel signal energy](examples/parallel-energy.nx) runs on the public alpha. Follow the [English and Indonesian exercise](site/starter/README.md) to change an input and check the result. See [VM benchmark results](docs/numeric-vm.md) for the development build.
 
