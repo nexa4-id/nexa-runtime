@@ -75,6 +75,8 @@ def main():
         for path in ("academy/README.md", "site/starter/README.md", "benchmarks/numeric_vm.py",
                      "benchmarks/engines.py", "benchmarks/queued_results.py",
                      "benchmarks/runtime_026.py", "docs/measurements/windows-runtime-026.csv",
+                     "docs/measurements/windows-engines-026.csv",
+                     "docs/measurements/windows-calls-026.csv",
                      "docs/measurements/windows-queued-results.csv",
                      "docs/measurements/windows-engines-025.csv",
                      "docs/measurements/windows-x64-numeric-vm.csv"):

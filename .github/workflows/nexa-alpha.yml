@@ -91,6 +91,7 @@ jobs:
       - run: python3 tools/test_24.py target/release/nexa
       - run: node tools/test_learn.cjs
       - run: python3 benchmarks/engines.py --require-all
+      - run: python3 benchmarks/engines.py --calls --require-all
       - run: python3 benchmarks/invoices.py
       - uses: actions/upload-artifact@v4
         with:
@@ -99,6 +100,9 @@ jobs:
             target/engines/samples.csv
             target/engines/report.md
             target/engines/work.*
+            target/engine-calls/samples.csv
+            target/engine-calls/report.md
+            target/engine-calls/work.*
             target/invoices.csv
 
   cross-linux:

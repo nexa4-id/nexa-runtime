@@ -62,9 +62,12 @@ fn final_slot_is_in_bounds() {
 }
 
 #[test]
-fn default_is_scalar() {
+fn automatic_with_scalar_override() {
     let code = compiler::compile(include_str!("../examples/simd.nx")).unwrap();
     let mut vm = Vm::with_jit(1).unwrap();
     assert_eq!(vm.run(&code).unwrap(), ["10.5"]);
-    assert_eq!(vm.jit_stats().simd_pairs, 0);
+    assert_eq!(vm.jit_stats().simd_pairs, usize::from(cfg!(nexa_native)));
+    let mut scalar = Vm::with_jit_options(1, None, false).unwrap();
+    assert_eq!(scalar.run(&code).unwrap(), ["10.5"]);
+    assert_eq!(scalar.jit_stats().simd_pairs, 0);
 }

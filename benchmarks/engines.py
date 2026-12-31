@@ -12,7 +12,8 @@ import uuid
 import atexit
 
 only_go = "--only-go" in sys.argv
-root = pathlib.Path("target/engines")
+calls = "--calls" in sys.argv
+root = pathlib.Path("target/engine-calls" if calls else "target/engines")
 root.mkdir(exist_ok=True, parents=True)
 suffix = ".exe" if sys.platform == "win32" else ""
 sources = {
@@ -22,6 +23,35 @@ sources = {
     "rs": 'fn main(){let mut x=7i64;let mut i=0;while i<1000000{x=x*3+1;if x>=1000003{x-=1000003;}if x>=1000003{x-=1000003;}i+=1;}println!("{x}");}',
     "go": 'package main\nimport "fmt"\nfunc main(){var x int64=7; i:=0;for i<1000000{x=x*3+1;if x>=1000003{x-=1000003};if x>=1000003{x-=1000003};i++};fmt.Println(x)}'
 }
+iterations = 100_000 if calls else 1_000_000
+if calls:
+    # Keep the same recurrence while exercising an arithmetic helper inside a call.
+    sources = {
+        "nx": """fn scale(a,b){return a*b;}
+fn step(x,y){return scale(x,3)+y;}
+fn main(){let i=0;let x=7;while(i<100000){x=step(x,1);if(x>=1000003){x=x-1000003;}if(x>=1000003){x=x-1000003;}i=i+1;}print(x);}""",
+        "py": """def scale(a,b):return a*b
+def step(x,y):return scale(x,3)+y
+x=7
+i=0
+while i<100000:
+ x=step(x,1)
+ if x>=1000003:x-=1000003
+ if x>=1000003:x-=1000003
+ i+=1
+print(x)""",
+        "js": """function scale(a,b){return a*b}
+function step(x,y){return scale(x,3)+y}
+let x=7,i=0;while(i<100000){x=step(x,1);if(x>=1000003)x-=1000003;if(x>=1000003)x-=1000003;i++}console.log(x)""",
+        "rs": """fn scale(a:i64,b:i64)->i64{a*b}
+fn step(x:i64,y:i64)->i64{scale(x,3)+y}
+fn main(){let mut x=7i64;let mut i=0;while i<100000{x=step(x,1);if x>=1000003{x-=1000003;}if x>=1000003{x-=1000003;}i+=1;}println!("{x}");}""",
+        "go": """package main
+import "fmt"
+func scale(a,b int64)int64{return a*b}
+func step(x,y int64)int64{return scale(x,3)+y}
+func main(){var x int64=7; i:=0;for i<100000{x=step(x,1);if x>=1000003{x-=1000003};if x>=1000003{x-=1000003};i++};fmt.Println(x)}"""
+    }
 paths = {}
 for ext, text in sources.items():
     paths[ext] = root / ("work." + ext)
@@ -50,7 +80,7 @@ for name, build in [("rust", ["rustc","-O",paths["rs"],"-o"]),("go",["go","build
 if only_go:
     commands={"go": commands["go"]}
 x = 7
-for _ in range(1000000):
+for _ in range(iterations):
     x = (x*3+1)%1000003
 times = {key: [] for key in commands}
 with (root/("go-only.csv" if only_go else "samples.csv")).open("w",newline="") as stream:
@@ -63,7 +93,8 @@ with (root/("go-only.csv" if only_go else "samples.csv")).open("w",newline="") a
             start=time.perf_counter_ns()
             p=subprocess.run(commands[name],check=True,capture_output=True,text=True,timeout=60)
             elapsed=(time.perf_counter_ns()-start)/1e6
-            if p.stdout.strip()!=str(x) or (name=="jit" and "completed=1 " not in p.stderr):
+            marker = f"functions={iterations} " if calls else "completed=1 "
+            if p.stdout.strip()!=str(x) or (name=="jit" and marker not in p.stderr):
                 raise RuntimeError((name,p.stdout,p.stderr))
             if n>=2:
                 times[name].append(elapsed)
@@ -74,7 +105,7 @@ def version(*cmd):
 labels = {"run":"Nexa VM", "jit":"Nexa JIT", "aot":"Nexa native", "python":"Python",
           "node":"JavaScript / Node.js", "go":"Go", "rust":"Rust"}
 report = ["## Nexa process benchmark", "",
-          f"{platform.system()} {platform.machine()} · one million integer iterations · checked result {x}",
+          f"{platform.system()} {platform.machine()} · {iterations:,} integer iterations ({'nested calls' if calls else 'loop'}) · checked result {x}",
           "", "Median of nine fresh processes after two discarded runs. Includes startup and output. "
           "Compilation of standalone executables is excluded. Nexa VM and JIT parse source each run.",
           "", "| Runtime | Median ms | Min ms | Max ms |", "|---|---:|---:|---:|"]
@@ -86,7 +117,8 @@ for name, cmd in [("node", ["node","--version"]), ("rust", ["rustc","-V"]), ("go
         report.append(f"- {name}: {version(*cmd)}")
     elif not only_go:
         report.append(f"- {name}: unavailable")
-report.append("\nRun with `python benchmarks/engines.py --require-all` on the same machine for complete comparisons.")
+mode = " --calls" if calls else ""
+report.append(f"\nRun with `python benchmarks/engines.py{mode} --require-all` on the same machine for complete comparisons.")
 text = "\n".join(report) + "\n"
 print(text)
 (root / ("go-only.md" if only_go else "report.md")).write_text(text, encoding="utf8")

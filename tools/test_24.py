@@ -73,6 +73,26 @@ for statements in [
     src.write_text("fn main(){"+statements+"}")
     p = wasm(src, True)
     assert p.returncode == 0 and p.stdout.strip() == cli("run", src), (statements,p)
+for program in [
+    Path("examples/bootstrap-functions.nx").read_text(),
+    "fn answer(){return 42;} fn main(){while(0){print(1/0);}print(answer());}",
+    "fn sub(a,b){return a-b;}fn main(){let i=3;while(i){if(i==2){let i=6;print(i);}i=sub(i,1);}print(i);}",
+    "fn div(a,b){return a/b;}fn main(){if(0){print(div(4,0));}print(div(6,3));}",
+]:
+    src.write_text(program)
+    p = wasm(src, True)
+    assert p.returncode == 0 and p.stdout.strip() == cli("run", src), (program,p)
+for program in [
+    "fn f(x){return x;}fn main(){print(f());}",
+    "fn f(x,x){return x;}fn main(){}",
+    "fn f(x){return x+1;}fn main(){print(f(9223372036854775807));}",
+    "fn main(){let i=2;while(i){i=i-1;print(1/i);}}",
+    "fn main(){while(1){}}",
+]:
+    src.write_text(program)
+    out = work / (uuid.uuid4().hex + ".wasm")
+    cli("bootstrap", "compiler/bootstrap.nx", src, "--output", out, success=False)
+    assert not out.exists()
 for bad in ["if(0){print(missing);}", "if(1){let x=1;}print(x);",
             "if(1){print(3/0);}", "if(0){}else{print(9223372036854775807+1);}",
             "if(1){"*9+"print(0);"+"}"*9, "if(1){let n=0;let n=1;}",

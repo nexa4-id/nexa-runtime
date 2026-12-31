@@ -1,4 +1,4 @@
-// Nexa stage 1. Compile integer locals, branches and print statements to WebAssembly.
+// Nexa stage 1. Compile integer functions, loops and branches to WebAssembly.
 struct Word { next: int, text: string }
 struct Binding { slot: int, value: int }
 struct Expr { next: int, value: int, bytes: array<int> }
@@ -64,6 +64,39 @@ fn constant(n) {
     return append(out, n);
 }
 
+struct Helper { index, params, start }
+
+fn reserved(name) {
+    return std.text.contains(" fn let print worker submit wait if else while return break continue true false ", " " + name + " ");
+}
+
+// Helper bodies are pure arithmetic on their parameters. Emit an actual
+// Wasm call and independently check the concrete path for integer errors.
+fn call_helper(s, word, env, active, depth) {
+    let key = "#" + word.text;
+    if (std.map.has(env, key) == false) { throw "unknown function"; }
+    let helper = get(env, key);
+    let i = expect(s, word.next, "(");
+    let args = map();
+    let bytes = [];
+    let n = 0;
+    while (n < len(helper.params)) {
+        if (n > 0) { i = expect(s, i, ","); }
+        let arg = parse(s, i, 1, depth + 1, env, active);
+        i = arg.next;
+        args = put(args, helper.params[n], Binding(n,arg.value));
+        bytes = join_bytes(bytes, arg.bytes);
+        n = n + 1;
+    }
+    i = expect(s, i, ")");
+    let value = 0;
+    if (active) {
+        let evaluated = parse(s, helper.start, 1, 0, args, true);
+        value = evaluated.value;
+    }
+    return Expr(i, value, join_bytes(bytes, [16,helper.index]));
+}
+
 fn parse(s, start, minimum, depth, env, active) {
     if (depth > 12) { throw "expression too deep"; }
     let i = skip(s, start);
@@ -84,9 +117,13 @@ fn parse(s, start, minimum, depth, env, active) {
         }
         if (begin == i) {
             let word = identifier(s, i);
-            if (std.map.has(env, word.text) == false) { throw "unknown local"; }
-            let binding = get(env, word.text);
-            left = Expr(word.next, binding.value, [32,binding.slot]);
+            if (read_char(s, skip(s, word.next)) == "(") {
+                left = call_helper(s, word, env, active, depth);
+            } else {
+                if (std.map.has(env, word.text) == false) { throw "unknown local"; }
+                let binding = get(env, word.text);
+                left = Expr(word.next, binding.value, [32,binding.slot]);
+            }
         } else {
             let n = std.convert.int(std.text.slice(s, begin, i));
             left = Expr(i, n, constant(n));
@@ -192,6 +229,37 @@ fn branch(s, start, env, count, active, depth) {
     return Block(i, result, peak, append(bytes, 11));
 }
 
+// Check each live iteration, emitting only one block/loop pair.
+fn repetition(s, start, env, count, active, depth) {
+    if (depth > 8) { throw "loop nesting too deep"; }
+    if (std.map.has(env, "#loop")) { throw "nested loops unsupported"; }
+    let at = expect(s, start, "(");
+    let test = condition(s, at, env, active);
+    let live = false;
+    if (active) { live = test.taken; }
+    let result = statements(s, test.next, put(env,"#loop",true), count, live, depth);
+    let bytes = join_bytes([2,64,3,64], test.bytes);
+    bytes = join_bytes(join_bytes(bytes, [69,13,1]),result.bytes);
+    bytes = join_bytes(bytes, [12,0,11,11]);
+    let iterations = 0;
+    while (live) {
+        iterations = iterations + 1;
+        let keys = std.map.keys(env);
+        let k = 0;
+        while (k < len(keys)) {
+            env = put(env,keys[k],get(result.env, keys[k]));
+            k = k + 1;
+        }
+        test = condition(s, at, env, true);
+        live = test.taken;
+        if (live) {
+            if (iterations >= 256) { throw "loop budget exceeded"; }
+            result = statements(s, test.next, put(env,"#loop",true), count, true, depth);
+        }
+    }
+    return Block(result.next, env, result.count, bytes);
+}
+
 fn statements(s, start, incoming, first, active, depth) {
     let i = expect(s, start, "{");
     let body = [];
@@ -201,7 +269,13 @@ fn statements(s, start, incoming, first, active, depth) {
     while (read_char(s, skip(s, i)) != "}") {
         let command = identifier(s, i);
         i = command.next;
-        if (command.text == "if") {
+        if (command.text == "while") {
+            let repeat = repetition(s,i,env,count,active,depth+1);
+            i = repeat.next;
+            env = repeat.env;
+            count = repeat.count;
+            body = join_bytes(body,repeat.bytes);
+        } else if (command.text == "if") {
             let choice = branch(s, i, env, count, active, depth + 1);
             i = choice.next;
             count = choice.count;
@@ -220,7 +294,7 @@ fn statements(s, start, incoming, first, active, depth) {
                 let word = identifier(s, i);
                 i = word.next;
                 name = word.text;
-                if (std.text.contains(" fn let print worker submit wait if else while return break continue true false ", " " + name + " ")) { throw "reserved name"; }
+                if (reserved(name)) { throw "reserved name"; }
                 if (std.map.has(env, name)) {
                     let previous = get(env, name);
                     if (previous.slot >= first) { throw "duplicate local"; }
@@ -261,26 +335,67 @@ fn statements(s, start, incoming, first, active, depth) {
 fn main() {
     let s = input();
     if (len(s) > 1024) { throw "source too long"; }
-    let i = expect(s, 0, "fn");
-    if (skip(s, i) == i) { throw "expected space after fn"; }
-    i = expect(s, i, "main");
-    i = expect(s, i, "(");
-    i = expect(s, i, ")");
-    let program = statements(s, i, map(), 0, true, 0);
+    let i = 0;
+    let env = map();
+    let types = [];
+    let bodies = [];
+    while (true) {
+        i = expect(s, i, "fn");
+        if (skip(s, i) == i) { throw "expected space after fn"; }
+        let name = identifier(s, i);
+        i = expect(s, name.next, "(");
+        if (name.text == "main") {
+            i = expect(s, i, ")");
+            break;
+        }
+        if (reserved(name.text)) { throw "reserved function"; }
+        if (len(types) >= 16) { throw "too many functions"; }
+        let key = "#" + name.text;
+        if (std.map.has(env,key)) { throw "duplicate function"; }
+        let params = [];
+        let locals = map();
+        if (read_char(s,skip(s,i)) != ")") {
+            while (true) {
+                let param = identifier(s,i);
+                if (reserved(param.text)) { throw "reserved parameter"; }
+                if (std.map.has(locals,param.text)) { throw "duplicate parameter"; }
+                if (len(params) >= 2) { throw "too many parameters"; }
+                locals = put(locals,param.text,Binding(len(params),0));
+                params = append(params,param.text);
+                i = skip(s,param.next);
+                if (read_char(s,i) != ",") { break; }
+                i = i + 1;
+            }
+        }
+        i = expect(s,expect(s,i,")"),"{");
+        let keyword = identifier(s,i);
+        if (keyword.text != "return") { throw "expected return"; }
+        let expr = parse(s,keyword.next,1,0,locals,false);
+        i = expect(s,expect(s,expr.next,";"),"}");
+        env = put(env,key,Helper(len(types)+1,params,keyword.next));
+        types = append(types,1+len(params));
+        let compiled = append(join_bytes([0],expr.bytes),11);
+        bodies = join_bytes(join_bytes(bodies,size_bytes(len(compiled))),compiled);
+    }
+    let program = statements(s, i, env, 0, true, 0);
     i = program.next;
     let count = program.count;
     let body = program.bytes;
     if (skip(s, i) != len(s)) { throw "unexpected trailing input"; }
 
     // Type table, env.print import, function and main export.
-    let header = [0,97,115,109,1,0,0,0, 1,9,2,96,1,126,0,96,0,1,126,
-        2,13,1,3,101,110,118,5,112,114,105,110,116,0,0,
-        3,2,1,1, 7,8,1,4,109,97,105,110,0,1];
+    let total = len(types)+1;
+    let header = [0,97,115,109,1,0,0,0, 1,20,4,96,1,126,0,96,0,1,126,
+        96,1,126,1,126,96,2,126,126,1,126,
+        2,13,1,3,101,110,118,5,112,114,105,110,116,0,0];
+    header = join_bytes(header,[3,total+1,total]);
+    header = join_bytes(header,append(types,1));
+    header = join_bytes(header,[7,8,1,4,109,97,105,110,0,total]);
     // A single group of i64 locals. Counts and indices fit in one byte.
     if (count == 0) { body = join_bytes([0], body); }
     else { body = join_bytes([1,count,126], body); }
     body = join_bytes(body, [66,0,11]);
-    let payload = join_bytes(join_bytes([1], size_bytes(len(body))), body);
+    let payload = join_bytes(join_bytes(join_bytes([total],bodies), size_bytes(len(body))), body);
     let code = join_bytes(join_bytes([10], size_bytes(len(payload))), payload);
     print(join_bytes(header, code));
 }

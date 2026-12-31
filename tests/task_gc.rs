@@ -44,3 +44,21 @@ fn main() {
     assert_eq!(vm.run(&compiler::compile(source).unwrap()).unwrap(), ["42"]);
     assert_eq!(vm.take_profile().unwrap().reclaimed_tasks, 2);
 }
+
+#[test]
+fn nursery_survivors_are_rechecked_during_major_collection() {
+    let code = compiler::compile(
+        r#"fn main(){
+        let anchor=async {42};let i=0;
+        while(i<520){let tmp=async {i};i=i+1;}
+        print(await {anchor});
+    }"#,
+    )
+    .unwrap();
+    let mut vm = Vm::new(1).unwrap();
+    vm.enable_profile();
+    assert_eq!(vm.run(&code).unwrap(), ["42"]);
+    let p = vm.take_profile().unwrap();
+    assert_eq!((p.minor_collections, p.major_collections), (7, 1));
+    assert!(p.promoted_tasks >= 8 && p.reclaimed_tasks >= 509 && p.peak_pending <= 79);
+}

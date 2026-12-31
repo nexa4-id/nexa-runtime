@@ -1,4 +1,4 @@
-# Nexa Runtime 0.26.0-dev.1
+# Nexa Runtime 0.26.0-dev.2
 
 [0.26 development notes and measurements](docs/development-0.26.md) · [Public alpha 0.25.0-alpha.1](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.25.0-alpha.1)
 
@@ -34,7 +34,7 @@ Start with the [language, scientific computing and HTTP guide](docs/alpha-0.14.m
 
 See [roadmap progress](docs/roadmap-progress.md) and [0.13 performance measurements](docs/performance-0.13.md).
 
-[NexaJIT](docs/performance.md) compiles eligible integer loops and numeric functions. With the experimental `--simd` option the compiler automatically pairs eligible independent float operations. Try `nexa jit examples/simd.nx --simd --stats` on Windows x64. Linux x64 and ARM64 backends await hardware verification. Read the [native compiler review](docs/native-safety.md) before enabling the JIT. Run `nexa jit examples/hot-loop.nx --bench --workers 1` for a measured example, or `nexa run examples/hot-loop.nx` to use the portable VM. Both print `500000500000`. Neither command requires Node.js.
+[NexaJIT](docs/performance.md) compiles eligible integer loops and numeric functions. The compiler automatically pairs eligible independent float operations. Use `--no-simd` for scalar execution. Try `nexa jit examples/simd.nx --stats` on Windows x64. Linux x64 and ARM64 backends await hardware verification. Read the [native compiler review](docs/native-safety.md) before enabling the JIT. Run `nexa jit examples/hot-loop.nx --bench --workers 1` for a measured example, or `nexa run examples/hot-loop.nx` to use the portable VM. Both print `500000500000`. Neither command requires Node.js.
 
 The [registry guide](docs/registry.md) covers publishing, installing from HTTPS, resolving version ranges, and generating API documentation. Try the bundled catalog with `nexa registry catalog/dist` and open [the local package explorer](http://127.0.0.1:7878/).
 

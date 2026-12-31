@@ -28,8 +28,24 @@ pub struct MemoryProfile {
     pub early_releases: usize,
     pub task_sweeps: usize,
     pub reclaimed_tasks: usize,
+    pub major_collections: usize,
+    pub minor_collections: usize,
+    pub promoted_tasks: usize,
+    pub peak_pending: usize,
 }
 impl MemoryProfile {
+    /// Counts of observed text, JSON and closure allocations still alive.
+    pub fn live_by_kind(&self) -> [usize; 3] {
+        let mut counts = [0; 3];
+        for probe in self.tracked.values().filter(|p| p.live()) {
+            counts[match probe {
+                Probe::Text(_) => 0,
+                Probe::Data(_) => 1,
+                Probe::Closure(_) => 2,
+            }] += 1;
+        }
+        counts
+    }
     pub fn survivors(&self) -> usize {
         self.tracked.values().filter(|p| p.live()).count()
     }
@@ -141,7 +157,9 @@ fn detects_retained_alias_and_collection() {
     p.observe(&other);
     drop(data);
     assert_eq!((p.observed, p.survivors()), (1, 1));
+    assert_eq!(p.live_by_kind(), [1, 0, 0]);
     drop(other);
+    assert_eq!(p.live_by_kind(), [0; 3]);
     assert_eq!(p.survivors(), 0);
 }
 

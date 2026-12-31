@@ -73,3 +73,23 @@ fn cache_validates_image() {
     assert_eq!(run(dir.path()).disk_rejects, 1);
     assert_eq!(run(&file).disk_rejects, 1);
 }
+
+#[test]
+fn nested_multi_argument_inlining_and_long_live_ranges() {
+    for arg in ["3", "2.5", "9223372036854775807"] {
+        let src=format!("fn diff(x,y){{let z=y-x;return z*x;}}fn mix(a,b){{return diff(b,a)+diff(a,b);}}fn f(x){{return mix(x,x+x)+x;}}fn main(){{print(f({arg}));}}");
+        let code = compiler::compile(&src).unwrap();
+        let mut jit = Vm::with_jit(1).unwrap();
+        assert_eq!(jit.run(&code), Vm::new(1).unwrap().run(&code));
+        if NATIVE && arg.len() < 5 {
+            assert_eq!(jit.jit_stats().functions, 1);
+        }
+    }
+    let src = format!(
+        "fn f(x){{return x{}-x;}}fn main(){{print(f(7));}}",
+        "+1".repeat(50)
+    );
+    let mut jit = Vm::with_jit(1).unwrap();
+    assert_eq!(jit.run(&compiler::compile(&src).unwrap()).unwrap(), ["50"]);
+    assert_eq!(jit.jit_stats().functions, usize::from(NATIVE));
+}
