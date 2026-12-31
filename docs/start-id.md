@@ -33,12 +33,15 @@ Untuk pemasangan per pengguna, jalankan `py -3 tools/install.py` di Windows atau
 
 ## Buat proyek
 
-Buka folder kerja yang bisa ditulis, kemudian jalankan dua perintah ini dalam sesi yang sama.
+Buka folder kerja yang bisa ditulis, kemudian jalankan perintah berikut dalam sesi yang sama.
 
 ```sh
 nexa init halo
 cd halo
+nexa run
 ```
+
+Proyek bawaan mencetak `HELLO, NEXA!`. Jika folder `halo` sudah ada, gunakan nama baru untuk `init` dan `cd`.
 
 Ganti isi main.nx dengan program berikut dan simpan sebagai UTF-8.
 

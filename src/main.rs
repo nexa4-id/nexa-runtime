@@ -44,6 +44,9 @@ nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--
 nexa bundle FILE --output NEW_FILE
 nexa serve FILE [--workers N] [--port PORT] [--instances N]
 nexa std
+nexa new DIRECTORY [--template NAME] | nexa new --list
+nexa learn [NAME] | nexa learn start DIRECTORY | nexa learn lesson NUMBER
+nexa learn check NUMBER | nexa learn progress
 nexa init [--lib] [DIRECTORY]
 nexa registry DIRECTORY [PORT]
 nexa publish [--dry-run]
@@ -113,6 +116,8 @@ nexa list | verify | update | remove NAME"
     if matches!(
         command.as_str(),
         "init"
+            | "new"
+            | "learn"
             | "add"
             | "install"
             | "remove"

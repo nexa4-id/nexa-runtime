@@ -1,0 +1,21 @@
+// 6. Local REST API / API REST lokal
+// The server passes each POST /run JSON body to input(). Each printed line
+// becomes a string in the response array. GET /health checks the server.
+// Server meneruskan JSON dari POST /run ke input(). Setiap baris keluaran
+// menjadi teks dalam daftar respons. GET /health memeriksa server.
+//
+// TODO: Add shipping of 5 for subtotals below 100. At 100 or more, shipping is free.
+// Tambahkan ongkir 5 jika subtotal kurang dari 100. Mulai 100, ongkir gratis.
+// Example / Contoh: 12 * 3 + 5 = 41. See README.md for the HTTP exercise.
+fn checkout(price, quantity) {
+    let subtotal = price * quantity;
+    return subtotal;
+}
+
+fn main() {
+    let order = input();
+    if (std.json.stringify(order) == "null") {
+        order = std.json.parse("{\"price\":12,\"quantity\":3}");
+    }
+    print(checkout(order["price"], order["quantity"]));
+}

@@ -19,7 +19,7 @@ jobs:
   metadata:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -40,7 +40,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -79,22 +79,42 @@ jobs:
           path: nexa-*.msi*
           if-no-files-found: error
   winget:
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
-      - run: winget validate --manifest packaging/winget/manifests/n/nexa4-id/Nexa/0.24.0-alpha.1
+      - uses: actions/checkout@v6
+      - name: Check WinGet availability
+        shell: pwsh
+        run: |
+          Get-Command winget.exe -ErrorAction Stop | Select-Object Source
+          winget.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "WinGet failed to start ($LASTEXITCODE)" }
+      - name: Validate all three WinGet manifests
+        shell: pwsh
+        run: |
+          $folder = (Resolve-Path 'packaging/winget/manifests/n/nexa4-id/Nexa/0.24.0-alpha.1').Path
+          Get-ChildItem $folder -Filter '*.yaml' | ForEach-Object { Write-Host $_.Name }
+          winget.exe validate --manifest "$folder" --verbose-logs --disable-interactivity
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $dir = Join-Path $env:LOCALAPPDATA 'Packages/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe/LocalState/DiagOutputDir'
+            $log = Get-ChildItem $dir -Filter 'WinGet-*.log' -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($log) { Get-Content -LiteralPath $log.FullName -Tail 80 }
+            throw ('WinGet validation failed: {0} (0x{0:X8})' -f $code)
+          }
   brew:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: Homebrew/actions/setup-homebrew@main
       - run: |
-          brew tap-new nexa4-id/nexa
+          # This temporary test tap needs no repository or initial commit.
+          brew tap-new --no-git nexa4-id/nexa
           cp Formula/nexa.rb "$(brew --repository nexa4-id/nexa)/Formula/"
           brew install nexa4-id/nexa/nexa
           brew test nexa4-id/nexa/nexa

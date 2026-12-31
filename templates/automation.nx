@@ -1,0 +1,25 @@
+fn normalize(label) {
+    let clean = std.text.lower(std.text.trim(label));
+    return std.text.replace(clean, " ", "-");
+}
+
+fn test_label() {
+    return normalize(" In Transit ") == "in-transit";
+}
+
+fn test_blank() {
+    return normalize("  ") == "";
+}
+
+fn main() {
+    let labels = input();
+    if (std.json.stringify(labels) == "null") {
+        labels = ["  New Order ", "Ready To Ship", " Delivered "];
+    }
+    let i = 0;
+    while (i < len(labels)) {
+        let label = normalize(labels[i]);
+        if (label != "") { print(label); }
+        i = i + 1;
+    }
+}

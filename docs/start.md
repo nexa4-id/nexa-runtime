@@ -45,7 +45,10 @@ checkout with `cargo build --release --locked` and add target/release to PATH.
 ```sh
 nexa init hello
 cd hello
+nexa run
 ```
+
+The generated project prints `HELLO, NEXA!`. If `hello` already exists, use a fresh name for both `init` and `cd`.
 
 Open main.nx in a plain text editor. Replace its contents and save in UTF-8.
 

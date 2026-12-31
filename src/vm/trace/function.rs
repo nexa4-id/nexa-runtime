@@ -127,6 +127,23 @@ impl Function {
                     stack.push(next);
                     next += 1;
                 }
+                I::Neg if next + 1 < SLOTS => {
+                    // VM semantics are 0 - x, including signed zero and checked i64::MIN.
+                    let x = stack.pop()?;
+                    if fp && !typed[x] {
+                        return None;
+                    }
+                    let zero = next;
+                    constants.push((zero, 0));
+                    next += 1;
+                    steps.push(if fp {
+                        Step::Float(next, zero, x, Math::Sub)
+                    } else {
+                        Step::Sub(next, zero, Operand::Local(x))
+                    });
+                    stack.push(next);
+                    next += 1;
+                }
                 I::Add | I::Sub | I::Mul | I::Div if next < SLOTS => {
                     let b = stack.pop()?;
                     let a = stack.pop()?;
@@ -223,6 +240,7 @@ fn inline<'a>(code: &'a [I], functions: &'a crate::vm::Functions) -> Option<Vec<
                         x,
                         I::Const(_)
                             | I::Float(_)
+                            | I::Neg
                             | I::Offset(_)
                             | I::Add
                             | I::Sub

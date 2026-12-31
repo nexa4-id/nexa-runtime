@@ -3,7 +3,9 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+mod academy;
 mod project;
+mod templates;
 pub use project::command;
 pub fn bundle(path: &Path) -> Result<String, String> {
     bundle_mode(path, true)

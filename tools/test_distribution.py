@@ -13,8 +13,16 @@ from get_nexa import BASE, TAG, TARGETS
 
 source = Path(sys.argv[1])
 folder = Path("packaging/winget/manifests/n/nexa4-id/Nexa") / TAG[1:]
-manifests = [yaml.safe_load(path.read_text()) for path in folder.glob("*.yaml")]
-assert len(manifests) == 3
+manifests = []
+for path in folder.glob("*.yaml"):
+    raw = path.read_text(encoding="utf-8-sig")
+    manifest = yaml.safe_load(raw)
+    kind, version = manifest["ManifestType"], manifest["ManifestVersion"]
+    header = f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{version}.schema.json"
+    assert raw.splitlines()[0] == header, f"{path}: expected {header}"
+    manifests.append(manifest)
+assert sorted(m["ManifestType"] for m in manifests) == ["defaultLocale", "installer", "version"]
+assert {m["ManifestVersion"] for m in manifests} == {"1.9.0"}
 assert all(m["PackageIdentifier"] == "nexa4-id.Nexa" and m["PackageVersion"] == TAG[1:] for m in manifests)
 installer = next(m for m in manifests if m["ManifestType"] == "installer")
 assert installer["NestedInstallerFiles"] == [{"PortableCommandAlias": "nexa", "RelativeFilePath": "nexa.exe"}]

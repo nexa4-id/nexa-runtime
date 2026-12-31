@@ -1,0 +1,22 @@
+// 2. Variables, functions and loops / Variabel, fungsi, dan perulangan
+// let creates a local. Reassignment changes its value. return ends the call.
+// let membuat variabel lokal. Penugasan ulang mengubah nilainya. return mengakhiri fungsi.
+//
+// TODO: Add every integer from 1 through n. For 4, return 1+2+3+4 = 10.
+// Jumlahkan semua bilangan dari 1 sampai n. Jika n nol, hasilnya nol.
+// Hint / Petunjuk: update total before incrementing i. Ubah total sebelum menaikkan i.
+fn triangular(n) {
+    let total = 0;
+    let i = 1;
+    while (i <= n) {
+        total = total + 1;
+        i = i + 1;
+    }
+    return total;
+}
+
+fn main() {
+    let n = input();
+    if (std.json.stringify(n) == "null") { n = 4; }
+    print(triangular(n));
+}

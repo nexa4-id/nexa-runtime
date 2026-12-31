@@ -17,6 +17,10 @@ fn differential_calls() {
     for (body, args, count) in [
         ("let y=x+1.5; x=y*x;return (x-y)/2.0;", "4.5", 1),
         ("let y=x+1; x=y*x;return x-y;", "-15", 1),
+        ("return -x;", "5", 1),
+        ("return -x;", "0.0", 1),
+        ("return -(x*2.0);", "1.25", 1),
+        ("return -x;", "-9223372036854775807-1", 0),
         ("return x/2;", "7", 0),
         ("if(x){return x+1;}return 0;", "5", 0),
         ("return x+1;", "9223372036854775807", 0),

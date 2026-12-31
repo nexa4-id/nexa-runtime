@@ -19,6 +19,7 @@ def vsix(dest):
 <DisplayName>{package['displayName']}</DisplayName>
 <Description xml:space="preserve">{package['description']}</Description>
 <Categories>Programming Languages,Formatters</Categories>
+<Icon>extension/{package['icon']}</Icon>
 <Properties>
 <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}"/>
 <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="workspace"/>
@@ -28,15 +29,18 @@ def vsix(dest):
 <Dependencies/><Assets>
 <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
 <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/{package['icon']}" Addressable="true"/>
 </Assets></PackageManifest>"""
     types = """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="js" ContentType="application/javascript"/>
 <Default Extension="json" ContentType="application/json"/>
 <Default Extension="md" ContentType="text/markdown"/>
+<Default Extension="png" ContentType="image/png"/>
 <Default Extension="vsixmanifest" ContentType="text/xml"/>
 </Types>"""
     with ZipFile(dest, "w", ZIP_DEFLATED) as archive:
         archive.write(root / "LICENSE", "extension/LICENSE.md")
+        archive.write(editor / package["icon"], "extension/" + package["icon"])
         for name, xml in [("extension.vsixmanifest", manifest), ("[Content_Types].xml", types)]:
             ET.fromstring(xml)
             archive.writestr(name, xml)
@@ -68,6 +72,12 @@ def main():
     verify(args.vsix)
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         archive.write(binary, name)
+        for path in ("academy/README.md", "site/starter/README.md", "benchmarks/numeric_vm.py",
+                     "benchmarks/engines.py", "benchmarks/queued_results.py",
+                     "docs/measurements/windows-queued-results.csv",
+                     "docs/measurements/windows-engines-025.csv",
+                     "docs/measurements/windows-x64-numeric-vm.csv"):
+            archive.write(root / path, path)
         archive.write(args.vsix, args.vsix.name)
         for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
             for path in sorted(root.glob(pattern)):

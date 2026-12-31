@@ -1,0 +1,34 @@
+// 3. Objects and inheritance / Objek dan pewarisan
+// An interface defines a contract. Sale inherits cents from Product.
+// Interface mendefinisikan kontrak. Sale mewarisi cents dari Product.
+// Calling price through Priced selects the method on the actual object.
+// Metode price yang dipanggil bergantung pada objek yang diberikan.
+//
+// TODO: Override price in Sale to subtract the discount. Minimum price is zero.
+// Kurangi harga dengan diskon dalam metode Sale.price. Harga minimal nol.
+// Example / Contoh: Sale(50, 8) -> 42. Use self.discount to read the discount.
+interface Priced {
+    fn price() -> int;
+}
+
+class Product implements Priced {
+    cents: int;
+    fn price() -> int { return self.cents; }
+}
+
+class Sale extends Product {
+    discount: int;
+    fn price() -> int {
+        return self.cents;
+    }
+}
+
+fn charge(item: Priced) -> int {
+    return item.price();
+}
+
+fn main() {
+    let data = input();
+    if (std.json.stringify(data) == "null") { data = [50, 8]; }
+    print(charge(Sale(data[0], data[1])));
+}

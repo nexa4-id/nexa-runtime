@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Try Nexa in the browser. Explore parallel tasks, install the runtime and build your first Nexa project.">
-<title>Nexa — Parallel programming in a small language</title>
+<meta name="description" content="Try the Nexa programming language in your browser. Download the runtime for Windows, Linux or macOS and learn how to run parallel tasks.">
+<title>Nexa Programming Language | Playground and Downloads</title>
 <link rel="stylesheet" href="style.css"><script defer src="play.js"></script><script defer src="app.js"></script>
 </head><body>
-<header><a class="logo" href="./"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M3 29V5L27 29V5M11 29V21M19 5V13" stroke="currentColor" fill="none" stroke-width="5"/></svg>Nexa</a>
-<nav><a href="#play">Playground</a><a href="#download">Download</a><a href="#start">Guide</a><a href="catalog/">Packages</a><a href="#community">Community</a></nav></header>
+<header><a class="logo" href="index.html"><img src="icon.png" width="38" height="38" alt="">Nexa</a>
+<nav><a href="#play">Playground</a><a href="#download">Download</a><a href="#start">Guide</a><a href="catalog/index.html">Packages</a><a href="#community">Community</a><a class="language" lang="id" hreflang="id" href="id.html">Bahasa Indonesia</a></nav></header>
 <main>
-<section id="play" class="hero"><div><small>0.24.0-alpha.1 &nbsp; / &nbsp; MIT</small>
+<section id="play" class="hero"><div><small class="badge">Public alpha · 0.24.0-alpha.1 · MIT</small>
 <h1>Start small.<br>Run in <em>parallel.</em></h1>
-<p>Write your first Nexa program here. Install the runtime to split work across CPU cores, train a small model or build a service.</p>
-<a class="button" href="#download">Get Nexa ↓</a> <a href="catalog/learn.html">Explore examples ↗</a></div>
+<p>Try Nexa in your browser. Run the same program on your machine, then use workers to share tasks across CPU cores.</p>
+<a class="button" href="#download">Get Nexa</a> <a href="catalog/learn.html">Explore examples</a></div>
 <div class="panel"><div class="bar"><label for="code">main.nx</label><select id="sample" aria-label="Load example"><option>First steps</option><option>Strings</option><option>Arithmetic</option></select></div>
 <textarea id="code" spellcheck="false" maxlength="4096" rows="8">fn main() {
     let workers = 6;
@@ -19,25 +19,41 @@
     print("Hello, Nexa!");
     print(workers * jobs);
 }</textarea>
-<div class="bar"><span>Browser subset</span><button id="run" type="button">▶ Run</button></div>
+<div class="bar"><button type="button" class="save" id="save">Save main.nx</button><button id="run" type="button">▶ Run</button></div>
+<details id="challenge" hidden><summary>Try a challenge</summary><p id="exercise"></p><p id="feedback" role="status"></p></details>
 <pre id="output" role="status">Press Run to try the code.</pre>
 <p>Runs locally using a small JavaScript interpreter. Supports main, let, print, strings and integer arithmetic. Use the CLI for workers and loops.</p></div></section>
-<section id="download"><small>01 / Install</small><h2>Download Nexa</h2>
+<section id="download"><small>Runtime</small><h2>Download Nexa</h2>
 <p>Experimental builds for learning and testing. Each ZIP includes the runtime, examples and an offline installer.</p>
-<div class="grid" id="assets"><a href="https://github.com/nexa4-id/nexa-runtime/releases">Check GitHub Releases ↗</a></div>
+<label class="platform" hidden id="platform-picker">Operating system
+<select id="platform"><option value="">All platforms</option><option value="windows">Windows x64</option><option value="linux">Linux x64 / ARM64</option><option value="macos">macOS Apple Silicon</option></select></label>
+<p>Choose one installation method. If using a ZIP, verify SHA-256 before extracting.</p>
+<p data-platform="windows">On Windows x64, use the MSI if available. Then open a new PowerShell window and run <code>nexa doctor</code>.</p>
+<p data-platform="linux">On Linux, run <code>uname -m</code>. Choose x64 for <code>x86_64</code> and ARM64 for <code>aarch64</code>.</p>
+<div class="grid" id="assets"><a href="https://github.com/nexa4-id/nexa-runtime/releases">Check GitHub Releases</a></div>
 <h3>Automatic installation</h3>
-<p>After the release goes live, save <a href="get_nexa.py" download>get_nexa.py</a> and run it with Python 3.9 or newer. It selects your platform, verifies SHA-256, runs diagnostics and installs the binary without replacing existing files.</p>
-<div class="grid"><div>Windows · PowerShell<pre>py -3 get_nexa.py
+<p>Save <a href="get_nexa.py" download>get_nexa.py</a> and run it with Python 3.9 or newer. It selects your platform, verifies SHA-256, runs diagnostics and installs the binary without replacing existing files.</p>
+<p>Open a terminal in the folder where you saved the script. Run one line at a time and stop if a command fails.</p>
+<div class="grid"><div data-platform="windows">Windows · PowerShell<pre>py -3 get_nexa.py
 $env:Path = "$env:LOCALAPPDATA\Nexa\bin;$env:Path"
 nexa doctor</pre></div>
-<div>Linux &amp; macOS<pre>python3 get_nexa.py
+<div data-platform="linux macos">Linux &amp; macOS<pre>python3 get_nexa.py
 export PATH="$HOME/.local/bin:$PATH"
 nexa doctor</pre></div></div>
+<p>If your terminal cannot find <code>nexa</code>, check its location with <code>where.exe nexa</code> (Windows) or <code>command -v nexa</code> (Linux / macOS).</p>
 <p>These PATH changes last for one session. For manual setup, extract your ZIP and run the included binary directly. Use <code>.\nexa.exe doctor</code> on Windows or <code>./nexa doctor</code> on Unix.</p></section>
-<section id="start"><small>02 / Learn</small><h2>Your first project</h2>
+<aside class="editor"><img src="icon.png" width="56" height="56" alt=""><div><h2>Nexa Language for VS Code</h2><p>Open a .nx file for syntax highlighting, diagnostics and formatting. Install the runtime first and run <code>nexa doctor</code> to check your setup.</p></div>
+<a class="button" href="https://marketplace.visualstudio.com/items?itemName=nexa4-id.nexa-language">View extension</a></aside>
+<section id="start"><small>Quick start</small><h2>Your first project</h2>
+<div class="starter"><div><h3>Measure the energy of two signals</h3>
+<p>Run two parallel tasks with no external packages. Extract the project and run <code>nexa run main.nx --workers 2</code>. Expect <strong>7.75</strong>. Includes a guided exercise in English and Indonesian.</p></div>
+<a class="button" href="nexa-starter.zip" download>Download starter ZIP</a></div>
+<h3>Or write a program from scratch</h3>
 <ol><li>Open a terminal in a writable folder and create a project.
 <pre>nexa init hello
-cd hello</pre></li>
+cd hello
+nexa run</pre>
+The generated project prints <strong>HELLO, NEXA!</strong> If the hello folder exists, use a new name in both of the first two commands.</li>
 <li>Replace the contents of <code>main.nx</code> with this program. Save the file as UTF-8.
 <pre>fn main() {
     let task = worker.submit { 6 * 7 };
@@ -47,7 +63,7 @@ Each program starts at main. The worker computes a value while the caller can co
 <li>Check the syntax and run it. Expect <strong>42</strong>.
 <pre>nexa check main.nx
 nexa run main.nx --workers 2</pre></li>
-<li>Install a package. The <a href="catalog/">community catalog</a> is read-only. Set the registry URL in your terminal first.
+<li>Install a package. The <a href="catalog/index.html">community catalog</a> is read-only. Set the registry URL in your terminal first.
 <pre id="registry-setup"># PowerShell
 $env:NEXA_REGISTRY = "https://nexa4-id.github.io/nexa-runtime"
 
@@ -61,9 +77,9 @@ fn main() {
     print(std.json.stringify(summarize([10, 20, 30])));
 }</pre></li></ol>
 <p><a href="catalog/learn.html">More lessons</a> · <a href="catalog/reference.html">Standard library</a> · <a href="https://github.com/nexa4-id/nexa-runtime/blob/main/docs/start.md">English guide</a> · <a lang="id" href="https://github.com/nexa4-id/nexa-runtime/blob/main/docs/start-id.md">Panduan Indonesia</a></p></section>
-<section id="community"><small>03 / Community</small><h2>Build with us</h2>
+<section id="community"><small>Community</small><h2>Build with us</h2>
 <p>Ask a question, report unexpected behaviour or propose a package for review. Remove credentials and private data from all examples.</p>
-<nav><a href="https://github.com/nexa4-id/nexa-runtime/issues/new/choose">Open an issue ↗</a>
-<a href="https://github.com/nexa4-id/nexa-runtime">Source on GitHub ↗</a>
-<a href="https://github.com/nexa4-id/nexa-runtime/releases">Releases ↗</a></nav></section>
-</main></body></html>
+<nav><a href="https://github.com/nexa4-id/nexa-runtime/issues/new/choose">Open an issue</a>
+<a href="https://github.com/nexa4-id/nexa-runtime">Source on GitHub</a>
+<a href="https://github.com/nexa4-id/nexa-runtime/releases">Releases</a></nav></section>
+</main><footer>Nexa · <a href="LICENSE.txt">MIT License</a> · <a href="#play">Back to playground</a></footer></body></html>

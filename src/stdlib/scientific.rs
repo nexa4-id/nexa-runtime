@@ -80,10 +80,53 @@ fn kernel() -> fn(&mut [f64], f64, &[f64]) {
         // SAFETY: selection occurs only on hosts with AVX support.
         return |dst, x, w| unsafe { accumulate_avx(dst, x, w) };
     }
+    #[cfg(target_arch = "aarch64")]
+    if std::arch::is_aarch64_feature_detected!("neon") {
+        // SAFETY: NEON was detected on this CPU.
+        return |dst, x, w| unsafe { accumulate_neon(dst, x, w) };
+    }
     accumulate
 }
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn accumulate_neon(dst: &mut [f64], x: f64, weights: &[f64]) {
+    accumulate(dst, x, weights)
+}
+// Compute mean cross-entropy and its gradient with respect to the logits.
+// Reuse the decoded logits for the gradient; no one-hot matrix is needed.
+fn cross_entropy(mut logits: Vec<Vec<f64>>, labels: &[J]) -> Result<V, String> {
+    if labels.len() != logits.len() {
+        return Err("expected one class index per row".into());
+    }
+    let scale = 1.0 / logits.len() as f64;
+    let mut loss = 0.0;
+    for (row, label) in logits.iter_mut().zip(labels) {
+        let class = label
+            .as_u64()
+            .and_then(|x| usize::try_from(x).ok())
+            .filter(|&x| x < row.len())
+            .ok_or("invalid class index")?;
+        let max = row.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let gap = finite(max - row[class])?;
+        for x in row.iter_mut() {
+            *x = (*x - max).exp();
+        }
+        let sum = row.iter().sum::<f64>();
+        loss = finite(loss + (gap + sum.ln()) * scale)?;
+        for (i, x) in row.iter_mut().enumerate() {
+            let target = if i == class { 1.0 } else { 0.0 };
+            *x = (*x / sum - target) * scale;
+        }
+    }
+    Ok(V::Data(
+        serde_json::json!({"loss":loss, "gradient":logits}).into(),
+    ))
+}
+
 pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
     match (name, args) {
+        ("std.ai.cross_entropy", [x, labels]) => cross_entropy(matrix(x)?, data(labels)?),
         ("std.ai.grad", [inputs, graph]) => gradient(vector(inputs)?, data(graph)?),
         ("std.tensor.shape", [x]) => {
             let a = matrix(x)?;
@@ -144,12 +187,15 @@ pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
                 return Err("training shape mismatch".into());
             }
             let mut grad = vec![0.; w.len()];
+            let update = kernel();
             let scale = 2. / x.len() as f64;
             for (row, target) in x.iter().zip(y) {
                 let err = finite(row.iter().zip(&w).map(|(a, b)| a * b).sum::<f64>() - target)?;
-                for (g, x) in grad.iter_mut().zip(row) {
-                    *g = finite(*g + scale * err * x)?;
-                }
+                update(&mut grad, scale * err, row);
+            }
+            // Once a lane becomes nonfinite, further additions cannot restore it.
+            for &g in &grad {
+                finite(g)?;
             }
             value(grad)
         }

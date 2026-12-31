@@ -1,0 +1,22 @@
+// POST an order to /run. Prices are whole units.
+fn total(price, quantity) {
+    if (price < 0) { throw "price cannot be negative"; }
+    if (quantity < 1) { throw "quantity must be positive"; }
+    return price * quantity;
+}
+
+fn test_order() {
+    return total(7, 4) == 28;
+}
+
+fn test_free_item() {
+    return total(0, 3) == 0;
+}
+
+fn main() {
+    let order = input();
+    if (std.json.stringify(order) == "null") {
+        order = std.json.parse("{\"price\":12,\"quantity\":3}");
+    }
+    print(total(order["price"], order["quantity"]));
+}

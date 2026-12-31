@@ -4,8 +4,8 @@ use crate::worker::{TaskHandle, WorkerError, WorkerPool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-mod integer;
 mod memory;
+mod numeric;
 pub use memory::MemoryProfile;
 mod trace;
 
@@ -239,7 +239,7 @@ impl Vm {
                     expected.guard(value, &mut bindings, parameter.is_some(), label)?;
                 }
                 Instruction::Load(slot) => {
-                    if let Some(next) = integer::step(code, pc, locals) {
+                    if let Some(next) = numeric::step(code, pc, locals) {
                         pc = next;
                         continue;
                     }
@@ -531,7 +531,7 @@ impl Vm {
                         }
                     };
                     let handle = match pool {
-                        Some(p) => p.submit(job).map_err(|error| error.to_string())?,
+                        Some(p) => p.submit_vm(job).map_err(|error| error.to_string())?,
                         None => TaskHandle::ready(job()),
                     };
                     stack.push(Value::Task(tasks.insert(handle)?));

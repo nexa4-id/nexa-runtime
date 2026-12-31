@@ -92,6 +92,8 @@ jobs:
           name: process-benchmark
           path: |
             target/engines/samples.csv
+            target/engines/report.md
+            target/engines/work.*
             target/invoices.csv
 
   cross-linux:

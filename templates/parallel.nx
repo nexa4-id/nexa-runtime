@@ -1,0 +1,36 @@
+// Sum the squared samples of two independent signals.
+fn energy(samples) {
+    let i = 0;
+    let total = 0.0;
+    while (i < len(samples)) {
+        let sample = samples[i];
+        total = total + sample * sample;
+        i = i + 1;
+    }
+    return total;
+}
+
+fn combined(a, b) {
+    let left = worker.submit { energy(a) };
+    let right = worker.submit { energy(b) };
+    return worker.wait(left) + worker.wait(right);
+}
+
+fn test_two_signals() {
+    return combined([3.0], [4.0]) == 25.0;
+}
+
+fn test_empty_signal() {
+    return energy([]) == 0.0;
+}
+
+fn main() {
+    let data = input();
+    let a = [0.5, 1.0, 1.5];
+    let b = [2.0, 0.5];
+    if (std.json.stringify(data) != "null") {
+        a = data["left"];
+        b = data["right"];
+    }
+    print(combined(a, b));
+}

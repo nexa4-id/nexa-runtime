@@ -1,0 +1,28 @@
+// Two input features, two output classes and fixed weights.
+fn evaluate(features, labels) {
+    let logits = std.ai.dense(features, [[2,0],[0,2]], [0,0]);
+    return std.ai.cross_entropy(logits, labels);
+}
+
+fn test_equal_scores() {
+    let batch = evaluate([[0,0]], [0]);
+    return std.math.abs(batch.loss - 0.69314718056) < 0.000001;
+}
+
+fn test_gradient() {
+    let batch = evaluate([[0,0]], [0]);
+    return batch.gradient[0][0] == -0.5;
+}
+
+fn main() {
+    let data = input();
+    let features = [[1,0],[0,1]];
+    let labels = [0,1];
+    if (std.json.stringify(data) != "null") {
+        features = data["features"];
+        labels = data["labels"];
+    }
+    let batch = evaluate(features, labels);
+    print(batch.loss);
+    print(batch.gradient);
+}

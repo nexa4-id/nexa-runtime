@@ -40,6 +40,10 @@
     "arity": 1
   },
   {
+    "name": "std.ai.cross_entropy",
+    "arity": 2
+  },
+  {
     "name": "std.ai.dense",
     "arity": 3
   },

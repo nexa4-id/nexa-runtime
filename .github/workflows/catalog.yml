@@ -25,19 +25,23 @@ jobs:
       - run: python3 tools/reference.py target/debug/nexa --check
       - run: python3 tools/test_catalog.py target/debug/nexa
       - run: node tools/test_learn.cjs
+      - run: python3 tools/test_site.py
       - run: python3 tools/test_launch.py target/debug/nexa
+      - uses: actions/configure-pages@v5
+        id: pages
       - name: Build public site with available downloads
         env:
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName,isDraft > releases.json
           if jq -e 'any(.[]; .tagName=="v0.24.0-alpha.1" and .isDraft==false)' releases.json; then
             gh release view v0.24.0-alpha.1 --json tagName,isDraft,assets > release.json
-            python3 tools/build_site.py target/public --release release.json
+            python3 tools/build_site.py target/public --site-url "$SITE_URL" --release release.json
           else
-            python3 tools/build_site.py target/public
+            python3 tools/build_site.py target/public --site-url "$SITE_URL"
           fi
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: target/public
