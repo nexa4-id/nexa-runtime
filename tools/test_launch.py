@@ -101,6 +101,9 @@ try:
     (project / "main.nx").write_text(next(x for x in re.findall("<pre>(.*?)</pre>", html, re.S) if "pkg:metrics" in x))
     result = subprocess.check_output([exe, "run"], cwd=project, env=env, text=True)
     assert json.loads(result) == {"mean": 20, "count": 3}
+    subprocess.run([exe,"install","signals@1.0.0"], cwd=project, env=env, check=True, timeout=30)
+    (project / "main.nx").write_text('import "pkg:signals";\nfn main(){ print(signal_energy([3,4])); }')
+    assert subprocess.check_output([exe,"run"],cwd=project,env=env,text=True,timeout=15).strip()=="25"
 finally:
     registry.terminate()
     registry.wait(timeout=5)

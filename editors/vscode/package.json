@@ -3,7 +3,7 @@
   "displayName": "Nexa Language",
   "icon": "icon.png",
   "description": "Syntax highlighting, diagnostics, completions and formatting for Nexa.",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "publisher": "nexa4-id",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/nexa4-id/nexa-runtime.git", "directory": "editors/vscode"},
@@ -25,6 +25,11 @@
     }
   },
   "contributes": {
+    "breakpoints": [{"language":"nexa"}],
+    "commands": [
+      {"command":"nexa.debugFile","title":"Nexa: Debug File in Terminal","enablement":"editorLangId == nexa"},
+      {"command":"nexa.devFile","title":"Nexa: Watch File","enablement":"editorLangId == nexa"}
+    ],
     "languages": [
       {
         "id": "nexa",

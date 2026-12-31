@@ -59,7 +59,9 @@ impl Function {
         }
     }
 }
+pub type BreakHandler = fn(usize, &[(String, String)]) -> Result<(), String>;
 struct Functions {
+    on_break: Option<BreakHandler>,
     entries: HashMap<String, Function>,
     jit: Option<Arc<trace::Engine>>,
 }
@@ -128,6 +130,14 @@ impl Vm {
         self.run_input(code, "null")
     }
     pub fn run_input(&mut self, code: &[Instruction], input: &str) -> Result<&[String], String> {
+        self.run_with_breaks(code, input, None)
+    }
+    pub fn run_with_breaks(
+        &mut self,
+        code: &[Instruction],
+        input: &str,
+        on_break: Option<BreakHandler>,
+    ) -> Result<&[String], String> {
         self.output.clear();
         let mut functions = HashMap::new();
         functions.insert(
@@ -151,6 +161,7 @@ impl Vm {
             }
         }
         let functions = Arc::new(Functions {
+            on_break,
             entries: functions,
             jit: self.jit.clone(),
         });
@@ -225,6 +236,25 @@ impl Vm {
                 Instruction::Const(value) => stack.push(Value::Int(*value)),
                 Instruction::Text(s) => stack.push(Value::Text(s.as_str().into())),
                 Instruction::Bool(b) => stack.push(Value::Bool(*b)),
+                Instruction::Breakpoint(line, names) => {
+                    // Never block a worker thread waiting for interactive input.
+                    if let (Some(callback), Some(_)) = (functions.on_break, pool) {
+                        let values: Vec<_> = names
+                            .iter()
+                            .zip(locals.iter())
+                            .map(|(name, value)| {
+                                let text = match value {
+                                    Value::Closure(..) => "<closure>".into(),
+                                    Value::Task(_) | Value::UnavailableTask => "<task>".into(),
+                                    Value::Text(s) => format!("{s:?}"),
+                                    other => other.clone().render().unwrap_or_default(),
+                                };
+                                (name.clone(), text)
+                            })
+                            .collect();
+                        callback(*line, &values)?;
+                    }
+                }
                 Instruction::Offset(pos) => offset = Some(*pos),
                 Instruction::Check {
                     expected,

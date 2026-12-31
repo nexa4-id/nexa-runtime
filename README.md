@@ -1,4 +1,6 @@
-# Nexa Runtime 0.24.0-alpha.1
+# Nexa Runtime 0.25.0-alpha.1
+
+[Developer tools and release notes](docs/release-0.25.md) · [Community package guide](docs/registry.md)
 
 [Web Academy · 50 activities](https://nexa4-id.github.io/nexa-runtime/academy.html) · [Nexa Academy · 6 offline lessons / 6 latihan luring](academy/README.md) · [Project templates / Template proyek](docs/templates.md) · [0.25 development preview and benchmark data](docs/development-0.25.md) · [Classifier example](examples/classifier-loss.nx)
 

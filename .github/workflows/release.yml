@@ -37,6 +37,10 @@ jobs:
           cpu = {"amd64":"x64","x86_64":"x64","aarch64":"arm64","arm64":"arm64"}[arch]
           assert os.environ["TARGET"].endswith("-" + cpu)
           assert os.environ["GITHUB_REF_NAME"] == "v" + version
+          import sys
+          sys.path.insert(0, "tools")
+          from get_nexa import TAG
+          assert TAG == os.environ["GITHUB_REF_NAME"]
           PY
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -50,6 +54,8 @@ jobs:
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python tools/test_24.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python tools/test_launch.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python tools/test_develop.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: node tools/test_play.cjs
       - run: node tools/test_learn.cjs
       - run: python tools/test_accelerate.py
       - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}

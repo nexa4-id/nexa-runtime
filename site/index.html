@@ -12,7 +12,7 @@
 <h1>Start small.<br>Run in <em>parallel.</em></h1>
 <p>Try Nexa in your browser. Run the same program on your machine, then use workers to share tasks across CPU cores.</p>
 <a class="button" href="#download">Get Nexa</a> <a href="catalog/learn.html">Explore examples</a></div>
-<div class="panel"><div class="bar"><label for="code">main.nx</label><select id="sample" aria-label="Load example"><option>First steps</option><option>Strings</option><option>Arithmetic</option></select></div>
+<div class="panel"><div class="bar"><label for="code">main.nx</label><select id="sample" aria-label="Load example"><option>First steps</option><option>Strings</option><option>Arithmetic</option><option>Functions and loops</option><option>Recursion</option></select></div>
 <textarea id="code" spellcheck="false" maxlength="4096" rows="8">fn main() {
     let workers = 6;
     let jobs = 7;
@@ -22,7 +22,7 @@
 <div class="bar"><button type="button" class="save" id="save">Save main.nx</button><button id="run" type="button">▶ Run</button></div>
 <details id="challenge" hidden><summary>Try a challenge</summary><p id="exercise"></p><p id="feedback" role="status"></p></details>
 <pre id="output" role="status">Press Run to try the code.</pre>
-<p>Runs locally using a small JavaScript interpreter. Supports main, let, print, strings and integer arithmetic. Use the CLI for workers and loops.</p></div></section>
+<p>Compile and run locally in the browser. Try functions, recursion, branching, loops, strings and integers. Each run is limited to 100,000 instructions. Use the CLI for workers.</p></div></section>
 <section id="download"><small>Runtime</small><h2>Download Nexa</h2>
 <p>Experimental builds for learning and testing. Each ZIP includes the runtime, examples and an offline installer.</p>
 <label class="platform" hidden id="platform-picker">Operating system

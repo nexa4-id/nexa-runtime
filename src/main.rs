@@ -2,6 +2,7 @@ use nexa_runtime::{compiler, package, Vm};
 use std::{env, fs, io::Write, path::Path, process::ExitCode};
 mod aot;
 mod app;
+mod develop;
 mod devtools;
 mod formatter;
 mod jit;
@@ -30,6 +31,8 @@ fn main() -> ExitCode {
         println!("Nexa {}", env!("CARGO_PKG_VERSION"));
         println!(
             "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory]
+nexa debug FILE --break 3,7
+nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
 nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm]
 nexa db FILE SQL [JSON_ARRAY]
@@ -49,7 +52,7 @@ nexa learn [NAME] | nexa learn start DIRECTORY | nexa learn lesson NUMBER
 nexa learn check NUMBER | nexa learn progress
 nexa init [--lib] [DIRECTORY]
 nexa registry DIRECTORY [PORT]
-nexa publish [--dry-run]
+nexa publish [--dry-run | --catalog INDEX_JSON]
 nexa doc
 nexa install NAME[@RANGE]
 nexa add NAME@VERSION MODULE.nx
@@ -60,6 +63,8 @@ nexa list | verify | update | remove NAME"
         return ExitCode::SUCCESS;
     }
     match command.as_str() {
+        "debug" => return report(develop::debug(args.collect())),
+        "dev" => return report(develop::watch(args.collect())),
         "bootstrap" => return report(wasm::bootstrap(args.collect())),
         "http" => {
             return report((|| {

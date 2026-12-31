@@ -1,0 +1,7 @@
+{
+  "name": "signals",
+  "description": "Sum of squared samples for a numeric signal.",
+  "version": "1.0.0",
+  "dependencies": {},
+  "requires": {}
+}

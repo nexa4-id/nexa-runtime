@@ -227,10 +227,15 @@ pub fn command(cmd: &str, args: &[String]) -> Result<String, String> {
         return registry::docs(&root, &p);
     }
     if cmd == "publish" {
-        if !args.is_empty() && args != ["--dry-run"] {
-            return Err("publish [--dry-run]".into());
+        if let [flag, path] = args {
+            if flag == "--catalog" {
+                return registry::publish(&root, &p, false, Some(Path::new(path)));
+            }
         }
-        return registry::publish(&root, &p, !args.is_empty());
+        if !args.is_empty() && args != ["--dry-run"] {
+            return Err("publish [--dry-run | --catalog INDEX_JSON]".into());
+        }
+        return registry::publish(&root, &p, !args.is_empty(), None);
     }
     if let [name] = args {
         if cmd == "install" && !name.starts_with('-') {

@@ -31,7 +31,7 @@ def build_starter(path):
             archive.writestr(ZipInfo(filename), content.encode("utf8"), compress_type=ZIP_DEFLATED)
 
 
-def metadata(html, lang, base):
+def metadata(html, lang, base, tag):
     url = base + ("id.html" if lang == "id" else "")
     title = re.search(r"<title>(.*?)</title>", html)[1]
     description = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
@@ -39,7 +39,7 @@ def metadata(html, lang, base):
         "@context": "https://schema.org", "@type": "SoftwareSourceCode",
         "name": "Nexa Runtime", "programmingLanguage": "Rust",
         "codeRepository": "https://github.com/nexa4-id/nexa-runtime",
-        "version": TAG[1:], "license": base + "LICENSE.txt", "url": url,
+        "version": tag[1:], "license": base + "LICENSE.txt", "url": url,
         "description": description, "inLanguage": lang,
     }
     return f"""<link rel="icon" type="image/png" href="icon.png">
@@ -66,17 +66,20 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
     base = base.rstrip("/") + "/"
 
     assert set(LABELS) == TARGETS
-    if release and (release["tagName"] != TAG or release["isDraft"]):
+    # Keep the last published alpha available while the new release is a draft.
+    tag = release["tagName"] if release else TAG
+    if release and (tag not in (TAG, "v0.24.0-alpha.1") or release["isDraft"]):
         raise ValueError("Expected a public release matching the installer")
+    download = BASE.replace(TAG, tag)
     assets = {a["name"] for a in release["assets"]} if release else set()
     cards = []
-    msi = f"nexa-{TAG}-windows-x64.msi"
+    msi = f"nexa-{tag}-windows-x64.msi"
     if {msi, msi + ".sha256"} <= assets:
-        cards.append(f'<div data-platform="windows"><strong>Windows x64 installer</strong><br><a href="{BASE}{msi}">Download MSI</a> · <a href="{BASE}{msi}.sha256">SHA-256</a></div>')
+        cards.append(f'<div data-platform="windows"><strong>Windows x64 installer</strong><br><a href="{download}{msi}">Download MSI</a> · <a href="{download}{msi}.sha256">SHA-256</a></div>')
     for key, label in [*LABELS.items(), ("vsix", "VS Code extension")]:
-        name = "nexa-language.vsix" if key == "vsix" else f"nexa-{TAG}-{key}.zip"
+        name = "nexa-language.vsix" if key == "vsix" else f"nexa-{tag}-{key}.zip"
         if {name, name + ".sha256"} <= assets:
-            links = f'<a href="{BASE}{name}">Download</a> · <a href="{BASE}{name}.sha256">SHA-256</a>'
+            links = f'<a href="{download}{name}">Download</a> · <a href="{download}{name}.sha256">SHA-256</a>'
         else:
             links = "Awaiting release"
         platform = key.split("-", 1)[0]
@@ -90,6 +93,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
     marker = '<div class="grid" id="assets">'
     for lang, filename in (("en", "index.html"), ("id", "id.html")):
         html = (ROOT / "site" / filename).read_text(encoding="utf8")
+        html = html.replace("0.24.0-alpha.1", tag[1:])
         assert html.count(marker) == 1
         downloads = "".join(cards)
         if lang == "id":
@@ -99,7 +103,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
         html = html.replace(marker, marker + downloads).replace(DEFAULT_SITE.rstrip("/"), base.rstrip("/"))
         if verification:
             html = html.replace("</head>", f'<meta name="google-site-verification" content="{verification}">\n</head>')
-        html = html.replace("</head>", metadata(html, lang, base) + "\n</head>")
+        html = html.replace("</head>", metadata(html, lang, base, tag) + "\n</head>")
         (out / filename).write_text(html, encoding="utf8")
     urls = ("", "id.html", "academy.html", "catalog/", "catalog/learn.html", "catalog/reference.html")
     entries = "".join(f"<url><loc>{escape(base + path)}</loc></url>" for path in urls)
@@ -111,7 +115,8 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
         (out / "catalog").mkdir(exist_ok=True)
         shutil.copyfile(ROOT / "catalog/dist" / name, out / "catalog" / name)
     shutil.copyfile(out / "catalog/index.json", out / "index.json")
-    shutil.copyfile(ROOT / "tools/get_nexa.py", out / "get_nexa.py")
+    installer = (ROOT / "tools/get_nexa.py").read_text(encoding="utf8")
+    (out / "get_nexa.py").write_text(installer.replace(TAG, tag), encoding="utf8")
     shutil.copyfile(ROOT / "LICENSE", out / "LICENSE.txt")
     (out / ".nojekyll").touch()
 

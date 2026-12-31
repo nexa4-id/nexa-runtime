@@ -9,7 +9,11 @@ from zipfile import ZipFile
 import yaml
 
 from build_site import build
-from get_nexa import BASE, TAG, TARGETS
+from get_nexa import TARGETS
+
+# Existing MSI, Homebrew and WinGet manifests are pinned to the previous release.
+TAG = "v0.24.0-alpha.1"
+BASE = f"https://github.com/nexa4-id/nexa-runtime/releases/download/{TAG}/"
 
 source = Path(sys.argv[1])
 folder = Path("packaging/winget/manifests/n/nexa4-id/Nexa") / TAG[1:]

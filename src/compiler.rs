@@ -22,6 +22,7 @@ pub enum Instruction {
     Text(String),
     Bool(bool),
     Offset(usize),
+    Breakpoint(usize, std::sync::Arc<[String]>),
     Load(usize),
     Store(usize),
     Reassign(usize),
@@ -56,13 +57,31 @@ pub enum Instruction {
     Halt,
 }
 pub fn compile(source: &str) -> Result<Vec<Instruction>, String> {
-    compile_mode(source, false)
+    compile_mode(source, false, &[])
 }
 pub fn compile_strict(source: &str) -> Result<Vec<Instruction>, String> {
-    compile_mode(source, true)
+    compile_mode(source, true, &[])
 }
-fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> {
+pub fn compile_debug(source: &str, lines: &[usize]) -> Result<Vec<Instruction>, String> {
+    compile_mode(source, false, lines)
+}
+fn compile_mode(source: &str, strict: bool, lines: &[usize]) -> Result<Vec<Instruction>, String> {
+    let debug = if lines.is_empty() {
+        None
+    } else {
+        let breaks: std::collections::BTreeSet<_> = lines.iter().copied().collect();
+        let starts: Vec<_> = std::iter::once(0)
+            .chain(
+                source
+                    .chars()
+                    .enumerate()
+                    .filter_map(|(i, c)| (c == '\n').then_some(i + 1)),
+            )
+            .collect();
+        Some((starts, breaks))
+    };
     Parser {
+        debug,
         records: HashMap::new(),
         objects: HashMap::new(),
         modules: Default::default(),
@@ -83,6 +102,7 @@ fn compile_mode(source: &str, strict: bool) -> Result<Vec<Instruction>, String> 
 }
 
 struct Parser {
+    debug: Option<(Vec<usize>, std::collections::BTreeSet<usize>)>,
     objects: HashMap<String, Vec<String>>,
     modules: std::collections::BTreeSet<String>,
     records: HashMap<String, Type>,
@@ -501,6 +521,13 @@ impl Parser {
         Ok(())
     }
     fn statement(&mut self) -> Result<(), String> {
+        if let Some((starts, breaks)) = &self.debug {
+            let line = starts.partition_point(|p| *p <= self.tokens[self.pos].offset);
+            if breaks.contains(&line) {
+                self.code
+                    .push(Instruction::Breakpoint(line, self.locals.clone().into()));
+            }
+        }
         match self.take() {
             TokenKind::Let => {
                 let name = self.ident()?;
@@ -522,9 +549,12 @@ impl Parser {
             }
             TokenKind::Ident(name) => {
                 self.eat(TokenKind::Equal)?;
-                let slot = self
-                    .lookup(&name)
-                    .ok_or_else(|| format!("assignment to unknown variable '{name}'"))?;
+                let slot = self.lookup(&name).ok_or_else(|| {
+                    format!(
+                        "assignment to unknown variable '{name}' at offset {}",
+                        self.tokens[self.pos - 2].offset
+                    )
+                })?;
                 self.expression(0)?;
                 self.guard(self.annotations[slot].clone(), None, &name);
                 self.code.push(Instruction::Reassign(slot));
@@ -886,9 +916,12 @@ impl Parser {
                         self.code.push(Instruction::Call(name, argc));
                     }
                 } else {
-                    let slot = self
-                        .lookup(&name)
-                        .ok_or_else(|| format!("unknown variable '{name}'"))?;
+                    let slot = self.lookup(&name).ok_or_else(|| {
+                        format!(
+                            "unknown variable '{name}' at offset {}",
+                            self.tokens[self.pos - 1].offset
+                        )
+                    })?;
                     self.code.push(Instruction::Load(slot));
                 }
             }

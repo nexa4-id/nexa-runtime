@@ -1,8 +1,8 @@
 # Nexa 0.25 development preview
 
-This branch still reports the public alpha version 0.24.0-alpha.1. Build from this branch to try the changes below.
+These measurements describe an earlier development snapshot. See [0.25 release notes](release-0.25.md) for the packaged CLI.
 
-Versi pengembangan ini masih memakai nomor versi Public Alpha. Gunakan hasil kompilasi cabang ini untuk mencoba fungsi klasifikasi, penjadwalan tugas, dan compiler Wasm yang baru. Angka pengukuran hanya berlaku untuk beban kerja yang dijelaskan di bawah.
+Data berikut berasal dari versi pengembangan awal. Gunakan hasil kompilasi cabang ini untuk mencoba fungsi klasifikasi, penjadwalan tugas, dan compiler Wasm yang baru. Angka pengukuran hanya berlaku untuk beban kerja yang dijelaskan di bawah.
 
 ## Worker memory and scheduling
 
