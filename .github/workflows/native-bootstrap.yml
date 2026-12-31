@@ -1,0 +1,41 @@
+name: Native compiler bootstrap
+on:
+  push:
+    branches: [main, 'feature/nexa-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: windows-x64 }
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: macos-latest, target: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rebuild and compare both compiler generations
+        run: python compiler/native/build.py bootstrap
+      - name: Validate the compiler architecture
+        working-directory: compiler/native
+        run: python -c "import build; build.verify_machine(build.COMPILER, '${{ matrix.target }}')"
+      - name: Translate examples and run native integration tests
+        run: python compiler/native/test_native.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexac-${{ matrix.target }}
+          path: |
+            target/native/nexac
+            target/native/nexac.exe
+            target/native/stage2.cpp
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 # Nexa Runtime 0.27.0-dev.1
 
-[Self-compiling Core frontend and standalone executable guide](docs/development-0.27.md)
+[Native compiler bootstrap without Rust](compiler/native/README.md) · [Self-compiling Core frontend and standalone executable guide](docs/development-0.27.md)
 
 [0.26 release notes](docs/release-0.26.md) · [0.26 development notes and measurements](docs/development-0.26.md) · [Public alpha 0.25.0-alpha.1](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.25.0-alpha.1)
 
