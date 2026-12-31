@@ -38,6 +38,21 @@ try:
 except FileExistsError:
     pass
 build(root / "preview")
+starter = root / "energy"
+with ZipFile(root / "preview/nexa-starter.zip") as starter_zip:
+    assert set(starter_zip.namelist()) == {"LICENSE", "main.nx", "README.md", "nexa.json", "nexa.lock"}
+    starter_zip.extractall(starter)
+program = starter / "main.nx"
+assert program.read_text(encoding="utf8") == Path("examples/parallel-energy.nx").read_text(encoding="utf8")
+for expected in ("7.75", "12.75"):
+    if expected == "12.75":
+        program.write_text(program.read_text(encoding="utf8").replace("[2.0,", "[3.0,"), encoding="utf8")
+    subprocess.run([exe, "check", "main.nx", "--strict"], cwd=starter, check=True, timeout=15)
+    for workers in ("1", "2"):
+        result = subprocess.check_output([exe, "run", "main.nx", "--workers", workers],
+                                         cwd=starter, text=True, timeout=15)
+        assert result.strip() == expected, (workers, result)
+print("Starter ZIP and exercise passed with one and two workers")
 assert "Awaiting release" in (root / "preview/index.html").read_text(encoding="utf8")
 build(root / "live", {"tagName": TAG, "isDraft": False, "assets": [{"name": n} for n in files]})
 html = (root / "live/index.html").read_text(encoding="utf8")

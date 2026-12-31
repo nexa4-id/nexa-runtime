@@ -4,8 +4,8 @@ use crate::worker::{TaskHandle, WorkerError, WorkerPool};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-mod integer;
 mod memory;
+mod numeric;
 pub use memory::MemoryProfile;
 mod trace;
 
@@ -239,7 +239,7 @@ impl Vm {
                     expected.guard(value, &mut bindings, parameter.is_some(), label)?;
                 }
                 Instruction::Load(slot) => {
-                    if let Some(next) = integer::step(code, pc, locals) {
+                    if let Some(next) = numeric::step(code, pc, locals) {
                         pc = next;
                         continue;
                     }

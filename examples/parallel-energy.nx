@@ -1,0 +1,17 @@
+// Sum the squared samples of two independent signals.
+fn energy(samples) {
+    let i = 0;
+    let total = 0.0;
+    while (i < len(samples)) {
+        let sample = samples[i];
+        total = total + sample * sample;
+        i = i + 1;
+    }
+    return total;
+}
+
+fn main() {
+    let left = worker.submit { energy([0.5, 1.0, 1.5]) };
+    let right = worker.submit { energy([2.0, 0.5]) };
+    print(worker.wait(left) + worker.wait(right));
+}

@@ -72,6 +72,9 @@ def main():
     verify(args.vsix)
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         archive.write(binary, name)
+        for path in ("site/starter/README.md", "benchmarks/numeric_vm.py",
+                     "docs/measurements/windows-x64-numeric-vm.csv"):
+            archive.write(root / path, path)
         archive.write(args.vsix, args.vsix.name)
         for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
             for path in sorted(root.glob(pattern)):

@@ -47,4 +47,8 @@ button:hover,.button:hover{filter:brightness(1.12)}
 .editor .button{background:var(--mint);color:var(--ink);margin:0}
 footer{padding:2rem 0;border-top:1px solid var(--line)}
 code{overflow-wrap:anywhere}
+.starter{display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;background:#e2f7d6;border-radius:1rem;padding:1.5rem;margin:2rem 0}
+.starter div{flex:1 1 24rem}
+.starter h3,.starter p,.starter .button{margin:0}
+.starter p{margin-top:.6rem}
 @media(max-width:640px){.panel .bar{padding:.9rem;gap:.5rem}.hero{grid-template-columns:minmax(0,1fr)}.hero .button{display:block;width:fit-content}h1{overflow-wrap:anywhere}textarea,pre{font-size:.93rem;padding:.9rem}}

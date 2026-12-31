@@ -5,6 +5,7 @@ import os
 import re
 from html import escape
 from urllib.parse import urlsplit
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from pathlib import Path
 import shutil
 from get_nexa import TAG, BASE, TARGETS
@@ -15,6 +16,19 @@ LABELS = {"windows-x64": "Windows x64", "linux-x64": "Linux x64",
 
 
 DEFAULT_SITE = "https://nexa4-id.github.io/nexa-runtime/"
+
+
+def build_starter(path):
+    files = {
+        "main.nx": (ROOT / "examples/parallel-energy.nx").read_text(encoding="utf8"),
+        "README.md": (ROOT / "site/starter/README.md").read_text(encoding="utf8"),
+        "LICENSE": (ROOT / "LICENSE").read_text(encoding="utf8"),
+        "nexa.json": json.dumps({"name": "energy", "version": "0.1.0", "dependencies": {}}, indent=2) + "\n",
+        "nexa.lock": "{}\n",
+    }
+    with ZipFile(path, "x") as archive:
+        for filename, content in files.items():
+            archive.writestr(ZipInfo(filename), content.encode("utf8"), compress_type=ZIP_DEFLATED)
 
 
 def metadata(html, lang, base):
@@ -67,6 +81,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
             links = "Awaiting release"
         cards.append(f"<div><strong>{label}</strong><br>{links}</div>")
     out.mkdir(parents=True, exist_ok=False)
+    build_starter(out / "nexa-starter.zip")
     for name in ("style.css", "play.js", "app.js"):
         shutil.copyfile(ROOT / "site" / name, out / name)
     shutil.copyfile(ROOT / "editors/vscode/icon.png", out / "icon.png")

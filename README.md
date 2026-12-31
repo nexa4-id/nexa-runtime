@@ -1,5 +1,7 @@
 # Nexa Runtime 0.24.0-alpha.1
 
+**Try parallel tasks** · [Two-channel signal energy](examples/parallel-energy.nx) runs on the public alpha. Follow the [English and Indonesian exercise](site/starter/README.md) to change an input and check the result. See [VM benchmark results](docs/numeric-vm.md) for the development build.
+
 [Website](https://nexa4-id.github.io/nexa-runtime/) · [Bahasa Indonesia](https://nexa4-id.github.io/nexa-runtime/id.html) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=nexa4-id.nexa-language)
 
 [English guide](docs/start.md) · [Panduan Indonesia](docs/start-id.md) · [Releases](https://github.com/nexa4-id/nexa-runtime/releases) · [Distribution](docs/distribution.md) · [Contribute](CONTRIBUTING.md) · [Report a bug or ask for help](https://github.com/nexa4-id/nexa-runtime/issues/new/choose) · [MIT](LICENSE)
