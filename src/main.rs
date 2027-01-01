@@ -8,6 +8,7 @@ mod devtools;
 mod formatter;
 mod jit;
 mod lsp;
+mod native_io;
 mod server;
 mod standalone;
 mod wasm;
@@ -37,6 +38,7 @@ nexa debug FILE --break 3,7
 nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
 nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --direct [--target TRIPLE] | --standalone [--target windows-x64|linux-x64|macos-x64]]
+nexa gpu opencl|cuda (read JSON from stdin)
 nexa db-native postgres|mysql (read JSON from stdin)
 nexa db FILE SQL [JSON_ARRAY]
 nexa db-batch FILE SQL JSON_ROWS
@@ -114,29 +116,7 @@ nexa tree | list | verify | update | remove NAME"
                 Ok(())
             })())
         }
-        "db-native" => {
-            return report((|| {
-                let engine = args.next().ok_or("expected postgres or mysql")?;
-                if !matches!(engine.as_str(), "postgres" | "mysql") || args.next().is_some() {
-                    return Err("expected postgres or mysql".into());
-                }
-                let python = env::var_os("NEXA_PYTHON").unwrap_or_else(|| {
-                    if cfg!(windows) {
-                        "python".into()
-                    } else {
-                        "python3".into()
-                    }
-                });
-                let status = std::process::Command::new(python)
-                    .args(["-I", "-c", include_str!("../tools/db_native.py"), &engine])
-                    .status()
-                    .map_err(|e| e.to_string())?;
-                if !status.success() {
-                    return Err("native database request failed".into());
-                }
-                Ok(())
-            })())
-        }
+        "db-native" | "gpu" => return report(native_io::run(&command, args.collect())),
         "db-batch" | "sql" | "db" => {
             return report((|| {
                 let path = args.next().ok_or("expected database path")?;

@@ -51,7 +51,7 @@ static const char *host(void){
 
 int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--version")){
-        puts("nexac 0.31.0-alpha.1");
+        puts("nexac 0.32.0-alpha.1");
         return 0;
     }
     const char *target=host(), *output=NULL, *source=NULL;

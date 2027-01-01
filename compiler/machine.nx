@@ -336,6 +336,67 @@ fn conditional_sub(ir,i){
   if(get(ir,i+8)!="label "+get(alt,1)){return false;}
   return get(ir,i+9)=="label "+get(end,1);
 }
+// Batch affine residue updates. For x in [0,k), 3*x+c < 3*k fits u32.
+// Fall through to checked code for outliers and the remaining iterations.
+fn batch(a,i,r,n){
+  if(i<2){return [];}
+  if(i+35>=len(a)){return [];}
+  let label=std.text.split(get(a,i-2)," ");
+  if(get(label,0)!="label"){return [];}
+  let x=std.text.split(get(a,i+3)," ");
+  if(get(x,0)!="load"){return [];}
+  let s=std.convert.int(get(x,1));
+  if(s==r){return [];}
+  let h=std.text.split(get(a,i+10)," ");
+  if(get(h,0)!="int"){return [];}
+  let k=std.convert.int(get(h,1));
+  if(k<1){return [];}
+  if(k>1073741823){return [];}
+  let c=std.text.split(get(a,i+6)," ");
+  if(get(c,0)!="int"){return [];}
+  let v=std.convert.int(get(c,1));
+  if(v<0){return [];}
+  if(v>2){return [];}
+  let want=["int 3","*",get(a,i+6),"+","store "+str(s)];
+  let j=0;
+  while(j<5){if(get(a,i+4+j)!=get(want,j)){return [];}j=j+1;}
+  j=i+10;
+  while(j<=i+21){
+    if(get(a,j-1)!=get(a,i+3)){return [];}
+    if(get(a,j)!=get(a,i+10)){return [];}
+    if(get(a,j+1)!=">="){return [];}
+    if(conditional_sub(a,j)==false){return [];}
+    j=j+11;
+  }
+  want=["load "+str(r),"int 1","+","store "+str(r),"jump "+get(label,1)];
+  j=0;
+  while(j<5){if(get(a,i+31+j)!=get(want,j)){return [];}j=j+1;}
+  // Compose f(f(x)) modulo k ten times. Both products stay below 2^61.
+  if(k<2){return [];}
+  let m=3;
+  let c0=v;
+  let steps=1;
+  while(steps<1024){
+    c0=c0*(m+1);
+    c0=c0-c0/k*k;
+    m=m*m;
+    m=m-m/k*k;
+    steps=steps*2;
+  }
+  let t=join([72,105,192],d(m));
+  t=join(join(t,[72,5]),d(c0));
+  // High product gives floor(y/k) or one less. Correct the remainder.
+  t=join(join(t,[137,193,72,186]),q(9223372036854775807/k));
+  t=join(join(t,[72,1,210,72,247,226,105,210]),d(k));
+  t=join(join(t,[137,200,41,208,137,193,45]),d(k));
+  t=join(join(t,[15,66,193,73,129,197+r]),d(steps));
+  let b=join([73,129,253+r],d(n-steps+1));
+  b=join(b,[125,len(t)+2]);
+  b=join(b,t);
+  b=join(b,[235,254-len(b)]);
+  let z=join(join(read_slot(s,0),[72,61]),d(k));
+  return join(join(join(z,[115,len(b)]),b),write_slot(s));
+}
 fn fused(ir,i,parts,pc,syms){
   if(get(parts,0)!="load"){return [[],0];}
   if(i+2>=len(ir)){return [[],0];}
@@ -409,6 +470,7 @@ fn fused(ir,i,parts,pc,syms){
       let bound=std.convert.int(get(rhs,1));
       if(bound>=0){if(bound<=2147483647){
         let test=join([73,129,253+slot(dest)],d(bound));
+        if(op=="<"){test=join(batch(ir,i,dest,bound),test);}
         return [rel(join(test,[15,cc]),pc,address(syms,get(after,1))),3];
       }}
     }}

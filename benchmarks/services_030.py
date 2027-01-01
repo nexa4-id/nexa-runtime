@@ -1,5 +1,7 @@
 """Checked local service round trips. Report request and CLI latencies separately."""
 import csv
+import os
+from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
 from pathlib import Path
@@ -40,6 +42,33 @@ def request(method, path, data=None, status=200):
     return json.loads(body) if body else None
 
 
+def server_memory():
+    # Lifetime high-water mark of the server, never included in request timing.
+    if sys.platform.startswith("linux"):
+        for line in Path(f"/proc/{server.pid}/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    elif os.name=="nt":
+        import ctypes as c
+        class Counters(c.Structure):
+            _fields_=[("cb",c.c_uint32),("faults",c.c_uint32),("peak",c.c_size_t),("other",c.c_size_t*7)]
+        info=Counters()
+        info.cb=c.sizeof(info)
+        if not c.WinDLL("psapi").GetProcessMemoryInfo(c.c_void_p(int(server._handle)),c.byref(info),info.cb):
+            raise c.WinError()
+        return info.peak//1024
+    return ""
+
+def concurrent_echo(i):
+    client=http.client.HTTPConnection("127.0.0.1",urlsplit(line[5:]).port,timeout=10)
+    try:
+        client.request("POST","/api/echo",json.dumps({"id":i}),{"Content-Type":"application/json"})
+        reply=client.getresponse()
+        require(reply.status,200)
+        return json.loads(reply.read())["body"]["id"]
+    finally:
+        client.close()
+
 def bench(name, fn, expected):
     values = []
     for i in range(13):
@@ -49,7 +78,7 @@ def bench(name, fn, expected):
         require(result, expected)
         if i >= 2:
             values.append(elapsed)
-            writer.writerow([name, i - 1, elapsed])
+            writer.writerow([name, i - 1, elapsed, "" if name.endswith(" CLI") else server_memory()])
     print(name, "median ms", round(statistics.median(values), 4))
 
 
@@ -82,11 +111,13 @@ try:
     data = json.dumps(rows)
     with (work/"samples.csv").open("w", newline="") as output:
         writer = csv.writer(output)
-        writer.writerow(["workload","sample","ms"])
+        writer.writerow(["workload","sample","ms","server_lifetime_peak_kib"])
         bench("HTTP GET", lambda: request("GET","/api/health"), {"ready":True})
         bench("JSON echo", lambda: request("POST","/api/echo",data)["body"], rows)
         bench("Dense ReLU", lambda: request("POST","/api/predict",data),
               [[5*i+1,i] for i in range(256)])
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            bench("16 JSON requests, concurrency 2", lambda:list(pool.map(concurrent_echo,range(16))),list(range(16)))
         bench("SQLite CLI", lambda: cli("db",db,"SELECT SUM(value) FROM events")["rows"], [[65280]])
         bench("Workers CLI", lambda: cli("run","examples/parallel-energy.nx","--workers","2"), 7.75)
     conn.close()

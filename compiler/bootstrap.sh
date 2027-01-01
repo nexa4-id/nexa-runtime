@@ -10,6 +10,12 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) target=macos-arm64 ;;
   *) echo "Unsupported host" >&2; exit 1 ;;
 esac
+host="$target"
+if [ "${1-}" = --target ]; then
+    case "$2" in windows-x64|linux-x64|linux-arm64|macos-arm64) target=$2 ;; *) exit 2 ;; esac
+    shift 2
+    [ "${1-}" = --compile ] || exit 2
+fi
 mkdir -p "$tools"
 job=$(mktemp -d "$tools/rebuild.XXXXXXXX")
 trap 'rm -rf "$job"' EXIT
@@ -20,7 +26,7 @@ compile_core() {
     "$previous/backend" < "$job/input" > "$2"
     test -s "$2"
     chmod 755 "$2"
-    if [ "$target" = macos-arm64 ]; then
+    if [ "$target" = macos-arm64 ] && [ "$host" = macos-arm64 ]; then
         codesign -s - -i org.nexa.core "$2"
     fi
 }
@@ -38,7 +44,9 @@ if [ "${1-}" = --compile ]; then
 fi
 tr -d '\r' < "$root/compiler/frontend.nx" > "$job/frontend.nx"
 tr -d '\r' < "$root/compiler/machine.nx" > "$job/backend.nx"
-if [ "$#" -gt 0 ]; then
+if [ "$#" = 2 ] && [ "$1" = --from-pair ]; then
+    previous=$(CDPATH= cd "$2" && pwd)
+elif [ "$#" -gt 0 ]; then
     [ "$#" = 2 ] && [ "$1" = --seed ] || exit 2
     previous="$job"
     for name in frontend backend; do

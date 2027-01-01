@@ -77,6 +77,8 @@ with sqlite3.connect(db) as conn:
 print("Metrics persisted after shutdown")
 
 with server(["serve","examples/dispatch.nx","--workers","2","--port"],"/health") as (_,port):
+    from test_socket import test_socket
+    test_socket(port)
     subprocess.run(["node",root/"tools/gateway/routes.cjs",str(port)],check=True,timeout=30)
     plan=subprocess.check_output([sys.executable,root/"examples/restock.py",str(port)],
         input=(root/"examples/stock.csv").read_bytes(),timeout=20)

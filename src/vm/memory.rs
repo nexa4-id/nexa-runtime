@@ -190,9 +190,12 @@ fn worker_capture_omits_unused_tail_without_changing_slots() {
 #[derive(Default)]
 pub(super) struct Generations {
     mature: Vec<u64>,
+    seen: Vec<u64>,
+    paths: Vec<(usize, u64)>,
     ticks: u8,
     writes: u8,
     age: u8,
+    scanned: bool,
 }
 impl Generations {
     pub(super) fn store(&mut self, slot: usize, value: &Value) -> bool {
@@ -216,6 +219,9 @@ impl Generations {
         mut profile: Option<&mut MemoryProfile>,
     ) {
         self.ticks = 0;
+        // Immutable values cannot gain young children. After the initial
+        // scan, only a heap store introduces a new nursery candidate.
+        let unchanged = self.scanned && self.writes == 0;
         self.writes = 0;
         if !matches!(code.last(), Some(I::Return)) || code.len() > 4096 {
             return;
@@ -229,6 +235,10 @@ impl Generations {
                 p.heap_minor += 1;
             }
         }
+        if unchanged && !major {
+            return;
+        }
+        self.scanned = true;
         for (index, page) in locals.chunks_mut(64).enumerate() {
             let prior = self.mature.get(index).copied().unwrap_or(0);
             let mut mask = 0;
@@ -241,7 +251,14 @@ impl Generations {
             if candidates == 0 {
                 continue;
             }
-            let dead = unreachable(code, start, index * 64, candidates);
+            let dead = unreachable(
+                code,
+                start,
+                index * 64,
+                candidates,
+                &mut self.seen,
+                &mut self.paths,
+            );
             let survivors = mask & !dead;
             if self.mature.len() <= index {
                 self.mature.resize(index + 1, 0);
@@ -267,9 +284,18 @@ fn heap(value: &Value) -> bool {
 // At a loop header, follow both successors of every conditional. An assignment
 // kills the previous root on that path. Shared nested bytecode and debug hooks
 // can inspect locals, so retain every candidate that reaches them.
-fn unreachable(code: &[I], start: usize, base: usize, mut dead: u64) -> u64 {
-    let mut seen = vec![0u64; code.len()];
-    let mut paths = vec![(start, dead)];
+fn unreachable(
+    code: &[I],
+    start: usize,
+    base: usize,
+    mut dead: u64,
+    seen: &mut Vec<u64>,
+    paths: &mut Vec<(usize, u64)>,
+) -> u64 {
+    seen.clear();
+    seen.resize(code.len(), 0);
+    paths.clear();
+    paths.push((start, dead));
     let bit = |s: usize| {
         if (base..base + 64).contains(&s) {
             1u64 << (s - base)

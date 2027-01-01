@@ -59,4 +59,18 @@ for slot in range(4):
     for step in (1,127,128):
         check(prefix+f"let x={limit};x=x+{step};print(x);",None)
         check(prefix+f"let x=-1;x=x+{step};if(x<2147483647){{print(x);}}",[step-1])
+for k,c,x in [(2,0,1),(7,2,6),(1000003,1,7),(1073741823,2,1073741822),(13,1,-1),(9,1,11),(3,2,1),(81,1,79)]:
+    for n in (0,1,1023,1024,1025,2051):
+        expected=x
+        for _ in range(n):
+            expected=3*expected+c
+            for _ in range(2):
+                if expected>=k:
+                    expected-=k
+            if expected>limit or expected< -limit-1:
+                expected=None
+                break
+        step=f"if(x>={k}){{x=x-{k};}}"
+        check(f"let x={x};let i=0;while(i<{n}){{x=x*3+{c};"+step*2+"i=i+1;}print(x);print(i);",
+              None if expected is None else [expected,n])
 print(count, "checked integer cases passed")

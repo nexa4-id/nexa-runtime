@@ -72,7 +72,21 @@ fn accumulate(dst: &mut [f64], x: f64, weights: &[f64]) {
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx")]
 unsafe fn accumulate_avx(dst: &mut [f64], x: f64, weights: &[f64]) {
-    accumulate(dst, x, weights)
+    use std::arch::x86_64::*;
+    let (blocks, tail) = dst.as_chunks_mut::<4>();
+    let (rows, rest) = weights.as_chunks::<4>();
+    let factor = _mm256_set1_pd(x);
+    for (block, row) in blocks.iter_mut().zip(rows) {
+        // Both arrays have exactly four lanes. Preserve separate product and sum rounding.
+        unsafe {
+            let prod = _mm256_mul_pd(factor, _mm256_loadu_pd(row.as_ptr()));
+            _mm256_storeu_pd(
+                block.as_mut_ptr(),
+                _mm256_add_pd(_mm256_loadu_pd(block.as_ptr()), prod),
+            );
+        }
+    }
+    accumulate(tail, x, rest)
 }
 fn kernel() -> fn(&mut [f64], f64, &[f64]) {
     #[cfg(target_arch = "x86_64")]
@@ -91,7 +105,20 @@ fn kernel() -> fn(&mut [f64], f64, &[f64]) {
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
 unsafe fn accumulate_neon(dst: &mut [f64], x: f64, weights: &[f64]) {
-    accumulate(dst, x, weights)
+    use std::arch::aarch64::*;
+    let (blocks, tail) = dst.as_chunks_mut::<2>();
+    let (rows, rest) = weights.as_chunks::<2>();
+    for (block, row) in blocks.iter_mut().zip(rows) {
+        // Pairwise lanes never read beyond either slice.
+        unsafe {
+            let prod = vmulq_n_f64(vld1q_f64(row.as_ptr()), x);
+            vst1q_f64(
+                block.as_mut_ptr(),
+                vaddq_f64(vld1q_f64(block.as_ptr()), prod),
+            );
+        }
+    }
+    accumulate(tail, x, rest)
 }
 // Compute mean cross-entropy and its gradient with respect to the logits.
 // Reuse the decoded logits for the gradient; no one-hot matrix is needed.

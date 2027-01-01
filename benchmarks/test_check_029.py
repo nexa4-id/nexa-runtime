@@ -13,7 +13,7 @@ class ReleaseCheck(unittest.TestCase):
         self.root.mkdir(parents=True)
         self.addCleanup(shutil.rmtree, self.root)
 
-    def verify(self, median="19.999999", platform="Linux x86_64", peak=392, result=535401,
+    def verify(self, median="11.999999", platform="Linux x86_64", peak=392, result=535401,
                count=11, engines=("Nexa", "Baseline", "Rust", "Cpp", "Go")):
         (self.root / "report.md").write_text(
             f"{platform}, 10 million integer updates, result 535401.\n"
@@ -35,7 +35,7 @@ class ReleaseCheck(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_block(self):
-        for case in (dict(median="20"), dict(median="20.000001"), dict(median="nan"),
+        for case in (dict(median="12"), dict(median="12.000001"), dict(median="nan"),
                      dict(platform="Windows AMD64"), dict(peak=0), dict(result=42),
                      dict(count=10), dict(engines=["Nexa", "Baseline"])):
             with self.subTest(**case):

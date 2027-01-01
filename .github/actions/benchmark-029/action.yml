@@ -1,5 +1,5 @@
-name: Nexa 0.31 Linux x64 benchmark
-description: Compare with 0.30 on the same runner and verify raw performance samples.
+name: Nexa 0.32 Linux x64 benchmark
+description: Compare with 0.31 on the same runner and verify raw performance samples.
 runs:
   using: composite
   steps:
@@ -7,10 +7,10 @@ runs:
       shell: bash
     - run: python3 compiler/c11/check_integer.py target/c11/nexac
       shell: bash
-    - name: Fetch the released 0.30 compiler sources
+    - name: Fetch the released 0.31 compiler sources
       uses: actions/checkout@v6
       with:
-        ref: c12afc662d4263a572a4ab3cc7ec4f81ad0b84ec
+        ref: e40f71b9eda01493ec1981db65c863e0a95e4db2
         path: target/previous
         persist-credentials: false
     - run: python3 target/previous/compiler/c11/build.py bootstrap

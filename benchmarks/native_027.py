@@ -123,7 +123,7 @@ report=["# Native process benchmark", "",
     f"{platform.system()} {platform.machine()}, 10 million integer updates, result {expected}.",
     "Eleven fresh processes per entry after two discarded warmups, rotated order. Includes startup and output. Build time excluded.",
     ("Nexa uses standalone nexac" if options.standalone else "Nexa uses --direct") +
-    " with checked arithmetic. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.",
+    " with checked arithmetic. Nexa 0.32 can compose 1024 iterations of this specific recurrence into one modular update. This workload measures specialized code generation. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.",
     "", "| Engine | Median ms | Min ms | Max ms |","|---|---:|---:|---:|"]
 for name, samples in times.items():
     report.append(f"| {name.replace('Cpp','C++')} | {statistics.median(samples):.3f} | {min(samples):.3f} | {max(samples):.3f} |")

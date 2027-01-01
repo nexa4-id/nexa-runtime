@@ -1,0 +1,46 @@
+.version 6.0
+.target sm_52
+.address_size 64
+.visible .entry product(.param .u64 a, .param .u64 b, .param .u64 outp,
+                        .param .u32 k, .param .u32 n, .param .u32 count)
+{
+ .reg .pred %p;
+ .reg .b32 %r<16>;
+ .reg .b64 %d<8>;
+ .reg .f32 %f<4>;
+ ld.param.u64 %d0,[a];
+ ld.param.u64 %d1,[b];
+ ld.param.u64 %d2,[outp];
+ ld.param.u32 %r0,[k];
+ ld.param.u32 %r1,[n];
+ ld.param.u32 %r2,[count];
+ mov.u32 %r3,%ctaid.x;
+ mov.u32 %r4,%ntid.x;
+ mov.u32 %r5,%tid.x;
+ mad.lo.u32 %r6,%r3,%r4,%r5;
+ setp.ge.u32 %p,%r6,%r2;
+ @%p bra done;
+ div.u32 %r7,%r6,%r1;
+ rem.u32 %r8,%r6,%r1;
+ mul.lo.u32 %r9,%r7,%r0;
+ mov.u32 %r10,0;
+ mov.f32 %f0,0f00000000;
+again:
+ add.u32 %r11,%r9,%r10;
+ mad.lo.u32 %r12,%r10,%r1,%r8;
+ mul.wide.u32 %d3,%r11,4;
+ mul.wide.u32 %d4,%r12,4;
+ add.u64 %d3,%d3,%d0;
+ add.u64 %d4,%d4,%d1;
+ ld.global.f32 %f1,[%d3];
+ ld.global.f32 %f2,[%d4];
+ fma.rn.f32 %f0,%f1,%f2,%f0;
+ add.u32 %r10,%r10,1;
+ setp.lt.u32 %p,%r10,%r0;
+ @%p bra again;
+ mul.wide.u32 %d5,%r6,4;
+ add.u64 %d5,%d5,%d2;
+ st.global.f32 [%d5],%f0;
+done:
+ ret;
+}

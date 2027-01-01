@@ -1,22 +1,22 @@
 # Program pertama dengan Nexa
 
-[Baca dalam bahasa Inggris](start.md) · [Unduh Nexa 0.31](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.31.0-alpha.1)
+[Baca dalam bahasa Inggris](start.md) · [Unduh Nexa 0.32](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.32.0-alpha.1)
 
 Nexa masih dalam tahap alfa. Gunakan untuk belajar dan menguji program dari sumber tepercaya. Versi ini mendukung Windows x64, Linux x64 dan ARM64, serta macOS Apple Silicon.
 
-## Versi 0.31
+## Versi 0.32
 
-Jalankan `nexa doctor` dan `nexac --version` setelah instalasi. Keduanya harus menunjukkan `0.31.0-alpha.1`. Di Windows, gunakan folder `%LOCALAPPDATA%\Nexa\alpha031\bin` jika PowerShell masih menemukan versi lama. Lihat [hasil benchmark dan batas pengujian](release-0.29.md#indonesia).
+Jalankan `nexa doctor` dan `nexac --version` setelah instalasi. Keduanya harus menunjukkan `0.32.0-alpha.1`. Di Windows, gunakan folder `%LOCALAPPDATA%\Nexa\alpha032\bin` jika PowerShell masih menemukan versi lama. Lihat [hasil benchmark dan batas pengujian](release-0.29.md#indonesia).
 
-Lihat [panduan API 0.31](release-0.31.md#indonesia) untuk REST, tensor dan database.
+Lihat [panduan API 0.32](release-0.32.md#indonesia) untuk REST, tensor dan database.
 
 ## Unduh dan pasang
 
 Unduh ZIP sesuai sistem operasi bersama berkas bernama sama yang berakhiran `.sha256`. Bandingkan hasil pemeriksaan berikut dengan nilai dalam berkas tersebut. Jika berbeda, jangan jalankan program.
 
-- Windows PowerShell — `Get-FileHash .\nexa-v0.31.0-alpha.1-windows-x64.zip`
-- Linux — `sha256sum -c nexa-v0.31.0-alpha.1-linux-x64.zip.sha256` (ubah x64 menjadi arm64 jika diperlukan)
-- macOS — `shasum -a 256 nexa-v0.31.0-alpha.1-macos-arm64.zip`
+- Windows PowerShell — `Get-FileHash .\nexa-v0.32.0-alpha.1-windows-x64.zip`
+- Linux — `sha256sum -c nexa-v0.32.0-alpha.1-linux-x64.zip.sha256` (ubah x64 menjadi arm64 jika diperlukan)
+- macOS — `shasum -a 256 nexa-v0.32.0-alpha.1-macos-arm64.zip`
 
 Ekstrak ZIP, buka terminal di folder hasil ekstraksi, lalu jalankan perintah berikut. Pengaturan PATH ini berlaku untuk sesi terminal sekarang.
 

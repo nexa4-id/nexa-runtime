@@ -1,3 +1,4 @@
+mod socket;
 use axum::{
     extract::DefaultBodyLimit,
     http::{Method, StatusCode, Uri},
@@ -92,7 +93,14 @@ pub fn serve(
         );
         response
     }
+    let socket_pool = pool.clone();
+    let socket_code = code.clone();
+    let ws = get(move |req: axum::extract::Request| {
+        socket::upgrade(req, socket_pool.clone(), socket_code.clone())
+    });
     let app = Router::new()
+        .route("/ws",ws.clone())
+        .route("/ws/api/{*path}",ws)
         .route(
             "/",
             get(|| async { axum::response::Html(include_str!("playground.html")) }),
