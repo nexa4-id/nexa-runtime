@@ -37,10 +37,7 @@ if [ "${1-}" = --compile ]; then
     exit
 fi
 tr -d '\r' < "$root/compiler/frontend.nx" > "$job/frontend.nx"
-tr -d '\r' < "$root/compiler/machine.nx" | awk '
-/let config=input\(\);/ { print "    let config=std.text.split(input(),\"\\r\");"; next }
-/let ir=get\(config,1\);/ { print "    let ir=std.text.split(get(config,1),\"\\n\");"; next }
-{ print }' > "$job/backend.nx"
+tr -d '\r' < "$root/compiler/machine.nx" > "$job/backend.nx"
 if [ "$#" -gt 0 ]; then
     [ "$#" = 2 ] && [ "$1" = --seed ] || exit 2
     previous="$job"

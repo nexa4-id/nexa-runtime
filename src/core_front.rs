@@ -133,8 +133,11 @@ pub fn direct(source: &str, target: Option<&str>, output: &str) -> Result<(), St
         return Err("select --target windows-x64, linux-x64, linux-arm64 or macos-arm64".into());
     }
     let ir = emit(&assemble(SEED)?, source)?;
-    let input = serde_json::to_string(&(target, ir.lines().collect::<Vec<_>>()))
-        .map_err(|e| e.to_string())?;
+    let input = serde_json::to_string(&format!(
+        "{target}\r{}",
+        ir.lines().collect::<Vec<_>>().join("\n")
+    ))
+    .map_err(|e| e.to_string())?;
     let machine = compiler::compile(include_str!("../compiler/machine.nx"))?;
     let mut vm = Vm::new(1).map_err(|e| e.to_string())?;
     let mut image = Vec::new();

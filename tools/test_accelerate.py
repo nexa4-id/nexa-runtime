@@ -7,6 +7,17 @@ import accelerate
 
 
 class AcceleratorTests(unittest.TestCase):
+    def test_cuda_dispatch(self):
+        with patch("accelerate.gpu_request",return_value=[[6]]) as worker:
+            self.assertEqual(accelerate.product([[2]],[[3]],"cuda",5),[[6]])
+            worker.assert_called_once_with([[2]],[[3]],5,worker="_cuda")
+        with self.assertRaises(ValueError):
+            accelerate.cuda_product([[1]],[[2]],[1,2])
+
+    @unittest.skipUnless(os.getenv("NEXA_TEST_CUDA")=="1", "requires CUDA and CuPy")
+    def test_cuda_relu(self):
+        self.assertEqual(accelerate.gpu_request([[3],[-1]],[[2]],30,[1],worker="_cuda"),[[7],[0]])
+
     @unittest.skipUnless(os.getenv("NEXA_TEST_OPENCL")=="1", "requires OpenCL GPU")
     def test_vector_tail(self):
         a=[[2,3],[-1,8]]

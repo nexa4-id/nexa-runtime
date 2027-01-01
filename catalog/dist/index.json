@@ -90,5 +90,18 @@
         "description": "Encode an HTTP status and JSON body for a Nexa REST handler."
       }
     ]
+  },
+  {
+    "name": "inventory",
+    "version": "1.0.0",
+    "description": "Calculate units required to restore the minimum stock level.",
+    "requires": {},
+    "source": "/// Calculate units required to restore the minimum stock level.\nfn reorder(stock, minimum) {\n    if (stock < minimum) { return minimum - stock; }\n    return 0;\n}\n",
+    "api": [
+      {
+        "signature": "fn reorder(stock, minimum)",
+        "description": "Calculate units required to restore the minimum stock level."
+      }
+    ]
   }
 ]

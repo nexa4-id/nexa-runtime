@@ -35,7 +35,7 @@ if times.keys() != memory.keys():
     raise ValueError("Timing and memory engines differ")
 if args.linux_release:
     if times.keys() != {"Nexa", "Baseline", "Rust", "Cpp", "Go"}:
-        raise SystemExit("Expected Nexa, 0.28 baseline, Rust, C++ and Go")
+        raise SystemExit("Expected Nexa, 0.30 baseline, Rust, C++ and Go")
     report = (root / "report.md").read_text(encoding="utf8").splitlines()
     if "Linux x86_64, 10 million integer updates, result 535401." not in report:
         raise SystemExit("Expected the Linux x86_64 workload")
@@ -48,3 +48,5 @@ print(f"Median peak memory change: {memory['Nexa']-memory['Baseline']:+g} KiB")
 if args.linux_release and times["Nexa"] >= 20:
     raise SystemExit("Release blocked. Nexa median must be strictly below 20 ms.")
 print("Median below 20 ms:", times["Nexa"] < 20)
+
+print("0.31 target below 12 ms:", times["Nexa"] < 12)

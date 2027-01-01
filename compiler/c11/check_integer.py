@@ -48,4 +48,10 @@ for k in (0, 17, 1073741823, 1073741824):
 
 check("let x=20;if(x>=8){x=x-8;}if(x>=7){x=x-7;}print(x);", [5])
 check("let x=8;if(x>=8){x=x-8;}if(x>=8){x=x-8;}else{x=42;}print(x);", [42])
+for m,c,k in [(3,1,1000003),(5,0,0),(9,2147483647,1073741823)]:
+    for x in (-(limit//m)-1, -(limit//m), -1, 0, (k-c)//m, (2*k-c)//m+1, (limit-c)//m, (limit-c)//m+1):
+        y=x*m+c
+        branch=f"if(y>={k}){{y=y-{k};}}"
+        expected=[y-k*((y>=k)+(y>=2*k))] if -(limit//m)<=x<=(limit-c)//m else None
+        check(f"let x={x};let y=x*{m}+{c};"+branch*2+"print(y);",expected)
 print(count, "checked integer cases passed")

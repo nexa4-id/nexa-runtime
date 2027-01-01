@@ -248,18 +248,18 @@ def generate():
     assert all(0<=x<=0xffffffff for x in words)
 
 def render():
-    out=["fn arm_value_symbols(){","    let m=map();"]
+    out=["fn arm_value_symbols(){","  let m=map();"]
     for name,pos in sorted(labels.items()):
         if name.startswith("nx_"):
-            out.append(f'    m=put(m,"{name[3:]}",{pos*4});')
-    out+=["    return m;","}","fn arm_value_runtime(emit,mac){","    if(emit){"]
+            out.append(f'  m=put(m,"{name[3:]}",{pos*4});')
+    out+=["  return m;","}","fn arm_value_runtime(emit,mac){","  if(emit){"]
     for i in range(0,len(words),48):
         values=[]
         for n,word in enumerate(words[i:i+48],i):
             if n in patches:values.append(f"darwin_word(mac,{word},{patches[n]})")
             else:values.append(str(word))
-        out.append("        print(words(["+",".join(values)+"]));")
-    out+=["    }",f"    return {len(words)*4};","}"]
+        out.append("print(words(["+",".join(values)+"]));")
+    out+=["  }",f"  return {len(words)*4};","}"]
     return "\n".join(out)+"\n"
 
 if __name__=="__main__":

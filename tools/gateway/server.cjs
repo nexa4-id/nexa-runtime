@@ -18,13 +18,13 @@ function gateway(port, upstream, file) {
     const log = db.prepare('INSERT INTO runs(transport,status,ms) VALUES(?,?,?)');
     const summary = db.prepare('SELECT transport,status,count(*) AS requests FROM runs GROUP BY transport,status');
     let active=0;
-    async function execute(input, transport) {
+    async function execute(input, transport, route='/run') {
         if (active>=32) return {status:503};
         const start=performance.now();
         active++;
         let status=502;
         try {
-            const upstreamResponse=await fetch('http://127.0.0.1:'+upstream+'/run',{
+            const upstreamResponse=await fetch('http://127.0.0.1:'+upstream+route,{
                 method:'POST',headers:{'content-type':'application/json'},
                 body:input,redirect:'error',signal:AbortSignal.timeout(15000)
             });
@@ -41,7 +41,7 @@ function gateway(port, upstream, file) {
                 chunks.push(chunk);
             }
             const output=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-            status=200;
+            status=upstreamResponse.status;
             return {status,output};
         } catch(e) {
             status=e.name==='TimeoutError'?504:502;
@@ -83,7 +83,8 @@ function gateway(port, upstream, file) {
     });
     const sockets=new WebSocketServer({noServer:true,maxPayload:LIMIT,perMessageDeflate:false});
     server.on('upgrade',(req,socket,head)=>{
-        if(!local(req)||req.url!=='/ws'||sockets.clients.size>=64)return socket.destroy();
+        const route=req.url==='/ws'?'/run':(/^\/ws\/api(?:\/[A-Za-z0-9_-]{1,64}){1,8}$/.test(req.url)?req.url.slice(3):null);
+        if(!local(req)||!route||sockets.clients.size>=64)return socket.destroy();
         sockets.handleUpgrade(req,socket,head,ws=>{
             let busy=false;
             ws.on('error',()=>ws.terminate());
@@ -94,7 +95,7 @@ function gateway(port, upstream, file) {
                 let result;
                 try {
                     JSON.parse(data.toString('utf8'));
-                    result=await execute(data,'ws');
+                    result=await execute(data,'ws',route);
                 } catch {result={status:400};}
                 if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(result));
                 busy=false;

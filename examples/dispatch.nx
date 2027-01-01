@@ -1,0 +1,24 @@
+fn reply(status, value) {
+    let response = put(map(), "status", status);
+    return std.json.stringify(put(response, "body", value));
+}
+
+fn main() {
+    let req = input();
+    if (req["method"] == "POST") {
+        if (req["path"] == "/api/restock") {
+            let order = req["body"];
+            let quantity = order["minimum"] - order["stock"];
+            if (quantity < 0) { quantity = 0; }
+            print(reply(200, put(map(), "order", quantity)));
+            return 0;
+        }
+        if (req["path"] == "/api/score") {
+            let scores = std.tensor.dense_relu(req["body"], [[2], [-1]], [0]);
+            print(reply(200, scores));
+            return 0;
+        }
+    }
+    print(reply(404, "unknown route"));
+    return 0;
+}

@@ -110,6 +110,10 @@ try:
     env.update(NEXA_REGISTRY=base, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
     for cmd in (["install", "metrics@1.0.0"], ["verify"]):
         subprocess.run([exe, *cmd], cwd=project, env=env, check=True, timeout=30)
+    assert "metrics@1.0.0\n  numbers@" in subprocess.check_output([exe,"tree"],cwd=project,text=True)
+    subprocess.run([exe,"install","inventory@1.0.0"],cwd=project,env=env,check=True,timeout=30)
+    (project / "main.nx").write_text('import "pkg:inventory";\nfn main(){ print(reorder(2,7)); }')
+    assert subprocess.check_output([exe,"run"],cwd=project,env=env,text=True).strip()=="5"
     (project / "main.nx").write_text(next(x for x in re.findall("<pre>(.*?)</pre>", html, re.S) if "pkg:metrics" in x))
     result = subprocess.check_output([exe, "run"], cwd=project, env=env, text=True)
     assert json.loads(result) == {"mean": 20, "count": 3}

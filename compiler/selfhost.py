@@ -20,14 +20,6 @@ TARGETS = ["windows-x64","linux-x64","linux-arm64","macos-arm64"]
 def sources():
     frontend = (ROOT / "compiler/frontend.nx").read_text(encoding="utf8")
     machine = (ROOT / "compiler/machine.nx").read_text(encoding="utf8")
-    # The in-process hosts pass [target, lines]. Standalone stages exchange
-    # LF-delimited IR with one CR separating the target and IR.
-    adapter = [('let config=input();',r'let config=std.text.split(input(),"\r");'),
-               ('let ir=get(config,1);',r'let ir=std.text.split(get(config,1),"\n");')]
-    for old, new in adapter:
-        if machine.count(old)!=1:
-            raise ValueError("machine input adapter changed")
-        machine = machine.replace(old,new)
     return {"frontend":frontend.encode(), "backend":machine.encode()}
 
 

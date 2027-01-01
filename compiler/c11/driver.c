@@ -51,7 +51,7 @@ static const char *host(void){
 
 int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--version")){
-        puts("nexac 0.30.0-alpha.1");
+        puts("nexac 0.31.0-alpha.1");
         return 0;
     }
     const char *target=host(), *output=NULL, *source=NULL;
@@ -82,7 +82,7 @@ int main(int argc,char **argv){
     }
     if(ferror(in))error("source read failed");
     fclose(in);
-    if(!c){emit_bytes(target,strlen(target));emit_bytes("\n",1);}
+    if(!c){emit_bytes(target,strlen(target));emit_bytes("\r",1);}
     frontend(buf);
     if(!used)error("empty intermediate representation");
     if(!c && data[used-1]=='\n')data[used-1]=0;

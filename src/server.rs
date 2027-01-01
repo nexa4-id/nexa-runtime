@@ -75,6 +75,23 @@ pub fn serve(
         .or(MethodFilter::PUT)
         .or(MethodFilter::PATCH)
         .or(MethodFilter::DELETE);
+    async fn request_metadata(
+        req: axum::extract::Request,
+        next: axum::middleware::Next,
+    ) -> axum::response::Response {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut response = next.run(req).await;
+        response
+            .headers_mut()
+            .insert("x-nexa-request-id", id.into());
+        response.headers_mut().insert(
+            "cache-control",
+            axum::http::HeaderValue::from_static("no-store"),
+        );
+        response
+    }
     let app = Router::new()
         .route(
             "/",
@@ -107,7 +124,7 @@ pub fn serve(
                 response(execute(pool, code, data).await?)
             }
         }))
-        .layer(DefaultBodyLimit::max(65536));
+        .layer(DefaultBodyLimit::max(65536)).layer(axum::middleware::from_fn(request_metadata));
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(instances)

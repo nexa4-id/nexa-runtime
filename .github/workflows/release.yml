@@ -145,11 +145,11 @@ jobs:
         shell: powershell
         run: |
           $base = "dist/nexa-$env:GITHUB_REF_NAME-windows-x64"
-          ./packaging/windows/build.ps1 -Alpha030 -Archive "$base.zip" -Output "$base.msi"
+          ./packaging/windows/build.ps1 -Alpha031 -Archive "$base.zip" -Output "$base.msi"
           python packaging/windows/verify.py "$base.msi" "$base.zip"
           if ($LASTEXITCODE) { throw 'MSI verification failed' }
           $msi = (Resolve-Path "$base.msi").Path
-          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha030\bin'
+          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha031\bin'
           $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /L*v install.log").ExitCode
           if ($rc -ne 0) { throw "Installation failed $rc" }
           try {

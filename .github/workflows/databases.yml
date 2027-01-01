@@ -65,6 +65,12 @@ jobs:
           Database=nexa
           DSN
       - run: cargo build --locked --features odbc
+      - run: python -m pip install 'mysql-connector-python>=9.2,<10'
+      - run: python tools/test_db_native.py target/debug/nexa
+        env:
+          NEXA_DB_NAME: nexa
+          NEXA_DB_USER: nexa
+          NEXA_DB_PASSWORD: local-ci-only
       - run: python tools/test_24.py target/debug/nexa
         env:
           NEXA_TEST_ODBC: '1'

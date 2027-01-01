@@ -45,9 +45,6 @@ try {
     foreach ($name in $names) {
         $src = if ($name -eq 'frontend') {'frontend.nx'} else {'machine.nx'}
         $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $src),$utf).Replace("`r`n","`n")
-        if ($name -eq 'backend') {
-            $text = $text.Replace('let config=input();','let config=std.text.split(input(),"\r");').Replace('let ir=get(config,1);','let ir=std.text.split(get(config,1),"\n");')
-        }
         $sources[$name]=$text
         if ($Seed) {
             $previous=$job

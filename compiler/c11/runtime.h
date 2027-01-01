@@ -238,19 +238,7 @@ static V apply(const char *name,V *args){
         fclose(fp);
         V v=span(buf,n);free(buf);
 #endif
-#ifdef NEXA_MACHINE
-        V parts[2]={v,text("\n")};
-        V lines=apply("std.text.split",parts);
-        if(lines.o->n<2)fail("missing Core IR");
-        V config=object(ARRAY,2);
-        config.o->items[0]=lines.o->items[0];
-        memmove(lines.o->items,lines.o->items+1,(lines.o->n-1)*sizeof(V));
-        lines.o->n--;
-        config.o->items[1]=lines;
-        return config;
-#else
         return v;
-#endif
     }
     if(IS("map"))return object(MAP,0);
     if(IS("std.gc.collect"))return integer(collect());
