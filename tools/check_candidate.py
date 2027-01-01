@@ -2,9 +2,19 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import uuid
+
+# Git Bash prepends its POSIX link.exe, which cannot link Rust MSVC objects.
+if os.name == "nt" and os.environ.get("VCToolsInstallDir"):
+    tools = Path(os.environ["VCToolsInstallDir"]) / "bin/Hostx64/x64"
+    linker = tools / "link.exe"
+    os.environ["PATH"] = str(tools) + os.pathsep + os.environ["PATH"]
+    if not linker.is_file() or Path(shutil.which("link.exe") or "") != linker:
+        raise RuntimeError(f"Expected the MSVC linker at {linker}")
+    print("Native build linker", linker, flush=True)
 
 binary = Path(sys.argv[1]).resolve()
 root = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else Path.cwd()

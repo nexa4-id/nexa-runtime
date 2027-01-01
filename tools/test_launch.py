@@ -22,6 +22,7 @@ target = SYSTEM[platform.system()] + "-" + CPU[platform.machine().lower()]
 archive = root / f"nexa-{TAG}-{target}.zip"
 with ZipFile(archive, "w") as bundle:
     bundle.write(binary, "nexa.exe" if os.name == "nt" else "nexa")
+    bundle.writestr("nexac" + binary.suffix, b"test compiler")
 data = archive.read_bytes()
 check = (hashlib.sha256(data).hexdigest() + "  " + archive.name + "\n").encode()
 files = {archive.name: data, archive.name + ".sha256": check}
@@ -31,7 +32,18 @@ try:
     raise AssertionError("Tampered archive installed")
 except ValueError as e:
     assert "SHA-256" in str(e)
+collision = root.resolve() / "existing"
+existing = collision / "bin" / ("nexac" + binary.suffix)
+existing.parent.mkdir(parents=True)
+existing.write_bytes(b"keep")
+try:
+    install(collision, target, fetch)
+    raise AssertionError("Overwrote installed compiler")
+except FileExistsError:
+    assert existing.read_bytes() == b"keep"
+    assert not existing.with_name("nexa" + binary.suffix).exists()
 exe = install(root.resolve(), target, fetch)
+assert exe.with_name("nexac" + exe.suffix).read_bytes() == b"test compiler"
 try:
     install(root, target, fetch)
     raise AssertionError("Overwrote installed binary")

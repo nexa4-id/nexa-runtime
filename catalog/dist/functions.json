@@ -240,6 +240,10 @@
     "arity": 1
   },
   {
+    "name": "std.text.utf8",
+    "arity": 1
+  },
+  {
     "name": "str",
     "arity": 1
   }

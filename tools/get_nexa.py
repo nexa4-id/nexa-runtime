@@ -11,7 +11,7 @@ import uuid
 from urllib.request import urlopen
 from zipfile import ZipFile
 
-TAG = "v0.26.0-alpha.1"
+TAG = "v0.28.0-alpha.1"
 BASE = f"https://github.com/nexa4-id/nexa-runtime/releases/download/{TAG}/"
 SYSTEM = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}
 CPU = {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64", "arm64": "arm64"}
@@ -41,19 +41,34 @@ def install(prefix, target, fetch=download):
     if check != [hashlib.sha256(data).hexdigest(), name]:
         raise ValueError("Archive name or SHA-256 mismatch")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    staged = dest.parent / (uuid.uuid4().hex + "-" + exe)
-    output = staged.open("xb")
+    staged = {}
+    installed = []
     try:
-        with output, ZipFile(io.BytesIO(data)) as z:
-            if z.namelist().count(exe) != 1 or z.getinfo(exe).file_size > 256 << 20:
-                raise ValueError("Invalid executable entry")
-            with z.open(exe) as src:
-                shutil.copyfileobj(src, output)
-        staged.chmod(0o755)
-        subprocess.run([str(staged), "doctor"], check=True, timeout=30)
-        os.link(staged, dest)
+        with ZipFile(io.BytesIO(data)) as z:
+            tools = [exe]
+            if tuple(map(int, TAG[1:].split("-")[0].split("."))) >= (0, 28, 0):
+                tools.append("nexac" + dest.suffix)
+            for tool in tools:
+                if z.namelist().count(tool) != 1 or z.getinfo(tool).file_size > 256 << 20:
+                    raise ValueError("Invalid executable entry " + tool)
+                temp = dest.parent / (uuid.uuid4().hex + "-" + tool)
+                with temp.open("xb") as output:
+                    staged[tool] = temp
+                    with z.open(tool) as src:
+                        shutil.copyfileobj(src, output)
+                temp.chmod(0o755)
+        subprocess.run([str(staged[exe]), "doctor"], check=True, timeout=30)
+        for tool, temp in staged.items():
+            path = dest.with_name(tool)
+            os.link(temp, path)
+            installed.append(path)
+    except BaseException:
+        for path in installed:
+            path.unlink(missing_ok=True)
+        raise
     finally:
-        staged.unlink(missing_ok=True)
+        for path in staged.values():
+            path.unlink(missing_ok=True)
     return dest
 
 

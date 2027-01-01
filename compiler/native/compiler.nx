@@ -100,23 +100,60 @@ fn priority(t) {
 
 // Identifiers have already been checked by name(). Only the lexer emits literals.
 fn quoted(t) { return "\""+t+"\""; }
-fn generic(s,i) {
-    if (peek(s,i)!="<") { return i; }
-    let level=1;
-    i=expect(s,i,"<");
-    while (level>0) {
-        let t=token(s,i);
-        if (get(t,0)=="") { throw "unfinished generic"; }
-        if (get(t,0)=="<") { level=level+1; }
-        if (get(t,0)==">") { level=level-1; }
-        i=get(t,1);
+// Parse type expressions separately from generic parameter declarations.
+fn type_name(s,i,depth) {
+    if(depth>16){throw "type nesting limit";}
+    let word=token(s,i);
+    let t=name(get(word,0));
+    i=get(word,1);
+    if(peek(s,i)=="<"){
+        i=expect(s,i,"<");
+        t=t+"<";
+        while(true){
+            let child=type_name(s,i,depth+1);
+            t=t+get(child,0);
+            i=get(child,1);
+            if(peek(s,i)!=","){break;}
+            t=t+",";
+            i=expect(s,i,",");
+        }
+        if(peek(s,i)==">="){i=expect(s,i,">=")-1;}
+        else {i=expect(s,i,">");}
+        t=t+">";
     }
-    return i;
+    return [t,i];
 }
+fn parameters(s,i){
+    if(peek(s,i)!="<"){return ["",i];}
+    i=expect(s,i,"<");
+    let keys=map();
+    let spec="";
+    while(true){
+        let id=token(s,i);
+        let key=name(get(id,0));
+        if(std.map.has(keys,key)){throw "duplicate generic parameter "+key;}
+        keys=put(keys,key,true);
+        spec=spec+key;
+        i=get(id,1);
+        if(peek(s,i)==":"){
+            let bound=token(s,expect(s,i,":"));
+            let tag=name(get(bound,0));
+            if(tag!="number"){
+                if(tag!="scalar"){throw "invalid generic bound "+tag;}
+            }
+            spec=spec+":"+tag;
+            i=get(bound,1);
+        }
+        if(peek(s,i)!=","){break;}
+        spec=spec+",";
+        i=expect(s,i,",");
+    }
+    return [spec,expect(s,i,">")];
+}
+fn generic(s,i){return get(parameters(s,i),1);}
 fn annotation(s,i,mark) {
     if (peek(s,i)!=mark) { return ["",i]; }
-    let t=token(s,expect(s,i,mark));
-    return [name(get(t,0)),generic(s,get(t,1))];
+    return type_name(s,expect(s,i,mark),0);
 }
 fn args(s,i,env,close,d) {
     let n=0;
@@ -175,7 +212,7 @@ fn closure_expr(s,i,env,d) {
     }
     let result=annotation(s,expect(s,i,")"),"->");
     let body=braced(s,get(result,1),inner,d);
-    return ["closure(Args{"+captures+"},"+str(n)+",[](const Args& cap,const Args& av){return "+guard(get(result,0),get(body,0))+";})",get(body,1)];
+    return ["closure(Args{"+captures+"},"+str(n)+",[](const Args& cap,const Args& av){Bindings g(\"\");return "+guard(get(result,0),get(body,0))+";})",get(body,1)];
 }
 fn attempt(s,i,env,d) {
     let a=braced(s,i,env,d);
@@ -314,7 +351,7 @@ fn expression(s,i,env,min,d) {
 
 fn guard(type,expr) {
     if (type=="") { return expr; }
-    return "checked("+quoted(type)+","+expr+")";
+    return "g.verify("+quoted(type)+","+expr+")";
 }
 fn branch(s,i,env,depth,looping) {
     if (depth>48) { throw "branch depth"; }
@@ -398,6 +435,7 @@ fn builtins() {
     table=put(table,"std.text.ends_with",2);
     table=put(table,"std.text.replace",3);
     table=put(table,"std.text.split",2);
+    table=put(table,"std.text.utf8",1);
     table=put(table,"std.text.join",2);
     table=put(table,"std.text.slice",3);
     table=put(table,"std.text.len",1);
@@ -470,6 +508,108 @@ fn skip_body(s,i) {
     }
     return i;
 }
+// Check methods before emitting code, independently of source order.
+fn contract_info(s,i,module,kind) {
+    let parent="";
+    let contract="";
+    if(peek(s,i)=="extends"){
+        let p=token(s,expect(s,i,"extends"));
+        parent=module+name(get(p,0));
+        i=get(p,1);
+    }
+    if(peek(s,i)=="implements"){
+        let p=token(s,expect(s,i,"implements"));
+        contract=module+name(get(p,0));
+        i=get(p,1);
+    }
+    i=expect(s,i,"{");
+    let methods=map();
+    while(peek(s,i)!="}"){
+        let t=token(s,i);
+        i=get(t,1);
+        if(get(t,0)==""){throw "unfinished class";}
+        if(get(t,0)=="fn"){
+            let id=token(s,i);
+            let method=name(get(id,0));
+            if(std.map.has(methods,method)){throw "duplicate method "+method;}
+            i=expect(s,generic(s,get(id,1)),"(");
+            let sig="(";
+            if(peek(s,i)!=")"){
+                while(true){
+                    let p=token(s,i);
+                    let ty=annotation(s,get(p,1),":");
+                    sig=sig+get(ty,0)+",";
+                    i=get(ty,1);
+                    if(peek(s,i)!=","){break;}
+                    i=expect(s,i,",");
+                }
+            }
+            let result=annotation(s,expect(s,i,")"),"->");
+            methods=put(methods,method,sig+")"+get(result,0));
+            i=get(result,1);
+            if(kind=="interface"){i=expect(s,i,";");}
+            else {i=skip_body(s,i);}
+        }
+    }
+    return [kind,parent,contract,methods];
+}
+fn check_contracts(table){
+    let keys=std.map.keys(table);
+    let k=0;
+    while(k<len(keys)){
+        let key=get(keys,k);
+        k=k+1;
+        if(std.text.starts_with(key,"@class:")==false){continue;}
+        let current=key;
+        let seen=map();
+        let actual=map();
+        let required=map();
+        while(current!=""){
+            if(std.map.has(seen,current)){throw "inheritance cycle";}
+            seen=put(seen,current,true);
+            if(std.map.has(table,current)==false){throw "unknown base class";}
+            let info=get(table,current);
+            if(get(info,0)!="class"){throw "invalid base class";}
+            let methodList=get(info,3);
+            let names=std.map.keys(methodList);
+            let j=0;
+            while(j<len(names)){
+                let id=get(names,j);
+                if(std.map.has(actual,id)){
+                    if(get(actual,id)!=get(methodList,id)){throw "override signature mismatch "+id;}
+                }
+                actual=put(actual,id,get(methodList,id));
+                j=j+1;
+            }
+            if(get(info,2)!=""){
+                let iface="@interface:"+get(info,2);
+                if(std.map.has(table,iface)==false){throw "unknown interface";}
+                let methods=get(get(table,iface),3);
+                let need=std.map.keys(methods);
+                let n=0;
+                while(n<len(need)){
+                    let method=get(need,n);
+                    if(std.map.has(required,method)){
+                        if(get(required,method)!=get(methods,method)){throw "conflicting interfaces";}
+                    }
+                    required=put(required,method,get(methods,method));
+                    n=n+1;
+                }
+            }
+            current="";
+            if(get(info,1)!=""){current="@class:"+get(info,1);}
+        }
+        let names=std.map.keys(required);
+        let n=0;
+        while(n<len(names)){
+            let method=get(names,n);
+            if(std.map.has(actual,method)==false){throw "missing method "+method;}
+            if(get(actual,method)!=get(required,method)){throw "interface signature mismatch "+method;}
+            n=n+1;
+        }
+    }
+    return 0;
+}
 fn scan(s,i,module,table) {
     while (peek(s,i)!="") {
         if (peek(s,i)=="}") { break; }
@@ -505,6 +645,8 @@ fn scan(s,i,module,table) {
             }
         } else {
             table=put(table,key,-1);
+            if(kind=="class"){table=put(table,"@class:"+key,contract_info(s,i,module,kind));}
+            if(kind=="interface"){table=put(table,"@interface:"+key,contract_info(s,i,module,kind));}
             while (peek(s,i)!="{") {
                 let part=token(s,i);
                 if (get(part,0)=="") { throw "expected type body"; }
@@ -548,6 +690,8 @@ fn function(s,i,module,owner,table) {
         scope=put(scope,"self",true);
     }
     let label="entry"+str(i);
+    let spec=get(parameters(s,get(id,1)),0);
+    prefix="Bindings g("+quoted(spec)+");"+prefix;
     i=expect(s,generic(s,get(id,1)),"(");
     if (peek(s,i)!=")") {
         while (true) {
@@ -576,6 +720,7 @@ fn record(s,i,kind,module,table) {
     let id=token(s,i);
     let owner=module+name(get(id,0));
     let tag=str(i);
+    let spec=get(parameters(s,get(id,1)),0);
     i=generic(s,get(id,1));
     let parent="";
     let contracts="";
@@ -618,8 +763,9 @@ fn record(s,i,kind,module,table) {
                 }
                 print("static Type variant"+str(i)+"("+quoted(owner+"."+field)+",\"\",\"\",{"+params+"});");
             } else {
-                fields=fields+quoted(field)+",";
-                i=get(annotation(s,i,":"),1);
+                let ty=annotation(s,i,":");
+                fields=fields+quoted(field+":"+get(ty,0))+",";
+                i=get(ty,1);
             }
             if (peek(s,i)==",") { i=expect(s,i,","); }
             else if (peek(s,i)==";") { i=expect(s,i,";"); }
@@ -627,7 +773,7 @@ fn record(s,i,kind,module,table) {
         }
     }
     if (kind!="enum") {
-        print("static Type type"+tag+"("+quoted(owner)+","+quoted(parent)+","+quoted(contracts)+",{"+fields+"},"+str(kind=="interface")+");");
+        print("static Type type"+tag+"("+quoted(owner)+","+quoted(parent)+","+quoted(contracts)+",{"+fields+"},"+str(kind=="interface")+","+quoted(spec)+");");
     }
     return expect(s,i,"}");
 }
@@ -674,6 +820,7 @@ fn main() {
     let s=expand(input(),"",0);
     print("#include \"runtime.hpp\"");
     let table=get(scan(s,0,"",builtins()),0);
+    let validated=check_contracts(table);
     let end=declarations(s,0,"",table);
     if (peek(s,end)!="") { throw "trailing input"; }
 }

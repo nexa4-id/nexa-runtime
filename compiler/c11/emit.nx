@@ -1,0 +1,60 @@
+// Translate trusted Core IR into C11. Only the frontend produces this IR.
+fn statement(line,fields,functions){
+    let op=get(fields,0);
+    if(op=="text"){return "push(text("+std.text.slice(line,5,len(line))+"));";}
+    if(op=="int"){return "push(decimal(\""+get(fields,1)+"\"));";}
+    if(op=="float"){return "push(real("+get(fields,1)+"));";}
+    if(op=="true"){return "push(boolean(1));";}
+    if(op=="false"){return "push(boolean(0));";}
+    if(op=="load"){return "push(local(base,"+get(fields,1)+"));";}
+    if(op=="store"){return "store(base,"+get(fields,1)+");";}
+    if(op=="label"){return "L_"+get(fields,1)+":;";}
+    if(op=="jump"){return "goto L_"+get(fields,1)+";";}
+    if(op=="whenfalse"){return "if(!truth(pop())) goto L_"+get(fields,1)+";";}
+    if(op=="call"){
+        let callee=get(fields,1);
+        if(std.map.has(functions,callee)){return "nx_"+callee+"();";}
+        return "builtin(\""+callee+"\","+get(fields,2)+");";
+    }
+    if(op=="array"){return "array("+get(fields,1)+");";}
+    if(op=="neg"){return "negate();";}
+    if(op=="print"){return "display(pop());";}
+    if(op=="throw"){return "fail(string(pop()));";}
+    if(op=="return"){return "leave(base); return;";}
+    if(std.text.contains(" + - * / == != < > <= >= "," "+op+" ")){
+        return "binary(\""+op+"\");";
+    }
+    throw "invalid Core instruction";
+}
+fn main(){
+    let lines=std.text.split(input(),"\n");
+    let i=0;
+    let functions=map();
+    print("#include \"runtime.h\"");
+    while(i<len(lines)){
+        let fields=std.text.split(get(lines,i)," ");
+        if(get(fields,0)=="fn"){
+            let id=get(fields,1);
+            functions=put(functions,id,true);
+            print("static void nx_"+id+"(void);");
+        }
+        i=i+1;
+    }
+    i=0;
+    let started=false;
+    while(i<len(lines)){
+        let line=get(lines,i);
+        i=i+1;
+        if(line==""){continue;}
+        let fields=std.text.split(line," ");
+        if(get(fields,0)=="fn"){
+            if(started){print("}");}
+            started=true;
+            print("static void nx_"+get(fields,1)+"(void){");
+            print("int base=enter("+get(fields,2)+");");
+        }else{
+            print(statement(line,fields,functions));
+        }
+    }
+    print("}");
+}

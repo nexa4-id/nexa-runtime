@@ -20,10 +20,61 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Configure MSVC x64 tools
+        if: runner.os == 'Windows'
+        run: python tools/setup_msvc_ci.py
+      - name: Check x64 runtime bytes against assembly
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          ml64 /nologo /c /Fovalues.obj compiler\x64\values.asm || exit /b 1
+          python compiler/x64/embed.py values.obj || exit /b 1
+          git diff --exit-code -- compiler/machine.nx
+      - name: Check AArch64 runtime generation
+        run: |
+          python compiler/arm64/lower.py
+          git diff --exit-code -- compiler/machine.nx
+      - name: Bootstrap Core with C11 and execute direct image
+        run: python compiler/c11/check.py
+      - name: Exercise direct mixed values and garbage collection
+        run: python compiler/c11/check_values.py
+      - name: Bootstrap native Core on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./compiler/bootstrap.ps1 -Seed ./target/c11/nexac.exe
+          ./compiler/bootstrap.ps1
+      - name: Bootstrap native Core on Unix
+        if: runner.os != 'Windows'
+        run: |
+          sh compiler/bootstrap.sh --seed target/c11/nexac
+          sh compiler/bootstrap.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexac-core-${{ matrix.target }}
+          path: |
+            target/c11/nexac
+            target/c11/nexac.exe
+            compiler/c11/runtime.h
+            compiler/selfhost.py
+            compiler/bootstrap.*
+            examples/gc-churn.nx
+            compiler/frontend.nx
+            compiler/machine.nx
+            target/selfhost/frontend*
+            target/selfhost/backend*
+            examples/direct-dynamic.nx
+            examples/objects.nx
+            docs/native-028.md
+            examples/core-native.nx
+            examples/native-values.nx
+            examples/direct-heap.nx
+            LICENSE
+          if-no-files-found: error
       - name: Rebuild and compare both compiler generations
         run: python compiler/native/build.py bootstrap
       - name: Validate the compiler architecture
@@ -38,4 +89,23 @@ jobs:
             target/native/nexac
             target/native/nexac.exe
             target/native/stage2.cpp
+          if-no-files-found: error
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python3 compiler/c11/build.py bootstrap
+      - run: python3 benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-028-linux-x64
+          path: |
+            target/native-028/report.md
+            target/native-028/samples.csv
+            target/native-028/memory.csv
           if-no-files-found: error

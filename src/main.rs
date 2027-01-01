@@ -36,7 +36,7 @@ fn main() -> ExitCode {
 nexa debug FILE --break 3,7
 nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --standalone [--target windows-x64|linux-x64|macos-x64]]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --direct [--target TRIPLE] | --standalone [--target windows-x64|linux-x64|macos-x64]]
 nexa db FILE SQL [JSON_ARRAY]
 nexa sql postgres|mysql SQL [JSON_ARRAY]
 nexa http URL [JSON_BODY]
@@ -167,6 +167,7 @@ nexa list | verify | update | remove NAME"
     let mut native = false;
     let mut object = false;
     let mut standalone = false;
+    let mut direct = false;
     let mut target = None;
     let mut bench_jit = false;
     let mut strict = false;
@@ -194,6 +195,10 @@ nexa list | verify | update | remove NAME"
         }
         if command == "build" && flag == "--jit" {
             jit_app = true;
+            continue;
+        }
+        if command == "build" && flag == "--direct" {
+            direct = true;
             continue;
         }
         if command == "build" && flag == "--standalone" {
@@ -265,6 +270,17 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if direct {
+            if object || native || wasm || jit_app || strict || standalone {
+                return Err("use --direct as a separate Core build".into());
+            }
+            let source = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            return core_front::direct(
+                &source,
+                target.as_deref(),
+                output.as_deref().ok_or("expected --output")?,
+            );
+        }
         if standalone {
             if object || native || wasm || jit_app || strict {
                 return Err("use --standalone as a separate Core build".into());

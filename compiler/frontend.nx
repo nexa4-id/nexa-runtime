@@ -42,6 +42,12 @@ fn token(s,i) {
     } else {
         if (digit(first)) {
             while (digit(ch(s,i))) { word=word+ch(s,i); i=i+1; }
+            if(ch(s,i)=="."){
+                word=word+".";
+                i=i+1;
+                if(digit(ch(s,i))==false){throw "missing fractional digits";}
+                while(digit(ch(s,i))){word=word+ch(s,i);i=i+1;}
+            }
         } else {
             if (first=="\"") {
                 while (true) {
@@ -129,7 +135,7 @@ fn expr(s,i,env,min,d) {
             } else {
                 if (c=="\"") { print("text "+t); }
                 else {
-                    if (digit(c)) { print("int "+t); }
+                    if (digit(c)) { if(member(t,".")){print("float "+t);}else{print("int "+t);} }
                     else {
                         if (t=="true") { print("true"); }
                         else {
@@ -172,13 +178,20 @@ fn block(s,i,env,base,loopid,depth) {
             continue;
         }
         if (t=="if") {
-            i=expr(s,expect(s,i,"("),env,1,0);
-            print("whenfalse alt"+tag);
-            i=block(s,expect(s,i,")"),env,next,loopid,depth+1);
-            print("jump end"+tag);
-            print("label alt"+tag);
-            if (peek(s,i)=="else") {
-                i=block(s,expect(s,i,"else"),env,next,loopid,depth+1);
+            while(true){
+                let arm=str(i);
+                i=expr(s,expect(s,i,"("),env,1,0);
+                print("whenfalse alt"+arm);
+                i=block(s,expect(s,i,")"),env,next,loopid,depth+1);
+                print("jump end"+tag);
+                print("label alt"+arm);
+                if(peek(s,i)!="else"){break;}
+                i=expect(s,i,"else");
+                if(peek(s,i)!="if"){
+                    i=block(s,i,env,next,loopid,depth+1);
+                    break;
+                }
+                i=expect(s,i,"if");
             }
             print("label end"+tag);
             continue;
@@ -236,6 +249,14 @@ fn signatures(s) {
     table=put(table,"std.map.has",2);
     table=put(table,"std.text.contains",2);
     table=put(table,"std.text.slice",3);
+    table=put(table,"std.convert.int",1);
+    table=put(table,"std.text.starts_with",2);
+    table=put(table,"std.text.split",2);
+    table=put(table,"std.text.utf8",1);
+    table=put(table,"std.array.sum",1);
+    table=put(table,"std.math.sqrt",1);
+    table=put(table,"std.gc.collect",0);
+    table=put(table,"std.map.link",3);
     let i=0;
     while (true) {
         let tok=token(s,i);
@@ -262,8 +283,209 @@ fn signatures(s) {
     }
     return table;
 }
+// Lower declarations at the start of a Core module to constructors and
+// virtual calls. Keep a concrete type tag so inherited calls dispatch on self.
+fn record_body(s,i){
+    i=expect(s,i,"{");
+    let depth=1;
+    let out="";
+    while(depth>0){
+        let item=token(s,i);
+        let t=get(item,0);
+        i=get(item,1);
+        if(t==""){throw "missing closing brace";}
+        if(t=="{"){depth=depth+1;}
+        if(t=="}"){depth=depth-1;}
+        if(depth==0){break;}
+        if(letter(std.text.slice(t,0,1))){
+            if(std.text.contains(t,".")){
+                if(std.text.starts_with(t,"std.")==false){
+                    let parts=std.text.split(t,".");
+                    if(len(parts)!=2){throw "use a local for chained fields";}
+                    let receiver=name(get(parts,0));
+                    let field=name(get(parts,1));
+                    if(peek(s,i)=="("){
+                        i=expect(s,i,"(");
+                        t="nxdispatch_"+field+"("+receiver;
+                        if(peek(s,i)!=")"){t=t+",";}
+                    }else{
+                        t="get("+receiver+",\""+field+"\")";
+                    }
+                }
+            }
+        }
+        out=out+t+" ";
+    }
+    return [out,i];
+}
+fn record_method(s,i){
+    let id=token(s,expect(s,i,"fn"));
+    let key=name(get(id,0));
+    i=expect(s,get(id,1),"(");
+    let args="";
+    let sig="";
+    let n=0;
+    while(peek(s,i)!=")"){
+        let arg=token(s,i);
+        let p=name(get(arg,0));
+        i=get(arg,1);
+        let typ="";
+        if(peek(s,i)==":"){
+            let ann=token(s,expect(s,i,":"));
+            typ=name(get(ann,0));
+            i=get(ann,1);
+        }
+        args=args+","+p;
+        sig=sig+","+typ;
+        n=n+1;
+        if(peek(s,i)!=","){break;}
+        i=expect(s,i,",");
+    }
+    i=expect(s,i,")");
+    if(peek(s,i)=="-"){
+        let ret=token(s,expect(s,expect(s,i,"-"),">"));
+        sig=sig+"->"+name(get(ret,0));
+        i=get(ret,1);
+    }
+    return [key,i,args,sig,n];
+}
+fn record_constructor(key,fields){
+    let args="";
+    let body="let nxobj=put(map(),\"@type\",\""+key+"\");";
+    let i=0;
+    while(i<len(fields)){
+        let field=get(fields,i);
+        if(i>0){args=args+",";}
+        args=args+field;
+        body=body+"nxobj=put(nxobj,\""+field+"\","+field+");";
+        i=i+1;
+    }
+    return "fn "+key+"("+args+"){"+body+"return nxobj;}";
+}
+fn record_dispatch(methods,classes){
+    let out="";
+    let i=0;
+    while(i<len(methods)){
+        let method=get(methods,i);
+        i=i+1;
+        let key=get(method,0);
+        let args="";
+        let j=0;
+        while(j<get(method,4)){args=args+",p"+str(j);j=j+1;}
+        out=out+"fn nxdispatch_"+key+"(self"+args+"){";
+        j=0;
+        while(j<len(classes)){
+            let cls=get(classes,j);
+            j=j+1;
+            let table=get(cls,1);
+            if(std.map.has(table,key)){
+                let symbol=get(get(table,key),0);
+                out=out+"if(get(self,\"@type\")==\""+get(cls,0)+"\"){return "+symbol+"(self"+args+");}";
+            }
+        }
+        out=out+"throw \"unsupported method\";}";
+    }
+    return out;
+}
+fn record_source(s){
+    let i=0;
+    let interfaces=map();
+    let types=map();
+    let classes=[];
+    let methods=[];
+    let arities=map();
+    let out="";
+    while(peek(s,i)!=""){
+        let kind=peek(s,i);
+        if(kind=="fn"){
+            let f=record_method(s,i);
+            let body=record_body(s,get(f,1));
+            let args=get(f,2);
+            if(len(args)>0){args=std.text.slice(args,1,len(args));}
+            out=out+"fn "+get(f,0)+"("+args+"){"+get(body,0)+"}";
+            i=get(body,1);
+            continue;
+        }
+        if(std.text.contains(" class struct interface "," "+kind+" ")==false){throw "expected declaration";}
+        let id=token(s,expect(s,i,kind));
+        let key=name(get(id,0));
+        if(std.map.has(types,key)){throw "duplicate type";}
+        if(std.map.has(interfaces,key)){throw "duplicate type";}
+        i=get(id,1);
+        let fields=[];
+        let table=map();
+        let required=[];
+        if(peek(s,i)=="extends"){
+            if(kind!="class"){throw "only classes extend classes";}
+            let parent=token(s,expect(s,i,"extends"));
+            let info=get(types,get(parent,0));
+            if(get(info,2)!="class"){throw "expected base class";}
+            fields=get(info,0);
+            table=get(info,1);
+            i=get(parent,1);
+        }
+        if(peek(s,i)=="implements"){
+            let iface=token(s,expect(s,i,"implements"));
+            required=get(interfaces,get(iface,0));
+            i=get(iface,1);
+        }
+        i=expect(s,i,"{");
+        let specs=[];
+        while(peek(s,i)!="}"){
+            if(peek(s,i)=="fn"){
+                let f=record_method(s,i);
+                i=get(f,1);
+                let method=get(f,0);
+                if(kind=="interface"){
+                    specs=append(specs,f);
+                    i=expect(s,i,";");
+                    continue;
+                }
+                if(std.map.has(arities,method)){
+                    if(get(arities,method)!=get(f,4)){throw "method arity mismatch";}
+                }else{
+                    arities=put(arities,method,get(f,4));
+                    methods=append(methods,f);
+                }
+                if(std.map.has(table,method)){
+                    if(get(get(table,method),1)!=get(f,3)){throw "override signature mismatch";}
+                }
+                let symbol="nxmethod_"+key+"_"+method;
+                let body=record_body(s,i);
+                out=out+"fn "+symbol+"(self"+get(f,2)+"){"+get(body,0)+"}";
+                table=put(table,method,[symbol,get(f,3)]);
+                i=get(body,1);
+            }else{
+                if(kind=="interface"){throw "interface requires methods";}
+                let field=token(s,i);
+                fields=append(fields,name(get(field,0)));
+                i=get(field,1);
+                if(peek(s,i)==":"){
+                    let ann=token(s,expect(s,i,":"));
+                    i=get(ann,1);
+                }
+                if(peek(s,i)==","){i=expect(s,i,",");}
+                else{if(peek(s,i)!="}"){i=expect(s,i,";");}}
+            }
+        }
+        i=expect(s,i,"}");
+        if(kind=="interface"){interfaces=put(interfaces,key,specs);continue;}
+        let j=0;
+        while(j<len(required)){
+            let f=get(required,j);
+            j=j+1;
+            if(std.map.has(table,get(f,0))==false){throw "missing interface method";}
+            if(get(get(table,get(f,0)),1)!=get(f,3)){throw "interface signature mismatch";}
+        }
+        types=put(types,key,[fields,table,kind]);
+        classes=append(classes,[key,table]);
+        out=out+record_constructor(key,fields);
+    }
+    return out+record_dispatch(methods,classes);
+}
 fn main() {
     let s=input();
+    if(peek(s,0)!="fn"){s=record_source(s);}
     let i=0;
     let funcs=signatures(s);
     while (peek(s,i)!="") {

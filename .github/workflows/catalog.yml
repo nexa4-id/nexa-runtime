@@ -15,8 +15,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName,isDraft > releases.json
-          tag=$(jq -r '[.[] | select(.isDraft==false) | .tagName] | if index("v0.26.0-alpha.1") then "v0.26.0-alpha.1" elif index("v0.25.0-alpha.1") then "v0.25.0-alpha.1" elif index("v0.24.0-alpha.1") then "v0.24.0-alpha.1" else empty end' releases.json)
+          tag=$(jq -r '[.[] | select(.isDraft==false) | .tagName] | if index("v0.28.0-alpha.1") then "v0.28.0-alpha.1" elif index("v0.27.0-alpha.1") then "v0.27.0-alpha.1" elif index("v0.26.0-alpha.1") then "v0.26.0-alpha.1" elif index("v0.25.0-alpha.1") then "v0.25.0-alpha.1" elif index("v0.24.0-alpha.1") then "v0.24.0-alpha.1" else empty end' releases.json)
           if [ -n "$tag" ]; then
             gh release view "$tag" --json tagName,isDraft,assets > release.json
             python3 tools/build_site.py target/public --site-url "$SITE_URL" --release release.json

@@ -39,7 +39,10 @@ finally:
             msi.MsiCloseHandle(handle)
 subprocess.run(["expand.exe", "runtime.cab", "-F:*", "."], cwd=work, check=True)
 with ZipFile(archive) as z:
-    for name, entry in [("NexaExe", "nexa.exe"), ("NexaLicense", "LICENSE")]:
+    entries = [("NexaExe", "nexa.exe"), ("NexaLicense", "LICENSE")]
+    if "nexac.exe" in z.namelist():
+        entries.append(("NexaCompiler", "nexac.exe"))
+    for name, entry in entries:
         data = (work / name).read_bytes()
         if data != z.read(entry):
             raise ValueError(entry + " mismatch")
@@ -49,4 +52,9 @@ with ZipFile(archive) as z:
 output = subprocess.check_output([work / "nexa.exe", "run", "hello.nx"], cwd=work, text=True)
 if output.strip() != "42":
     raise ValueError(output)
+if len(entries) == 3:
+    (work / "NexaCompiler").rename(work / "nexac.exe")
+    subprocess.run([work / "nexac.exe","hello.nx","-o","hello.exe"],cwd=work,check=True,timeout=30)
+    if subprocess.check_output([work / "hello.exe"],cwd=work,text=True,timeout=10).strip() != "42":
+        raise ValueError("Native MSI compiler failed")
 print("MSI payload matches the release and runs correctly")

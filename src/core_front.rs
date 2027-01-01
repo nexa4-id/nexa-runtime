@@ -38,6 +38,7 @@ fn assemble(ir: &str) -> Result<Vec<I>, String> {
         for line in ops {
             let (op, arg) = line.split_once(' ').unwrap_or((line, ""));
             body.push(match op {
+                "float" => I::Float(arg.parse().map_err(|_| "invalid float")?),
                 "int" => I::Const(arg.parse().map_err(|_| "invalid integer")?),
                 "text" => I::Text(serde_json::from_str(arg).map_err(|_| "invalid string")?),
                 "true" | "false" => I::Bool(op == "true"),
@@ -109,6 +110,57 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
             }
         }
         _ => return Err("usage: nexa core FILE | nexa core --bootstrap".into()),
+    }
+    Ok(())
+}
+
+pub fn direct(source: &str, target: Option<&str>, output: &str) -> Result<(), String> {
+    use std::io::Write;
+    let default = format!(
+        "{}-{}",
+        std::env::consts::OS,
+        if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "x64"
+        }
+    );
+    let target = target.unwrap_or(&default);
+    if !matches!(
+        target,
+        "windows-x64" | "linux-x64" | "linux-arm64" | "macos-arm64"
+    ) {
+        return Err("select --target windows-x64, linux-x64, linux-arm64 or macos-arm64".into());
+    }
+    let ir = emit(&assemble(SEED)?, source)?;
+    let input = serde_json::to_string(&(target, ir.lines().collect::<Vec<_>>()))
+        .map_err(|e| e.to_string())?;
+    let machine = compiler::compile(include_str!("../compiler/machine.nx"))?;
+    let mut vm = Vm::new(1).map_err(|e| e.to_string())?;
+    let mut image = Vec::new();
+    for chunk in vm.run_input(&machine, &input)? {
+        image.extend(serde_json::from_str::<Vec<u8>>(chunk).map_err(|e| e.to_string())?);
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o755);
+    }
+    options
+        .open(output)
+        .and_then(|mut out| out.write_all(&image))
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    if target == "macos-arm64"
+        && !std::process::Command::new("codesign")
+            .args(["-s", "-", "-i", "org.nexa.core", output])
+            .status()
+            .map_err(|e| e.to_string())?
+            .success()
+    {
+        return Err("ad hoc signing failed".into());
     }
     Ok(())
 }

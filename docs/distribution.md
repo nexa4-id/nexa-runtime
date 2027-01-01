@@ -1,5 +1,7 @@
 # Installing the Nexa public alpha
 
+For 0.28.0-alpha.1 use the GitHub release assets after the release workflow completes. The per-user x64 MSI installs nexa.exe and nexac.exe in `%LOCALAPPDATA%\Nexa\alpha028\bin`. The MSI has no Authenticode signature. Compare the download against its .sha256 file. Use the ZIP to obtain the bootstrap stages. The 0.24 third-party distribution instructions below refer to the historical release.
+
 [English quick start](start.md) · [Panduan Indonesia](start-id.md) · [Official downloads](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.24.0-alpha.1)
 
 The release ZIPs and get_nexa.py are the established installation paths.

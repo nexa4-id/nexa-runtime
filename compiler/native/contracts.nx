@@ -1,0 +1,11 @@
+struct Pair<T> { left:T,right:T }
+fn sum<T: number>(a:T,b:T)->T { return a+b; }
+fn same<T: scalar>(a:T,b:T)->bool {return a==b;}
+fn main(){
+    let p:Pair<int>=Pair(10,32);
+    print(sum(p.left,p.right));
+    print(try { sum(1,1.0) } catch(e){ "mixed" });
+    print(try { sum("a","b") } catch(e){ "bound" });
+    print(try { same(true,1) } catch(e){ "different" });
+    print(try { Pair("a",2) } catch(e){ "pair" });
+}
