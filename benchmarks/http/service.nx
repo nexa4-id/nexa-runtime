@@ -1,0 +1,33 @@
+// Prices in cents, quantity, available stock. Tax rounds down per line.
+fn invoice(lines) {
+    let i = 0;
+    let total = 0;
+    let shortfall = 0;
+    while (i < len(lines)) {
+        let row = lines[i];
+        let subtotal = row[0] * row[1];
+        total = total + subtotal + subtotal * 11 / 100;
+        if (row[1] > row[2]) {
+            shortfall = shortfall + row[1] - row[2];
+        }
+        i = i + 1;
+    }
+    return [total, shortfall];
+}
+fn reply(body) {
+    return std.json.stringify(put(put(map(), "status", 200), "body", body));
+}
+fn main() {
+    let req = input();
+    if (req.path == "/api/health") {
+        print(reply(put(map(), "ready", true)));
+    } else if (req.path == "/api/echo") {
+        print(reply(req.body));
+    } else if (req.path == "/api/invoice") {
+        print(reply(invoice(req.body)));
+    } else if (req.path == "/api/predict") {
+        print(reply(std.tensor.dense_relu(req.body, [[2,-1,3],[1,2,-2],[-1,1,1]], [1,-2,0])));
+    } else {
+        print(std.json.stringify(put(put(map(),"status",404),"body","missing")));
+    }
+}

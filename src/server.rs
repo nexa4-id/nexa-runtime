@@ -5,7 +5,7 @@ use axum::{
     routing::{get, on, post, MethodFilter},
     Json, Router,
 };
-use nexa_runtime::{compiler::Instruction, Vm};
+use nexa_runtime::{compiler::Instruction, vm::PreparedProgram, Vm};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
@@ -13,7 +13,7 @@ type Pool = Arc<Mutex<Vec<Vm>>>;
 
 async fn execute(
     pool: Pool,
-    code: Arc<Vec<Instruction>>,
+    code: Arc<PreparedProgram>,
     data: Value,
 ) -> Result<Vec<String>, StatusCode> {
     let mut vm = pool
@@ -23,7 +23,7 @@ async fn execute(
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     tokio::task::spawn_blocking(move || {
         let result = vm
-            .run_input(&code, &data.to_string())
+            .run_json(&code, data)
             .map(|lines| lines.to_vec())
             .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY);
         pool.lock()
@@ -68,7 +68,7 @@ pub fn serve(
     }
     let pool = Arc::new(Mutex::new(available));
     let health = pool.clone();
-    let code = Arc::new(code);
+    let code = Arc::new(PreparedProgram::new(code)?);
     let rest_pool = pool.clone();
     let rest_code = code.clone();
     let methods = MethodFilter::GET
@@ -128,7 +128,8 @@ pub fn serve(
                 let body: Value = if body.is_empty() { Value::Null } else {
                     serde_json::from_slice(&body).map_err(|_|StatusCode::BAD_REQUEST)?
                 };
-                let data = serde_json::json!({"method":method.as_str(),"path":uri.path(),"query":uri.query().unwrap_or(""),"body":body});
+                let mut data = serde_json::json!({"method":method.as_str(),"path":uri.path(),"query":uri.query().unwrap_or("")});
+                data["body"]=body;
                 response(execute(pool, code, data).await?)
             }
         }))

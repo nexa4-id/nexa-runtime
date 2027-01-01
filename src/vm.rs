@@ -132,9 +132,34 @@ impl Function {
     }
 }
 pub type BreakHandler = fn(usize, &[(String, String)]) -> Result<(), String>;
+/// Immutable bytecode shared by server requests. Each run owns its input.
+pub struct PreparedProgram {
+    entries: Arc<HashMap<String, Function>>,
+}
+impl PreparedProgram {
+    pub fn new(code: Vec<Instruction>) -> Result<Self, String> {
+        let mut entries = HashMap::new();
+        for op in code {
+            if let Instruction::DefineFunction(name, params, body) = op {
+                if name == "input"
+                    || name == "json_parse"
+                    || entries
+                        .insert(name.clone(), Function::new(params.len(), body))
+                        .is_some()
+                {
+                    return Err(format!("duplicate function '{name}'"));
+                }
+            }
+        }
+        Ok(Self {
+            entries: Arc::new(entries),
+        })
+    }
+}
 struct Functions {
     on_break: Option<BreakHandler>,
-    entries: HashMap<String, Function>,
+    entries: Arc<HashMap<String, Function>>,
+    input: Option<Result<Value, String>>,
     jit: Option<Arc<trace::Engine>>,
 }
 #[derive(Debug, Default, Clone, Copy)]
@@ -235,9 +260,26 @@ impl Vm {
         }
         let functions = Arc::new(Functions {
             on_break,
-            entries: functions,
+            entries: Arc::new(functions),
+            input: None,
             jit: self.jit.clone(),
         });
+        self.run_functions(functions)
+    }
+    pub fn run_json(
+        &mut self,
+        program: &PreparedProgram,
+        input: serde_json::Value,
+    ) -> Result<&[String], String> {
+        self.output.clear();
+        self.run_functions(Arc::new(Functions {
+            entries: program.entries.clone(),
+            input: Some(Value::decode(input)),
+            on_break: None,
+            jit: None,
+        }))
+    }
+    fn run_functions(&mut self, functions: Arc<Functions>) -> Result<&[String], String> {
         let main = functions
             .entries
             .get("main")
@@ -452,6 +494,11 @@ impl Vm {
                 }
                 Instruction::Call(name, 1) if name == "@throw" => {
                     return Err(stack.pop().ok_or("missing exception")?.render()?);
+                }
+                Instruction::Call(name, 0) if name == "input" && functions.input.is_some() => {
+                    stack.push(functions.input.as_ref().unwrap().clone()?);
+                    pc += 1;
+                    continue;
                 }
                 Instruction::Call(name, argc) => {
                     let Some(function) = functions.entries.get(name) else {

@@ -17,7 +17,7 @@ const LIMIT: usize = 65536;
 pub(super) async fn upgrade(
     mut req: Request,
     pool: Pool,
-    code: Arc<Vec<Instruction>>,
+    code: Arc<PreparedProgram>,
 ) -> Result<Response, StatusCode> {
     static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
     let path = req
@@ -98,7 +98,7 @@ async fn step(
     io: &mut Stream,
     partial: &mut Option<Vec<u8>>,
     pool: &Pool,
-    code: &Arc<Vec<Instruction>>,
+    code: &Arc<PreparedProgram>,
     path: &str,
 ) -> std::io::Result<bool> {
     let first = io.read_u8().await?;

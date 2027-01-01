@@ -1,0 +1,43 @@
+name: Verify service behavior and measure HTTP performance
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'feature/nexa-0.33-*']
+permissions:
+  contents: read
+jobs:
+  service:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: cargo test --locked --test prepared_program
+      - run: cargo build --locked --release --bin nexa --example bench_http
+      - name: Check HTTP responses and collect paired samples
+        shell: bash
+        run: |
+          suffix=""
+          if [ "$RUNNER_OS" = Windows ]; then suffix=".exe"; fi
+          for seed in 3301 3302 3303; do
+            python benchmarks/http/run.py "target/release/nexa$suffix" "target/release/examples/bench_http$suffix" --seed "$seed" --out "target/evidence/$seed"
+          done
+          python benchmarks/http/test_report.py target/evidence/3301
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: http-evidence-${{ matrix.os }}
+          path: target/evidence/
+          if-no-files-found: warn
