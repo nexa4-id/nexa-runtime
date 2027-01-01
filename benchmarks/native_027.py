@@ -14,6 +14,7 @@ import uuid
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("nexa", type=Path)
 parser.add_argument("--require-all", action="store_true")
+parser.add_argument("--standalone", action="store_true", help="use the single-file Core compiler")
 parser.add_argument("--baseline", type=Path, help="also compile the same workload with a previous Nexa CLI")
 parser.add_argument("--memory", action="store_true", help="also sample peak resident memory separately")
 options = parser.parse_args()
@@ -72,7 +73,10 @@ def compile_one(name, args):
     subprocess.run(args, cwd=work, check=True, timeout=180)
     commands[name] = work / (name + suffix)
 
-compile_one("Nexa", [options.nexa.resolve(), "build", "work.nx", "--direct", "--output", "Nexa"+suffix])
+if options.standalone:
+    compile_one("Nexa", [options.nexa.resolve(), "work.nx", "-o", "Nexa"+suffix])
+else:
+    compile_one("Nexa", [options.nexa.resolve(), "build", "work.nx", "--direct", "--output", "Nexa"+suffix])
 if options.baseline:
     compile_one("Baseline", [options.baseline.resolve(), "build", "work.nx", "--direct", "--output", "Baseline"+suffix])
     versions.append("Baseline: " + subprocess.check_output([options.baseline.resolve(),"doctor"],text=True).splitlines()[0])
@@ -112,7 +116,8 @@ with (root/"samples.csv").open("w",newline="") as file:
 report=["# Native process benchmark", "",
     f"{platform.system()} {platform.machine()}, 10 million integer updates, result {expected}.",
     "Eleven fresh processes per entry after two discarded warmups, rotated order. Includes startup and output. Build time excluded.",
-    "Nexa uses --direct with checked arithmetic. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.",
+    ("Nexa uses standalone nexac" if options.standalone else "Nexa uses --direct") +
+    " with checked arithmetic. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.",
     "", "| Engine | Median ms | Min ms | Max ms |","|---|---:|---:|---:|"]
 for name, samples in times.items():
     report.append(f"| {name.replace('Cpp','C++')} | {statistics.median(samples):.3f} | {min(samples):.3f} | {max(samples):.3f} |")

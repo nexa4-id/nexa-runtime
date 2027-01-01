@@ -28,6 +28,18 @@ jobs:
         if: runner.os == 'Windows'
       - name: Bootstrap Core with C11 and execute direct image
         run: python compiler/c11/check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexac-core-${{ matrix.target }}
+          path: |
+            target/c11/nexac
+            target/c11/nexac.exe
+            compiler/c11/runtime.h
+            docs/native-028.md
+            examples/core-native.nx
+            examples/native-values.nx
+            LICENSE
+          if-no-files-found: error
       - name: Rebuild and compare both compiler generations
         run: python compiler/native/build.py bootstrap
       - name: Validate the compiler architecture
@@ -52,8 +64,8 @@ jobs:
           go-version: stable
           cache: false
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked --bin nexa
-      - run: python3 benchmarks/native_027.py target/release/nexa --require-all --memory
+      - run: python3 compiler/c11/build.py bootstrap
+      - run: python3 benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
       - uses: actions/upload-artifact@v4
         with:
           name: native-028-linux-x64

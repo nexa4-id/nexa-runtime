@@ -14,7 +14,12 @@ static Obj *heap;
 static V stack[LIMIT];
 static int sp, depth;
 static size_t allocated;
+#ifdef NEXA_STAGE
+static const char *stage_input;
+extern void emit_bytes(const char *s,size_t n);
+#else
 static const char *input_path;
+#endif
 static void fail(const char *s){fprintf(stderr,"%s\n",s);exit(1);}
 static void *alloc_mem(size_t n){
     void *p=calloc(1,n?n:1);
@@ -100,6 +105,21 @@ static void array(int n){
     sp-=n;memcpy(v.o->items,stack+sp,n*sizeof(V));push(v);
 }
 static void display(V v){
+#ifdef NEXA_STAGE
+#ifdef NEXA_MACHINE
+    if(v.kind!=ARRAY)fail("expected machine bytes");
+    for(size_t i=0;i<v.o->n;i++){
+        int64_t byte=number(v.o->items[i]);
+        if(byte<0 || byte>255)fail("invalid machine byte");
+        unsigned char b=(unsigned char)byte;
+        emit_bytes((const char *)&b,1);
+    }
+#else
+    emit_bytes(string(v),v.o->n);
+    emit_bytes("\n",1);
+#endif
+    return;
+#endif
     switch(v.kind){
     case INT: printf("%" PRId64 "\n",v.i);break;
     case REAL: printf("%.15g\n",v.f);break;
@@ -206,6 +226,9 @@ static size_t offset(const char *s,int64_t count){
 static V apply(const char *name,V *args){
 #define IS(s) (!strcmp(name,s))
     if(IS("input")){
+#ifdef NEXA_STAGE
+        V v=text(stage_input);
+#else
         if(!input_path)fail("missing input file");
         FILE *fp=fopen(input_path,"rb");
         if(!fp)fail("open input");
@@ -214,6 +237,7 @@ static V apply(const char *name,V *args){
         if(n>1048576 || ferror(fp) || memchr(buf,0,n))fail("invalid input");
         fclose(fp);
         V v=span(buf,n);free(buf);
+#endif
 #ifdef NEXA_MACHINE
         V parts[2]={v,text("\n")};
         V lines=apply("std.text.split",parts);
@@ -293,9 +317,17 @@ static void builtin(const char *name,int n){
     sp-=n;push(result);
 }
 static void nx_main(void);
+#ifdef NEXA_STAGE
+void NEXA_STAGE(const char *source){
+    stage_input=source;
+    nx_main();
+    sp=0;collect();
+}
+#else
 int main(int argc,char **argv){
     input_path=argc>1?argv[1]:NULL;
     nx_main();
     sp=0;collect();
     return 0;
 }
+#endif

@@ -3,6 +3,28 @@
 This branch retains the 0.27 package version while the compiler is experimental.
 The new C11 tools support Core. Advanced features such as classes, exceptions, workers and modules remain on the existing VM or C++17 path.
 
+## Use the single-file Core compiler
+
+After bootstrap, copy just `target/c11/nexac.exe` on Windows or `target/c11/nexac` on Unix. The CI artifact is named `nexac-core-PLATFORM`. Restore execute permission with `chmod +x target/c11/nexac` on Unix after extracting the artifact. This is a separate compiler from the C++17 frontend under target/native.
+
+```powershell
+.\target\c11\nexac.exe examples\core-native.nx -o demo.exe
+.\demo.exe
+.\target\c11\nexac.exe examples\core-native.nx --target linux-arm64 -o demo-arm64
+```
+
+The default target follows the host. Direct compilation runs the Nexa frontend and machine backend in memory. It needs no Python, Rust, C or C++ toolchain. Native macOS signing uses the system codesign utility. The driver requires a new output file and limits compiler output to 16 MiB.
+
+For strings, arrays, maps, floating point and tracing collection, emit C and compile with the supplied runtime header. In a Windows Developer shell run
+
+```powershell
+.\target\c11\nexac.exe examples\native-values.nx --emit-c -o values.c
+cl /nologo /std:c11 /utf-8 /O2 /MT /Icompiler\c11 values.c
+.\values.exe
+```
+
+On Linux or macOS use `cc -std=c11 -O2 -Icompiler/c11 values.c -lm -o values`. The driver accepts trusted sources. Byte comparisons across all four targets form part of the bootstrap test. The standalone compiler also regenerates all three stages as C during bootstrap.
+
 ## Build with Python 3 and a C11 compiler
 
 On Windows use an x64 Visual Studio Developer shell with MSVC. On Linux and macOS use cc. The build uses the C library and links libm on Unix. Neither Rust nor a C++ compiler is invoked by these commands.
@@ -38,4 +60,4 @@ The [0.27 Linux x64 report](measurements/linux-native-027.md) comes from [releas
 python benchmarks/native_027.py target/release/nexa --memory --baseline PATH_TO_027
 ```
 
-Use --require-all for Go coverage. Linux memory sampling requires GNU time. The workflow uploads raw Linux results as native-028-linux-x64. Treat timing and resident memory as specific to the workload and operating system.
+Use --require-all for Go coverage. Linux memory sampling requires GNU time. To benchmark the standalone driver, use target/c11/nexac as the first argument and add --standalone. The workflow uploads raw Linux results as native-028-linux-x64. Treat timing and resident memory as specific to the workload and operating system.

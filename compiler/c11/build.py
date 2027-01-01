@@ -38,6 +38,32 @@ def translate(tools, source, folder):
     return path
 
 
+def standalone(work, machine):
+    # Each translation unit gets its own private runtime and a distinct entry point.
+    files = [HERE / "driver.c"]
+    for name, source in [("frontend", work/"1/frontend.c"), ("emit_c", work/"1/emit.c"),
+                         ("machine", machine)]:
+        wrapper = work / ("stage_" + name + ".c")
+        flags = b"#define NEXA_MACHINE 1\n" if name == "machine" else b""
+        wrapper.write_bytes(flags + f"#define NEXA_STAGE {name}\n".encode() + source.read_bytes())
+        files.append(wrapper)
+    binary = work / ("nexac" + EXT)
+    if os.name == "nt":
+        command = ["cl", "/nologo", "/std:c11", "/utf-8", "/O2", "/MT",
+                   "/I" + str(HERE), "/Fe" + str(binary), *files]
+    else:
+        command = [os.environ.get("CC", "cc"), "-std=c11", "-O2", "-I", HERE,
+                   *files, "-lm", "-o", binary]
+    subprocess.run(command, cwd=work, check=True, timeout=180)
+    for name, source in [*SOURCES.items(), ("machine", HERE.parent / "machine.nx")]:
+        check = work / (name + ".check")
+        subprocess.run([binary, source, "--emit-c", "-o", check], check=True, timeout=90)
+        expected = machine if name == "machine" else HERE / (name + ".c")
+        if check.read_text(encoding="utf8") != expected.read_text(encoding="utf8"):
+            raise ValueError("standalone compiler differs for " + name)
+    return binary
+
+
 def bootstrap(work):
     tools = HERE
     for stage in range(3):
@@ -52,8 +78,10 @@ def bootstrap(work):
                 compile_c(code, folder / (name + EXT))
         tools = folder
     machine = translate(work / "1", HERE.parent / "machine.nx", work)
+    driver = standalone(work, machine)
     machine.write_bytes(b"#define NEXA_MACHINE 1\n" + machine.read_bytes())
     compile_c(machine, work / ("machine" + EXT))
+    os.replace(driver, OUT / driver.name)
     os.replace(work / ("machine" + EXT), OUT / ("machine" + EXT))
     for name in SOURCES:
         exe = name + EXT
