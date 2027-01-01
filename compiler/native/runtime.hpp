@@ -418,6 +418,7 @@ V builtin(const string& key,const Args& a){
     if(key=="std.array.sum"){
         arity(1);V sum;for(auto& y:x.obj().items)sum=binary("+",{sum,y});return sum;
     }
+    if(key=="std.text.utf8"){arity(1);Args bytes;for(unsigned char c:x.text())bytes.emplace_back(I(c));return array_value(bytes);}
     if(key=="std.text.contains"){arity(2);return V(x.text().find(a[1].text())!=string::npos);}
     if(key=="std.text.starts_with"){arity(2);return V(x.text().rfind(a[1].text(),0)==0);}
     if(key=="std.text.ends_with"){

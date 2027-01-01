@@ -285,6 +285,12 @@ static V apply(const char *name,V *args){
         const char *prefix=string(args[1]);
         return boolean(!strncmp(string(a),prefix,strlen(prefix)));
     }
+    if(IS("std.text.utf8")){
+        const unsigned char *s=(const unsigned char *)string(a);
+        V bytes=object(ARRAY,a.o->n);
+        for(size_t i=0;i<a.o->n;i++)bytes.o->items[i]=integer(s[i]);
+        return bytes;
+    }
     if(IS("std.text.contains"))return boolean(strstr(string(a),string(args[1]))!=NULL);
     if(IS("std.text.slice")){
         const char *s=string(a);

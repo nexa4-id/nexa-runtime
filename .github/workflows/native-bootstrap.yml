@@ -33,10 +33,18 @@ jobs:
           ml64 /nologo /c /Fovalues.obj compiler\x64\values.asm || exit /b 1
           python compiler/x64/embed.py values.obj || exit /b 1
           git diff --exit-code -- compiler/machine.nx
+      - name: Check AArch64 runtime generation
+        run: |
+          python compiler/arm64/lower.py
+          git diff --exit-code -- compiler/machine.nx
       - name: Bootstrap Core with C11 and execute direct image
         run: python compiler/c11/check.py
-      - name: Exercise direct x64 values and garbage collection
+      - name: Exercise direct mixed values and garbage collection
         run: python compiler/c11/check_values.py
+      - name: Verify direct self-hosting on this runner
+        run: python compiler/selfhost.py bootstrap --seed target/c11/nexac${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Rebuild from the native stages alone
+        run: python compiler/selfhost.py bootstrap
       - uses: actions/upload-artifact@v4
         with:
           name: nexac-core-${{ matrix.target }}
@@ -44,6 +52,13 @@ jobs:
             target/c11/nexac
             target/c11/nexac.exe
             compiler/c11/runtime.h
+            compiler/selfhost.py
+            compiler/frontend.nx
+            compiler/machine.nx
+            target/selfhost/frontend*
+            target/selfhost/backend*
+            examples/direct-dynamic.nx
+            examples/objects.nx
             docs/native-028.md
             examples/core-native.nx
             examples/native-values.nx

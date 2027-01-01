@@ -252,6 +252,7 @@ fn library(name: &str, args: &[Value]) -> R<Value> {
                 .collect::<R<Vec<_>>>()?;
             Ok(Text(parts.join(sep.as_ref()).into()))
         }
+        ("std.text.utf8", [Text(t)]) => array(t.bytes().map(|b| Int(i64::from(b))).collect()),
         ("std.text.slice", [Text(t), Int(lo), Int(hi)]) => {
             let range = bounds(*lo, *hi, t.chars().count())?;
             Ok(Text(

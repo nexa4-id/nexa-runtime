@@ -1,0 +1,26 @@
+fn main() {
+    let root=map();
+    let a=[];
+    let s="Nexa";
+    let i=0;
+    while(i<10){s=s+s;i=i+1;}
+    let saved=std.gc.collect();
+    i=0;
+    while(i<900){
+        let node=put(map(),"payload",s+"!");
+        root=std.map.link(root,str(i),node);
+        a=append(a,i);
+        i=i+1;
+    }
+    print(len(root));
+    print(len(a));
+    print(get(a,850));
+    print(len(get(get(root,"123"),"payload")));
+    let utf="Néxa 🌍 東京";
+    print(len(utf));
+    print(std.text.slice(utf,5,9));
+    let index=put(map(),"🚀",utf);
+    print(get(index,"🚀"));
+    root=0;
+    print(std.gc.collect()>900);
+}

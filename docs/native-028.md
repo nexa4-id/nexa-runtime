@@ -1,7 +1,7 @@
 # Native compiler development for Nexa 0.28
 
 This branch retains the 0.27 package version while the compiler is experimental.
-The new C11 tools support Core. Advanced features such as classes, exceptions, workers and modules remain on the existing VM or C++17 path.
+The new C11 tools support Core. Use the existing VM or C++17 path for exceptions, workers, modules, generics and more advanced object features.
 
 ## Use the single-file Core compiler
 
@@ -15,28 +15,34 @@ After bootstrap, copy just `target/c11/nexac.exe` on Windows or `target/c11/nexa
 
 The default target follows the host. Direct compilation runs the Nexa frontend and machine backend in memory. It needs no Python, Rust, C or C++ toolchain. Native macOS signing uses the system codesign utility. The driver requires a new output file and limits compiler output to 16 MiB.
 
-## Mixed values on Windows and Linux x64
+## Direct values on Windows x64, Linux x64 and ARM64, and macOS ARM64
 
-The direct generator now links a small native runtime into programs using mixed values. Both the Core driver and the Nexa CLI produce the same executable. No C source or external compiler is needed to build these examples.
+The experimental ARM64 path requires validation on native runners. The direct generator links a small native runtime into programs using mixed values. Both the Core driver and the Nexa CLI produce the same executable. No C source or external compiler is needed to build these examples.
 
 ```powershell
 .\target\c11\nexac.exe examples\native-values.nx -o values.exe
 .\values.exe
 .\target\c11\nexac.exe examples\direct-heap.nx -o heap.exe
 .\heap.exe
+.\target\c11\nexac.exe examples\direct-dynamic.nx -o dynamic.exe
+.\dynamic.exe
+.\target\c11\nexac.exe examples\objects.nx -o objects.exe
+.\objects.exe
 ```
 
 The first example prints `Nexa ell`, `3`, `true` and the number of reclaimed objects. The second retains a two-map cycle across 3,000 iterations, reads the saved value 42, then checks array and map updates. With the Rust-hosted CLI use `nexa build examples/direct-heap.nx --direct --output heap.exe`.
 
-| Feature | Direct x64 scope |
+| Feature | Direct scope |
 |---|---|
-| Text | Printable ASCII, escaped whitespace, quotes and backslashes, concatenation, comparisons, len and std.text.slice. Up to 1,008 bytes per string. |
-| Arrays | Literals, get, append, len and std.array.sum. Up to 63 elements. |
-| Maps | String keys, map, get, put, len, std.map.has and mutable std.map.link. Up to 31 entries. |
-| Numbers | Checked i64 math, SSE2 binary64 arithmetic, comparisons, negation and std.math.sqrt. Decimal literals must fit an i64 numerator and scale. Printing rounds to six fractional places and requires a magnitude below 2^63. |
-| Collection | Automatic mark and sweep when the 512 KiB heap fills. std.gc.collect returns the number of cells reclaimed. |
+| Text | UTF-8 literals, concatenation, comparisons, split, contains, starts_with and std.text.utf8. Length and slice indices count Unicode scalars, so a multi-scalar grapheme may span multiple indices. |
+| Arrays | Literals, get, append, len and std.array.sum. Append copies elements to keep the original array intact. |
+| Maps | String keys, map, get, put, len, std.map.has and mutable std.map.link. Tables use open addressing, linear probing and growth at half capacity. |
+| Numbers | Checked i64 math, binary64 arithmetic, comparisons, negation and std.math.sqrt. Decimal literals must fit an i64 numerator and scale. Printing rounds to six fractional places and requires a magnitude below 2^63. |
+| Collection | Two generations with automatic minor and full collections. std.gc.collect returns the number of cells reclaimed. |
 
-Each heap object occupies one 1 KiB cell. Live frames and temporary operands are roots, including slots retained until reuse or function return. Arrays and maps are traced recursively with a mark bit to stop cycles. The stack holds 8,192 tagged values with 64 local slots per frame. A type error, invalid index, nonfinite result or exhausted capacity exits with status 1. Printing supports scalar values. Use the C11 path for UTF-8 strings, larger objects or mixed values on ARM64.
+The heap grows on demand via the Windows process heap or Unix anonymous mappings. Memory is limited by the operating system. Allocation debt triggers a nursery sweep near 256 KiB. Every eighth automatic collection includes old objects. A full collection can also be requested with std.gc.collect(). Young survivors move into the old list. Mutating a promoted map records it for scanning during the next minor collection. Tracing uses an iterative work list and handles cycles. Frame slots are retained until reused or the function returns. The tagged stack holds 8,192 values with 64 local slots per frame. Bounds errors and resource exhaustion terminate with status 1. The direct runtime reads up to 1 MiB from standard input via input(). Printing an array writes raw bytes and requires each element to be an integer from 0 to 255.
+
+Core supports named structs, classes, single inheritance, interface contracts and dynamic method dispatch on local receivers. Place declarations before functions and define base types and interfaces first. Constructors take positional fields, including inherited fields first. The frontend checks method arities and declared interface and override signatures. Field and free function annotations are not general runtime type checks. Objects use maps with a concrete type tag. Use locals for chained accesses. See [the product hierarchy](../examples/objects.nx).
 
 Developers can run `python compiler/c11/check_values.py` after bootstrap, optionally passing the path to the Nexa CLI for byte comparisons. To update the embedded runtime after editing compiler/x64/values.asm, run the following in a Visual Studio x64 developer shell at the repository root and rebuild the compiler.
 
@@ -45,7 +51,18 @@ ml64 /nologo /c /Fovalues.obj compiler\x64\values.asm
 python compiler/x64/embed.py values.obj
 ```
 
-The generator embeds relocation-free bytes and symbol offsets in compiler/machine.nx. Assembling the runtime is only necessary when changing the assembly source.
+Run `python compiler/arm64/lower.py` to regenerate AArch64 code from the shared assembly vocabulary. The generator embeds relocation-free bytes and symbol offsets in compiler/machine.nx. Assembling the runtime is only necessary when changing the assembly source.
+
+## Self-hosting without a C11 compiler
+
+Use the supplied native frontend and backend under target/selfhost on a matching host. On Unix restore execute permission on both after extracting a ZIP. Python transports bytes between the stages and compares output. The compiler logic runs in the Nexa executables.
+
+```sh
+python compiler/selfhost.py bootstrap
+python compiler/selfhost.py examples/direct-dynamic.nx -o dynamic-test
+```
+
+The first command rebuilds both stages twice and requires byte-identical results. To initialize a checkout without these binaries, pass `--seed target/c11/nexac.exe` on Windows or `--seed target/c11/nexac` on Unix to the bootstrap command. The seed must support the current Core instructions. Building a seed from scratch still uses C11. This process covers the Core frontend and machine-code generator. The full language VM, C++17 compiler and development tools remain separate. Both native stages accept input over stdin. The frontend emits LF-delimited Core IR and the backend accepts a target, one CR byte and the IR without a final newline.
 
 ## C11 output
 

@@ -1275,6 +1275,11 @@ int 2
 call put 3
 store 1
 load 1
+text "std.text.utf8"
+int 1
+call put 3
+store 1
+load 1
 text "std.array.sum"
 int 1
 call put 3
@@ -1296,9 +1301,9 @@ call put 3
 store 1
 int 0
 store 2
-label loop9027
+label loop9067
 true
-whenfalse done9027
+whenfalse done9067
 load 0
 load 2
 call token 2
@@ -1312,17 +1317,17 @@ int 0
 call get 2
 text ""
 ==
-whenfalse alt9107
-jump done9027
-jump end9096
-label alt9107
-label end9096
+whenfalse alt9147
+jump done9067
+jump end9136
+label alt9147
+label end9136
 load 3
 int 0
 call get 2
 text "fn"
 ==
-whenfalse alt9146
+whenfalse alt9186
 load 0
 load 2
 call token 2
@@ -1335,14 +1340,14 @@ store 5
 load 1
 load 5
 call std.map.has 2
-whenfalse alt9250
+whenfalse alt9290
 text "duplicate function "
 load 5
 +
 throw
-jump end9235
-label alt9250
-label end9235
+jump end9275
+label alt9290
+label end9275
 load 0
 load 4
 int 1
@@ -1357,10 +1362,10 @@ load 2
 call peek 2
 text ")"
 !=
-whenfalse alt9391
-label loop9410
+whenfalse alt9431
+label loop9450
 true
-whenfalse done9410
+whenfalse done9450
 load 0
 load 2
 call token 2
@@ -1378,21 +1383,21 @@ load 2
 call peek 2
 text ","
 !=
-whenfalse alt9573
-jump done9410
-jump end9550
-label alt9573
-label end9550
+whenfalse alt9613
+jump done9450
+jump end9590
+label alt9613
+label end9590
 load 0
 load 2
 text ","
 call expect 3
 store 2
-jump loop9410
-label done9410
-jump end9376
-label alt9391
-label end9376
+jump loop9450
+label done9450
+jump end9416
+label alt9431
+label end9416
 load 0
 load 2
 text ")"
@@ -1403,30 +1408,1101 @@ load 5
 load 6
 call put 3
 store 1
-jump end9135
-label alt9146
-label end9135
-jump loop9027
-label done9027
+jump end9175
+label alt9186
+label end9175
+jump loop9067
+label done9067
 load 1
+return
+int 0
+return
+fn record_body 2
+load 0
+load 1
+text "{"
+call expect 3
+store 1
+int 1
+store 2
+text ""
+store 3
+label loop10048
+load 2
+int 0
+>
+whenfalse done10048
+load 0
+load 1
+call token 2
+store 4
+load 4
+int 0
+call get 2
+store 5
+load 4
+int 1
+call get 2
+store 1
+load 5
+text ""
+==
+whenfalse alt10158
+text "missing closing brace"
+throw
+jump end10147
+label alt10158
+label end10147
+load 5
+text "{"
+==
+whenfalse alt10208
+load 2
+int 1
++
+store 2
+jump end10197
+label alt10208
+label end10197
+load 5
+text "}"
+==
+whenfalse alt10243
+load 2
+int 1
+-
+store 2
+jump end10232
+label alt10243
+label end10232
+load 2
+int 0
+==
+whenfalse alt10278
+jump done10048
+jump end10267
+label alt10278
+label end10267
+load 5
+int 0
+int 1
+call std.text.slice 3
+call letter 1
+whenfalse alt10307
+load 5
+text "."
+call std.text.contains 2
+whenfalse alt10354
+load 5
+text "std."
+call std.text.starts_with 2
+false
+==
+whenfalse alt10400
+load 5
+text "."
+call std.text.split 2
+store 6
+load 6
+call len 1
+int 2
+!=
+whenfalse alt10516
+text "use a local for chained fields"
+throw
+jump end10493
+label alt10516
+label end10493
+load 6
+int 0
+call get 2
+call name 1
+store 7
+load 6
+int 1
+call get 2
+call name 1
+store 8
+load 0
+load 1
+call peek 2
+text "("
+==
+whenfalse alt10698
+load 0
+load 1
+text "("
+call expect 3
+store 1
+text "nxdispatch_"
+load 8
++
+text "("
++
+load 7
++
+store 5
+load 0
+load 1
+call peek 2
+text ")"
+!=
+whenfalse alt10845
+load 5
+text ","
++
+store 5
+jump end10818
+label alt10845
+label end10818
+jump end10675
+label alt10698
+text "get("
+load 7
++
+text ",\""
++
+load 8
++
+text "\")"
++
+store 5
+label end10675
+jump end10381
+label alt10400
+label end10381
+jump end10339
+label alt10354
+label end10339
+jump end10296
+label alt10307
+label end10296
+load 3
+load 5
++
+text " "
++
+store 3
+jump loop10048
+label done10048
+load 3
+load 1
+array 2
+return
+int 0
+return
+fn record_method 2
+load 0
+load 0
+load 1
+text "fn"
+call expect 3
+call token 2
+store 2
+load 2
+int 0
+call get 2
+call name 1
+store 3
+load 0
+load 2
+int 1
+call get 2
+text "("
+call expect 3
+store 1
+text ""
+store 4
+text ""
+store 5
+int 0
+store 6
+label loop11241
+load 0
+load 1
+call peek 2
+text ")"
+!=
+whenfalse done11241
+load 0
+load 1
+call token 2
+store 7
+load 7
+int 0
+call get 2
+call name 1
+store 8
+load 7
+int 1
+call get 2
+store 1
+text ""
+store 9
+load 0
+load 1
+call peek 2
+text ":"
+==
+whenfalse alt11381
+load 0
+load 0
+load 1
+text ":"
+call expect 3
+call token 2
+store 10
+load 10
+int 0
+call get 2
+call name 1
+store 9
+load 10
+int 1
+call get 2
+store 1
+jump end11370
+label alt11381
+label end11370
+load 4
+text ","
++
+load 8
++
+store 4
+load 5
+text ","
++
+load 9
++
+store 5
+load 6
+int 1
++
+store 6
+load 0
+load 1
+call peek 2
+text ","
+!=
+whenfalse alt11590
+jump done11241
+jump end11579
+label alt11590
+label end11579
+load 0
+load 1
+text ","
+call expect 3
+store 1
+jump loop11241
+label done11241
+load 0
+load 1
+text ")"
+call expect 3
+store 1
+load 0
+load 1
+call peek 2
+text "-"
+==
+whenfalse alt11677
+load 0
+load 0
+load 0
+load 1
+text "-"
+call expect 3
+text ">"
+call expect 3
+call token 2
+store 7
+load 5
+text "->"
++
+load 7
+int 0
+call get 2
+call name 1
++
+store 5
+load 7
+int 1
+call get 2
+store 1
+jump end11670
+label alt11677
+label end11670
+load 3
+load 1
+load 4
+load 5
+load 6
+array 5
+return
+int 0
+return
+fn record_constructor 2
+text ""
+store 2
+text "let nxobj=put(map(),\"@type\",\""
+load 0
++
+text "\");"
++
+store 3
+int 0
+store 4
+label loop11975
+load 4
+load 1
+call len 1
+<
+whenfalse done11975
+load 1
+load 4
+call get 2
+store 5
+load 4
+int 0
+>
+whenfalse alt12045
+load 2
+text ","
++
+store 2
+jump end12034
+label alt12045
+label end12034
+load 2
+load 5
++
+store 2
+load 3
+text "nxobj=put(nxobj,\""
++
+load 5
++
+text "\","
++
+load 5
++
+text ");"
++
+store 3
+load 4
+int 1
++
+store 4
+jump loop11975
+label done11975
+text "fn "
+load 0
++
+text "("
++
+load 2
++
+text "){"
++
+load 3
++
+text "return nxobj;}"
++
+return
+int 0
+return
+fn record_dispatch 2
+text ""
+store 2
+int 0
+store 3
+label loop12301
+load 3
+load 0
+call len 1
+<
+whenfalse done12301
+load 0
+load 3
+call get 2
+store 4
+load 3
+int 1
++
+store 3
+load 4
+int 0
+call get 2
+store 5
+text ""
+store 6
+int 0
+store 7
+label loop12447
+load 7
+load 4
+int 4
+call get 2
+<
+whenfalse done12447
+load 6
+text ",p"
++
+load 7
+call str 1
++
+store 6
+load 7
+int 1
++
+store 7
+jump loop12447
+label done12447
+load 2
+text "fn nxdispatch_"
++
+load 5
++
+text "(self"
++
+load 6
++
+text "){"
++
+store 2
+int 0
+store 7
+label loop12577
+load 7
+load 1
+call len 1
+<
+whenfalse done12577
+load 1
+load 7
+call get 2
+store 8
+load 7
+int 1
++
+store 7
+load 8
+int 1
+call get 2
+store 9
+load 9
+load 5
+call std.map.has 2
+whenfalse alt12712
+load 9
+load 5
+call get 2
+int 0
+call get 2
+store 10
+load 2
+text "if(get(self,\"@type\")==\""
++
+load 8
+int 0
+call get 2
++
+text "\"){return "
++
+load 10
++
+text "(self"
++
+load 6
++
+text ");}"
++
+store 2
+jump end12697
+label alt12712
+label end12697
+jump loop12577
+label done12577
+load 2
+text "throw \"unsupported method\";}"
++
+store 2
+jump loop12301
+label done12301
+load 2
+return
+int 0
+return
+fn record_source 1
+int 0
+store 1
+call map 0
+store 2
+call map 0
+store 3
+array 0
+store 4
+array 0
+store 5
+call map 0
+store 6
+text ""
+store 7
+label loop13150
+load 0
+load 1
+call peek 2
+text ""
+!=
+whenfalse done13150
+load 0
+load 1
+call peek 2
+store 8
+load 8
+text "fn"
+==
+whenfalse alt13215
+load 0
+load 1
+call record_method 2
+store 9
+load 0
+load 9
+int 1
+call get 2
+call record_body 2
+store 10
+load 9
+int 2
+call get 2
+store 11
+load 11
+call len 1
+int 0
+>
+whenfalse alt13358
+load 11
+int 1
+load 11
+call len 1
+call std.text.slice 3
+store 11
+jump end13343
+label alt13358
+label end13343
+load 7
+text "fn "
++
+load 9
+int 0
+call get 2
++
+text "("
++
+load 11
++
+text "){"
++
+load 10
+int 0
+call get 2
++
+text "}"
++
+store 7
+load 10
+int 1
+call get 2
+store 1
+jump loop13150
+jump end13204
+label alt13215
+label end13204
+text " class struct interface "
+text " "
+load 8
++
+text " "
++
+call std.text.contains 2
+false
+==
+whenfalse alt13547
+text "expected declaration"
+throw
+jump end13536
+label alt13547
+label end13536
+load 0
+load 0
+load 1
+load 8
+call expect 3
+call token 2
+store 9
+load 9
+int 0
+call get 2
+call name 1
+store 10
+load 3
+load 10
+call std.map.has 2
+whenfalse alt13731
+text "duplicate type"
+throw
+jump end13720
+label alt13731
+label end13720
+load 2
+load 10
+call std.map.has 2
+whenfalse alt13791
+text "duplicate type"
+throw
+jump end13780
+label alt13791
+label end13780
+load 9
+int 1
+call get 2
+store 1
+array 0
+store 11
+call map 0
+store 12
+array 0
+store 13
+load 0
+load 1
+call peek 2
+text "extends"
+==
+whenfalse alt13950
+load 8
+text "class"
+!=
+whenfalse alt13988
+text "only classes extend classes"
+throw
+jump end13973
+label alt13988
+label end13973
+load 0
+load 0
+load 1
+text "extends"
+call expect 3
+call token 2
+store 14
+load 3
+load 14
+int 0
+call get 2
+call get 2
+store 15
+load 15
+int 2
+call get 2
+text "class"
+!=
+whenfalse alt14158
+text "expected base class"
+throw
+jump end14143
+label alt14158
+label end14143
+load 15
+int 0
+call get 2
+store 11
+load 15
+int 1
+call get 2
+store 12
+load 14
+int 1
+call get 2
+store 1
+jump end13939
+label alt13950
+label end13939
+load 0
+load 1
+call peek 2
+text "implements"
+==
+whenfalse alt14323
+load 0
+load 0
+load 1
+text "implements"
+call expect 3
+call token 2
+store 14
+load 2
+load 14
+int 0
+call get 2
+call get 2
+store 13
+load 14
+int 1
+call get 2
+store 1
+jump end14312
+label alt14323
+label end14312
+load 0
+load 1
+text "{"
+call expect 3
+store 1
+array 0
+store 14
+label loop14544
+load 0
+load 1
+call peek 2
+text "}"
+!=
+whenfalse done14544
+load 0
+load 1
+call peek 2
+text "fn"
+==
+whenfalse alt14590
+load 0
+load 1
+call record_method 2
+store 15
+load 15
+int 1
+call get 2
+store 1
+load 15
+int 0
+call get 2
+store 16
+load 8
+text "interface"
+==
+whenfalse alt14734
+load 14
+load 15
+call append 2
+store 14
+load 0
+load 1
+text ";"
+call expect 3
+store 1
+jump loop14544
+jump end14715
+label alt14734
+label end14715
+load 6
+load 16
+call std.map.has 2
+whenfalse alt14903
+load 6
+load 16
+call get 2
+load 15
+int 4
+call get 2
+!=
+whenfalse alt14956
+text "method arity mismatch"
+throw
+jump end14933
+label alt14956
+label end14933
+jump end14884
+label alt14903
+load 6
+load 16
+load 15
+int 4
+call get 2
+call put 3
+store 6
+load 5
+load 15
+call append 2
+store 5
+label end14884
+load 12
+load 16
+call std.map.has 2
+whenfalse alt15184
+load 12
+load 16
+call get 2
+int 1
+call get 2
+load 15
+int 3
+call get 2
+!=
+whenfalse alt15235
+text "override signature mismatch"
+throw
+jump end15212
+label alt15235
+label end15212
+jump end15165
+label alt15184
+label end15165
+text "nxmethod_"
+load 10
++
+text "_"
++
+load 16
++
+store 17
+load 0
+load 1
+call record_body 2
+store 18
+load 7
+text "fn "
++
+load 17
++
+text "(self"
++
+load 15
+int 2
+call get 2
++
+text "){"
++
+load 18
+int 0
+call get 2
++
+text "}"
++
+store 7
+load 12
+load 16
+load 17
+load 15
+int 3
+call get 2
+array 2
+call put 3
+store 12
+load 18
+int 1
+call get 2
+store 1
+jump end14575
+label alt14590
+load 8
+text "interface"
+==
+whenfalse alt15629
+text "interface requires methods"
+throw
+jump end15610
+label alt15629
+label end15610
+load 0
+load 1
+call token 2
+store 15
+load 11
+load 15
+int 0
+call get 2
+call name 1
+call append 2
+store 11
+load 15
+int 1
+call get 2
+store 1
+load 0
+load 1
+call peek 2
+text ":"
+==
+whenfalse alt15832
+load 0
+load 0
+load 1
+text ":"
+call expect 3
+call token 2
+store 16
+load 16
+int 1
+call get 2
+store 1
+jump end15813
+label alt15832
+label end15813
+load 0
+load 1
+call peek 2
+text ","
+==
+whenfalse alt15974
+load 0
+load 1
+text ","
+call expect 3
+store 1
+jump end15955
+label alt15974
+load 0
+load 1
+call peek 2
+text "}"
+!=
+whenfalse alt16034
+load 0
+load 1
+text ";"
+call expect 3
+store 1
+jump end16032
+label alt16034
+label end16032
+label end15955
+label end14575
+jump loop14544
+label done14544
+load 0
+load 1
+text "}"
+call expect 3
+store 1
+load 8
+text "interface"
+==
+whenfalse alt16133
+load 2
+load 10
+load 14
+call put 3
+store 2
+jump loop13150
+jump end16122
+label alt16133
+label end16122
+int 0
+store 15
+label loop16217
+load 15
+load 13
+call len 1
+<
+whenfalse done16217
+load 13
+load 15
+call get 2
+store 16
+load 15
+int 1
++
+store 15
+load 12
+load 16
+int 0
+call get 2
+call std.map.has 2
+false
+==
+whenfalse alt16318
+text "missing interface method"
+throw
+jump end16303
+label alt16318
+label end16303
+load 12
+load 16
+int 0
+call get 2
+call get 2
+int 1
+call get 2
+load 16
+int 3
+call get 2
+!=
+whenfalse alt16404
+text "interface signature mismatch"
+throw
+jump end16389
+label alt16404
+label end16389
+jump loop16217
+label done16217
+load 3
+load 10
+load 11
+load 12
+load 8
+array 3
+call put 3
+store 3
+load 4
+load 10
+load 12
+array 2
+call append 2
+store 4
+load 7
+load 10
+load 11
+call record_constructor 2
++
+store 7
+jump loop13150
+label done13150
+load 7
+load 5
+load 4
+call record_dispatch 2
++
 return
 int 0
 return
 fn main 0
 call input 0
 store 0
+load 0
+int 0
+call peek 2
+text "fn"
+!=
+whenfalse alt16729
+load 0
+call record_source 1
+store 0
+jump end16722
+label alt16729
+label end16722
 int 0
 store 1
 load 0
 call signatures 1
 store 2
-label loop9852
+label loop16809
 load 0
 load 1
 call peek 2
 text ""
 !=
-whenfalse done9852
+whenfalse done16809
 load 0
 load 0
 load 1
@@ -1458,10 +2534,10 @@ load 1
 call peek 2
 text ")"
 !=
-whenfalse alt10063
-label loop10082
+whenfalse alt17020
+label loop17039
 true
-whenfalse done10082
+whenfalse done17039
 load 0
 load 1
 call token 2
@@ -1474,14 +2550,14 @@ store 8
 load 5
 load 8
 call std.map.has 2
-whenfalse alt10204
+whenfalse alt17161
 text "duplicate parameter "
 load 8
 +
 throw
-jump end10185
-label alt10204
-label end10185
+jump end17142
+label alt17161
+label end17142
 load 5
 load 8
 load 6
@@ -1500,21 +2576,21 @@ load 1
 call peek 2
 text ","
 !=
-whenfalse alt10367
-jump done10082
-jump end10348
-label alt10367
-label end10348
+whenfalse alt17324
+jump done17039
+jump end17305
+label alt17324
+label end17305
 load 0
 load 1
 text ","
 call expect 3
 store 1
-jump loop10082
-label done10082
-jump end10052
-label alt10063
-label end10052
+jump loop17039
+label done17039
+jump end17009
+label alt17020
+label end17009
 text "fn "
 load 4
 +
@@ -1539,29 +2615,29 @@ text "int 0"
 print
 text "return"
 print
-jump loop9852
-label done9852
+jump loop16809
+label done16809
 load 2
 text "main"
 call std.map.has 2
 false
 ==
-whenfalse alt10598
+whenfalse alt17555
 text "missing main"
 throw
-jump end10591
-label alt10598
-label end10591
+jump end17548
+label alt17555
+label end17548
 load 2
 text "main"
 call get 2
 int 0
 !=
-whenfalse alt10666
+whenfalse alt17623
 text "main requires zero parameters"
 throw
-jump end10659
-label alt10666
-label end10659
+jump end17616
+label alt17623
+label end17616
 int 0
 return

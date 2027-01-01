@@ -435,6 +435,7 @@ fn builtins() {
     table=put(table,"std.text.ends_with",2);
     table=put(table,"std.text.replace",3);
     table=put(table,"std.text.split",2);
+    table=put(table,"std.text.utf8",1);
     table=put(table,"std.text.join",2);
     table=put(table,"std.text.slice",3);
     table=put(table,"std.text.len",1);

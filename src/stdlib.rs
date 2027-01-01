@@ -13,6 +13,7 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("std.text.split", 2),
     ("std.text.join", 2),
     ("std.text.slice", 3),
+    ("std.text.utf8", 1),
     ("std.text.len", 1),
     ("std.math.abs", 1),
     ("std.math.sqrt", 1),
@@ -134,6 +135,7 @@ pub fn call(name: &str, args: &[V]) -> Result<V, String> {
         return scientific::call(name, args);
     }
     match (name, args) {
+        ("std.text.utf8", [Text(s)]) => Ok(Data(J::Array(s.bytes().map(J::from).collect()).into())),
         ("std.text.trim", [Text(s)]) => Ok(Text(s.trim().into())),
         ("std.text.lower", [Text(s)]) => Ok(Text(s.to_lowercase().into())),
         ("std.text.upper", [Text(s)]) => Ok(Text(s.to_uppercase().into())),

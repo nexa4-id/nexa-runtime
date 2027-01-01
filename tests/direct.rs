@@ -84,18 +84,17 @@ fn mixed_values_trace_cycles_and_keep_live_roots() {
             .arg(&out)
             .output()
             .unwrap();
-        if target.ends_with("arm64") {
-            assert!(!build.status.success());
-            assert!(String::from_utf8_lossy(&build.stderr).contains("mixed values require x64"));
-            assert!(!out.exists());
-            continue;
-        }
         assert!(
             build.status.success(),
             "{}",
             String::from_utf8_lossy(&build.stderr)
         );
-        if std::env::consts::ARCH == "x86_64" && target.starts_with(std::env::consts::OS) {
+        let cpu = match std::env::consts::ARCH {
+            "x86_64" => "x64",
+            "aarch64" => "arm64",
+            _ => "unsupported",
+        };
+        if target == format!("{}-{cpu}", std::env::consts::OS) {
             let p = Command::new(out).output().unwrap();
             assert!(p.status.success());
             assert_eq!(
