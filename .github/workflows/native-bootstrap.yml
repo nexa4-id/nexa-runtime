@@ -24,8 +24,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure MSVC x64 tools
         if: runner.os == 'Windows'
+        run: python tools/setup_msvc_ci.py
       - name: Check x64 runtime bytes against assembly
         if: runner.os == 'Windows'
         shell: cmd
