@@ -21,6 +21,11 @@ async function test(){
         const edits = await client.request('textDocument/formatting',{textDocument,options:{tabSize:4,insertSpaces:true}});
         assert.deepEqual(diagnostics[1],[]);
         assert.ok(edits[0].newText.includes('    print'));
+        const source = "fn twice(n){let value=n*2;print(value);}\nfn main(){}";
+        client.send('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:source}]});
+        const scoped = await client.request('textDocument/completion',{textDocument,position:{line:0,character:32}});
+        for (const [label, kind] of [['twice',3],['n',6],['value',6]])
+            assert.ok(scoped.some(item=>item.label===label && item.kind===kind));
         client.send('textDocument/didClose',{textDocument});
         console.log('Editor protocol OK');
     } finally { await client.dispose(); }

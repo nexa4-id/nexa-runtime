@@ -26,10 +26,17 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --release
+      - run: cargo run --locked --release -- core --bootstrap
+      - if: runner.os == 'macOS'
+        run: |
+          target/release/nexa build examples/core-native.nx --standalone --target macos-x64 --output target/core-mac
+          otool -hv target/core-mac
+          otool -l target/core-mac | grep LC_UNIXTHREAD
       - if: runner.os == 'Linux'
         run: |
           node --check editors/vscode/extension.js
           node tools/test_editor.cjs target/release/nexa
+          python3 tools/test_develop.py target/release/nexa
           python3 tools/reference.py target/release/nexa --check
           python3 tools/test_cluster.py target/release/nexa
           python3 tools/test_accelerate.py
@@ -90,6 +97,7 @@ jobs:
       - run: python3 tools/test_24.py target/release/nexa
       - run: node tools/test_learn.cjs
       - run: python3 benchmarks/engines.py --require-all
+      - run: python3 benchmarks/engines.py --calls --require-all
       - run: python3 benchmarks/invoices.py
       - uses: actions/upload-artifact@v4
         with:
@@ -98,6 +106,9 @@ jobs:
             target/engines/samples.csv
             target/engines/report.md
             target/engines/work.*
+            target/engine-calls/samples.csv
+            target/engine-calls/report.md
+            target/engine-calls/work.*
             target/invoices.csv
 
   cross-linux:

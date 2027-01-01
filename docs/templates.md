@@ -4,7 +4,7 @@
 
 ## English
 
-Use the development build with `nexa new --list`. The public 0.24 installer predates these commands. If your CLI does not recognize them, check the executable path with `nexa doctor`. Extract the preview ZIP and use its executable as described in the [setup guide](start.md).
+Use Nexa 0.25 with `nexa new --list`. The public 0.24 installer predates these commands. If your CLI does not recognize them, check the executable path with `nexa doctor`. Extract the preview ZIP and use its executable as described in the [setup guide](start.md).
 
 The templates and lessons are embedded in the executable. They work offline without a registry, Python or a Rust toolchain. Start in a writable directory.
 
@@ -33,7 +33,7 @@ Use `nexa learn NAME` to read the source and exercise without creating files. Ch
 
 ## Bahasa Indonesia
 
-Gunakan versi pengembangan yang mendukung `nexa new --list`. Installer publik 0.24 belum menyertakan perintah ini. Periksa lokasi program dengan `nexa doctor`. Ekstrak ZIP versi pengembangan lalu ikuti [panduan pengaturan PATH](start-id.md).
+Gunakan Nexa 0.25 yang mendukung `nexa new --list`. Installer publik 0.24 belum menyertakan perintah ini. Periksa lokasi program dengan `nexa doctor`. Ekstrak ZIP versi pengembangan lalu ikuti [panduan pengaturan PATH](start-id.md).
 
 Template dan latihan tersedia tanpa internet. Jalankan perintah berikut dari folder kerja yang bisa Anda tulis.
 

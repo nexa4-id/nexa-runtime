@@ -62,9 +62,30 @@ fn final_slot_is_in_bounds() {
 }
 
 #[test]
-fn default_is_scalar() {
+fn automatic_with_scalar_override() {
     let code = compiler::compile(include_str!("../examples/simd.nx")).unwrap();
     let mut vm = Vm::with_jit(1).unwrap();
     assert_eq!(vm.run(&code).unwrap(), ["10.5"]);
-    assert_eq!(vm.jit_stats().simd_pairs, 0);
+    assert_eq!(vm.jit_stats().simd_pairs, usize::from(cfg!(nexa_native)));
+    let mut scalar = Vm::with_jit_options(1, None, false).unwrap();
+    assert_eq!(scalar.run(&code).unwrap(), ["10.5"]);
+    assert_eq!(scalar.jit_stats().simd_pairs, 0);
+}
+
+#[test]
+fn loops_require_independent_non_overflowing_lanes() {
+    let src = include_str!("../examples/vector-loop.nx");
+    for (body, enabled) in [
+        (src.to_owned(), true),
+        (src.replace("b=b+2", "b=a+2"), false),
+        (src.replace("a=2", "a=9223372036854775600"), false),
+    ] {
+        let code = compiler::compile(&body).unwrap();
+        let mut jit = Vm::with_jit(1).unwrap();
+        assert_eq!(jit.run(&code), Vm::new(1).unwrap().run(&code));
+        assert_eq!(
+            jit.jit_stats().vector_loops,
+            usize::from(enabled && cfg!(all(nexa_native, target_arch = "x86_64")))
+        );
+    }
 }

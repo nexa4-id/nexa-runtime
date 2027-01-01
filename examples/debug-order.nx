@@ -1,0 +1,9 @@
+fn total(price, quantity) {
+    let subtotal = price * quantity;
+    return subtotal + 5;
+}
+
+fn main() {
+    let bill = total(12, 3);
+    print(bill);
+}

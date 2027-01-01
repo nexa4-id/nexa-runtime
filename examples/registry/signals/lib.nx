@@ -1,0 +1,10 @@
+/// Return the sum of squared samples, or zero for an empty array.
+fn signal_energy(samples) {
+    let total = 0.0;
+    let i = 0;
+    while (i < len(samples)) {
+        total = total + samples[i] * samples[i];
+        i = i + 1;
+    }
+    return total;
+}

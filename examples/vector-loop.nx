@@ -1,0 +1,11 @@
+fn main() {
+    let i=0;
+    let a=2;
+    let b=0;
+    while (i<100000) {
+        a=a+3;
+        b=b+2;
+        i=i+1;
+    }
+    print(a-b);
+}

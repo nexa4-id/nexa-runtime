@@ -105,6 +105,13 @@ impl Emitter {
         self.bytes.extend([0; 4]);
     }
     pub(super) fn build(steps: &[Step]) -> Option<Vec<u8>> {
+        Self::encode(steps, &[], None)
+    }
+    pub(super) fn encode(
+        steps: &[Step],
+        constants: &[(usize, i64)],
+        result: Option<usize>,
+    ) -> Option<Vec<u8>> {
         use Step::*;
         if steps.is_empty() || steps.len() > super::super::MAX_LEN {
             return None;
@@ -115,6 +122,15 @@ impl Emitter {
             registers: allocate(steps)?,
             dirty: [false; SLOTS],
         };
+        for &(slot, value) in constants {
+            if slot >= SLOTS {
+                return None;
+            }
+            e.bytes.extend([0x48, 0xb8]); // mov rax, imm64
+            e.bytes.extend(value.to_le_bytes());
+            e.bytes.extend([0x48, 0x89, 0x81]); // mov [rcx+offset], rax
+            e.bytes.extend(((slot * 8) as i32).to_le_bytes());
+        }
         e.transfer(false);
         let fail = steps.len() + 1;
         let mut labels = Vec::new();
@@ -253,6 +269,13 @@ impl Emitter {
         e.jump(None, 0);
         labels.push(e.bytes.len());
         e.transfer(true);
+        if let Some(slot) = result {
+            if slot >= SLOTS {
+                return None;
+            }
+            e.load(slot);
+            e.bytes.extend([0x48, 0x89, 0x01]); // frame[0] = result
+        }
         e.bytes.extend([0xb8, 1, 0, 0, 0, 0xc3]); // return success
         labels.push(e.bytes.len());
         e.bytes.extend([0x31, 0xc0, 0xc3]); // discard scratch frame

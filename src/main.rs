@@ -2,11 +2,14 @@ use nexa_runtime::{compiler, package, Vm};
 use std::{env, fs, io::Write, path::Path, process::ExitCode};
 mod aot;
 mod app;
+mod core_front;
+mod develop;
 mod devtools;
 mod formatter;
 mod jit;
 mod lsp;
 mod server;
+mod standalone;
 mod wasm;
 
 fn report(result: Result<(), String>) -> ExitCode {
@@ -29,18 +32,21 @@ fn main() -> ExitCode {
     if matches!(command.as_str(), "help" | "--help" | "--version") {
         println!("Nexa {}", env!("CARGO_PKG_VERSION"));
         println!(
-            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory]
+            "nexa run [FILE] [--workers N] [--input JSON_FILE] [--output NEW_FILE] [--memory | --check-leaks]
+nexa debug FILE --break 3,7
+nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
-nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm]
+nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --standalone [--target windows-x64|linux-x64|macos-x64]]
 nexa db FILE SQL [JSON_ARRAY]
 nexa sql postgres|mysql SQL [JSON_ARRAY]
 nexa http URL [JSON_BODY]
+nexa core FILE | nexa core --bootstrap
 nexa bootstrap COMPILER.nx INPUT.nx --output FILE.wasm
 nexa fmt [FILE] [--check]
 nexa test [FILE] [--strict]
 nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
 nexa repl | doctor | lsp
-nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
+nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd | --no-simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
 nexa serve FILE [--workers N] [--port PORT] [--instances N]
 nexa std
@@ -49,7 +55,7 @@ nexa learn [NAME] | nexa learn start DIRECTORY | nexa learn lesson NUMBER
 nexa learn check NUMBER | nexa learn progress
 nexa init [--lib] [DIRECTORY]
 nexa registry DIRECTORY [PORT]
-nexa publish [--dry-run]
+nexa publish [--dry-run | --catalog INDEX_JSON]
 nexa doc
 nexa install NAME[@RANGE]
 nexa add NAME@VERSION MODULE.nx
@@ -60,6 +66,9 @@ nexa list | verify | update | remove NAME"
         return ExitCode::SUCCESS;
     }
     match command.as_str() {
+        "debug" => return report(develop::debug(args.collect())),
+        "dev" => return report(develop::watch(args.collect())),
+        "core" => return report(core_front::run(args.collect())),
         "bootstrap" => return report(wasm::bootstrap(args.collect())),
         "http" => {
             return report((|| {
@@ -156,10 +165,13 @@ nexa list | verify | update | remove NAME"
     let mut wasm = false;
     let mut jit_app = false;
     let mut native = false;
+    let mut object = false;
+    let mut standalone = false;
     let mut target = None;
     let mut bench_jit = false;
     let mut strict = false;
-    let mut simd = false;
+    let mut simd = true;
+    let mut check_leaks = false;
     let mut bench = false;
     let mut cache = None;
     let mut stats = false;
@@ -171,7 +183,8 @@ nexa list | verify | update | remove NAME"
     let mut instances = 1;
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
-        if command == "run" && flag == "--memory" {
+        if command == "run" && matches!(flag.as_str(), "--memory" | "--check-leaks") {
+            check_leaks |= flag == "--check-leaks";
             memory = true;
             continue;
         }
@@ -181,6 +194,14 @@ nexa list | verify | update | remove NAME"
         }
         if command == "build" && flag == "--jit" {
             jit_app = true;
+            continue;
+        }
+        if command == "build" && flag == "--standalone" {
+            standalone = true;
+            continue;
+        }
+        if command == "build" && flag == "--object" {
+            object = true;
             continue;
         }
         if command == "build" && flag == "--native" {
@@ -195,8 +216,8 @@ nexa list | verify | update | remove NAME"
             strict = true;
             continue;
         }
-        if command == "jit" && flag == "--simd" {
-            simd = true;
+        if command == "jit" && matches!(flag.as_str(), "--simd" | "--no-simd") {
+            simd = flag == "--simd";
             continue;
         }
         if command == "jit" && flag == "--stats" {
@@ -244,6 +265,20 @@ nexa list | verify | update | remove NAME"
         }
     }
     let run = || -> Result<(), String> {
+        if standalone {
+            if object || native || wasm || jit_app || strict {
+                return Err("use --standalone as a separate Core build".into());
+            }
+            let source = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            return standalone::build(
+                &core_front::compile(&source)?,
+                target.as_deref(),
+                output.as_deref().ok_or("expected --output")?,
+            );
+        }
+        if object && (wasm || jit_app || native) {
+            return Err("--object requires a separate build".into());
+        }
         if wasm && (jit_app || native) {
             return Err("--wasm requires a separate build".into());
         }
@@ -266,6 +301,19 @@ nexa list | verify | update | remove NAME"
             "check" => {
                 println!("OK");
                 return Ok(());
+            }
+            "build" if object => {
+                #[cfg(all(nexa_native, target_arch = "x86_64"))]
+                {
+                    let path = output.ok_or("--object requires --output FILE.obj")?;
+                    let bytes = nexa_runtime::vm::coff(&code)?;
+                    fs::File::create_new(path)
+                        .and_then(|mut f| f.write_all(&bytes))
+                        .map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+                #[cfg(not(all(nexa_native, target_arch = "x86_64")))]
+                return Err("--object requires a Windows or Linux x64 host".into());
             }
             "build" if wasm => return wasm::build(&code, Path::new(&path), output.as_deref()),
             "build" if native => {
@@ -318,6 +366,18 @@ nexa list | verify | update | remove NAME"
                         p.early_releases,
                         p.survivors(),p.task_sweeps,p.reclaimed_tasks
                     );
+                    eprintln!(
+                        "heap_sweeps={} released_roots={} heap_minor={} heap_major={} promoted_roots={}",
+                        p.heap_sweeps, p.released_roots,p.heap_minor,p.heap_major,p.promoted_roots
+                    );
+                    let [text, data, closures] = p.live_by_kind();
+                    eprintln!("tasks minor={} major={} promoted={} peak_pending={} live_text={text} live_data={data} live_closures={closures}",p.minor_collections,p.major_collections,p.promoted_tasks,p.peak_pending);
+                    if check_leaks && p.survivors() != 0 {
+                        return Err(format!(
+                            "{} tracked allocations still live after VM teardown",
+                            p.survivors()
+                        ));
+                    }
                 }
                 result
             }

@@ -415,7 +415,12 @@ pub(super) fn edit(
         if remove { "removed" } else { "installed" }
     ))
 }
-pub(super) fn publish(root: &Path, p: &Project, dry: bool) -> Result<String, String> {
+pub(super) fn publish(
+    root: &Path,
+    p: &Project,
+    dry: bool,
+    catalog: Option<&Path>,
+) -> Result<String, String> {
     if !p.dependencies.is_empty() {
         return Err("publish requires registry dependencies only".into());
     }
@@ -437,6 +442,20 @@ pub(super) fn publish(root: &Path, p: &Project, dry: bool) -> Result<String, Str
         release.version,
         release.digest()
     );
+    if let Some(path) = catalog {
+        if path.is_symlink() || path.file_name().is_none_or(|n| n != "index.json") {
+            return Err("expected a regular catalog index.json".into());
+        }
+        let mut index: Catalog = read(path)?;
+        accept(&mut index, release)?;
+        let mut bytes = serde_json::to_vec_pretty(&index).map_err(|e| e.to_string())?;
+        bytes.push(b'\n');
+        if bytes.len() > LIMIT {
+            return Err("registry full".into());
+        }
+        save(path, &index)?;
+        return Ok(format!("staged {info} in {} for review", path.display()));
+    }
     if dry {
         let mut index = if p.requires.is_empty() {
             vec![]

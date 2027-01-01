@@ -1,0 +1,14 @@
+fn main(){
+    let value=std.map.put(map(),"label","Nexa");
+    print(get(value,"label")+" "+std.text.slice("héllo",1,3));
+    print(std.text.join(std.text.split("a:b:c",":"),"-"));
+    print(std.math.dot([1.5,2.5],[2.0,4.0]));
+    print(std.array.sum(append([1,2],3)));
+    print(std.math.sqrt(6.25));
+    print(try { 9223372036854775807+1 } catch (err) { err });
+    print(try { 1/0 } catch (err) { err });
+    let handle=async { 42 };
+    let alias=handle;
+    print(await { handle });
+    print(try { await { alias } } catch (err) { "consumed" });
+}

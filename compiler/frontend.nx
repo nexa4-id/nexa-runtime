@@ -1,0 +1,294 @@
+// Nexa Core frontend. Emit one stack instruction per line.
+// Token offsets count source characters.
+fn ch(s,i) {
+    if (i >= len(s)) { return ""; }
+    return std.text.slice(s,i,i+1);
+}
+fn member(chars,c) {
+    if (c == "") { return false; }
+    return std.text.contains(chars,c);
+}
+fn letter(c) { return member("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_",c); }
+fn digit(c) { return member("0123456789",c); }
+fn token(s,i) {
+    while (true) {
+        let c=ch(s,i);
+        if (member(" \t\r\n",c)) { i=i+1; continue; }
+        if (c=="/") {
+            if (ch(s,i+1)=="/") {
+                while (ch(s,i)!="") {
+                    if (ch(s,i)=="\n") { break; }
+                    i=i+1;
+                }
+                continue;
+            }
+        }
+        break;
+    }
+    let first=ch(s,i);
+    let word=first;
+    i=i+1;
+    if (letter(first)) {
+        while (true) {
+            let c=ch(s,i);
+            if (letter(c)==false) {
+                if (digit(c)==false) {
+                    if (c!=".") { break; }
+                }
+            }
+            word=word+c;
+            i=i+1;
+        }
+    } else {
+        if (digit(first)) {
+            while (digit(ch(s,i))) { word=word+ch(s,i); i=i+1; }
+        } else {
+            if (first=="\"") {
+                while (true) {
+                    let c=ch(s,i);
+                    if (c=="") { throw "unterminated string"; }
+                    if (member("\r\n",c)) { throw "newline in literal"; }
+                    word=word+c;
+                    i=i+1;
+                    if (c=="\"") { break; }
+                    if (c=="\\") {
+                        let escape=ch(s,i);
+                        if (member("nrt\"\\",escape)==false) { throw "invalid escape"; }
+                        word=word+escape;
+                        i=i+1;
+                    }
+                }
+            } else {
+                if (member("=!<>",first)) {
+                    if (ch(s,i)=="=") { word=word+"="; i=i+1; }
+                }
+            }
+        }
+    }
+    return [word,i];
+}
+fn peek(s,i) { return get(token(s,i),0); }
+fn expect(s,i,t) {
+    let tok=token(s,i);
+    if (get(tok,0)!=t) { throw "expected "+t+" near "+str(i); }
+    return get(tok,1);
+}
+fn name(t) {
+    if (len(t)==0) { throw "missing name"; }
+    if (letter(std.text.slice(t,0,1))==false) { throw "invalid name "+t; }
+    if (std.text.contains(t,".")) { throw "invalid name "+t; }
+    if (std.text.contains(" fn let return while if else break continue print throw true false worker wait submit struct "," "+t+" ")) { throw "reserved name "+t; }
+    return t;
+}
+fn priority(t) {
+    if (member("+-",t)) { return 2; }
+    if (member("*/",t)) { return 3; }
+    if (t!="") {
+        if (std.text.contains(" == != < <= > >= "," "+t+" ")) { return 1; }
+    }
+    return 0;
+}
+fn expr(s,i,env,min,d) {
+    if (d>32) { throw "expression depth"; }
+    let tok=token(s,i);
+    let t=get(tok,0);
+    i=get(tok,1);
+    if (t=="") { throw "missing expression"; }
+    let c=std.text.slice(t,0,1);
+    if (t=="-") {
+        i=expr(s,i,env,4,d+1);
+        print("neg");
+    } else {
+        if (t=="(") {
+            i=expr(s,i,env,1,d+1);
+            i=expect(s,i,")");
+        } else {
+            let close="";
+            if (t=="[") { close="]"; }
+            if (letter(c)) {
+                if (peek(s,i)=="(") { close=")"; i=expect(s,i,"("); }
+            }
+            if (close!="") {
+                let n=0;
+                if (peek(s,i)!=close) {
+                    while (true) {
+                        i=expr(s,i,env,1,d+1);
+                        n=n+1;
+                        if (peek(s,i)!=",") { break; }
+                        i=expect(s,i,",");
+                    }
+                }
+                i=expect(s,i,close);
+                if (close=="]") { print("array "+str(n)); }
+                else {
+                    let signatures=get(env,"@functions");
+                    if (std.map.has(signatures,t)==false) { throw "unknown function "+t; }
+                    if (get(signatures,t)!=n) { throw "wrong argument count "+t; }
+                    print("call "+t+" "+str(n));
+                }
+            } else {
+                if (c=="\"") { print("text "+t); }
+                else {
+                    if (digit(c)) { print("int "+t); }
+                    else {
+                        if (t=="true") { print("true"); }
+                        else {
+                            if (t=="false") { print("false"); }
+                            else {
+                                if (std.map.has(env,t)==false) { throw "unknown local "+t; }
+                                print("load "+str(get(env,t)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    while (true) {
+        let op=token(s,i);
+        let p=priority(get(op,0));
+        if (p<min) { break; }
+        i=expr(s,get(op,1),env,p+1,d+1);
+        print(get(op,0));
+    }
+    return i;
+}
+fn block(s,i,env,base,loopid,depth) {
+    if (depth>32) { throw "block depth"; }
+    i=expect(s,i,"{");
+    let next=base;
+    while (peek(s,i)!="}") {
+        let tag=str(i);
+        let tok=token(s,i);
+        let t=get(tok,0);
+        i=get(tok,1);
+        if (t=="while") {
+            print("label loop"+tag);
+            i=expr(s,expect(s,i,"("),env,1,0);
+            print("whenfalse done"+tag);
+            i=block(s,expect(s,i,")"),env,next,tag,depth+1);
+            print("jump loop"+tag);
+            print("label done"+tag);
+            continue;
+        }
+        if (t=="if") {
+            i=expr(s,expect(s,i,"("),env,1,0);
+            print("whenfalse alt"+tag);
+            i=block(s,expect(s,i,")"),env,next,loopid,depth+1);
+            print("jump end"+tag);
+            print("label alt"+tag);
+            if (peek(s,i)=="else") {
+                i=block(s,expect(s,i,"else"),env,next,loopid,depth+1);
+            }
+            print("label end"+tag);
+            continue;
+        }
+        if (t=="print") {
+            i=expr(s,expect(s,i,"("),env,1,0);
+            i=expect(s,i,")");
+            print("print");
+        } else {
+            if (t=="return") { i=expr(s,i,env,1,0); print("return"); }
+            else {
+                if (t=="throw") { i=expr(s,i,env,1,0); print("throw"); }
+                else {
+                    if (t=="continue") {
+                        if (loopid=="") { throw "continue outside loop"; }
+                        print("jump loop"+loopid);
+                    } else {
+                        if (t=="break") {
+                            if (loopid=="") { throw "break outside loop"; }
+                            print("jump done"+loopid);
+                        } else {
+                            let key=t;
+                            if (t=="let") {
+                                let local=token(s,i);
+                                key=name(get(local,0));
+                                i=get(local,1);
+                                if (std.map.has(env,key)) {
+                                    if (get(env,key)>=base) { throw "duplicate local "+key; }
+                                    if (depth==0) { throw "duplicate parameter "+key; }
+                                }
+                            }
+                            i=expr(s,expect(s,i,"="),env,1,0);
+                            if (t=="let") { env=put(env,key,next); next=next+1; }
+                            if (std.map.has(env,key)==false) { throw "unknown local "+key; }
+                            print("store "+str(get(env,key)));
+                        }
+                    }
+                }
+            }
+        }
+        i=expect(s,i,";");
+    }
+    return expect(s,i,"}");
+}
+// Collect signatures before parsing bodies, including forward calls.
+fn signatures(s) {
+    let table=map();
+    table=put(table,"input",0);
+    table=put(table,"map",0);
+    table=put(table,"len",1);
+    table=put(table,"str",1);
+    table=put(table,"get",2);
+    table=put(table,"put",3);
+    table=put(table,"append",2);
+    table=put(table,"std.map.has",2);
+    table=put(table,"std.text.contains",2);
+    table=put(table,"std.text.slice",3);
+    let i=0;
+    while (true) {
+        let tok=token(s,i);
+        i=get(tok,1);
+        if (get(tok,0)=="") { break; }
+        if (get(tok,0)=="fn") {
+            let id=token(s,i);
+            let key=name(get(id,0));
+            if (std.map.has(table,key)) { throw "duplicate function "+key; }
+            i=expect(s,get(id,1),"(");
+            let count=0;
+            if (peek(s,i)!=")") {
+                while (true) {
+                    let arg=token(s,i);
+                    i=get(arg,1);
+                    count=count+1;
+                    if (peek(s,i)!=",") { break; }
+                    i=expect(s,i,",");
+                }
+            }
+            i=expect(s,i,")");
+            table=put(table,key,count);
+        }
+    }
+    return table;
+}
+fn main() {
+    let s=input();
+    let i=0;
+    let funcs=signatures(s);
+    while (peek(s,i)!="") {
+        let id=token(s,expect(s,i,"fn"));
+        let f=name(get(id,0));
+        i=expect(s,get(id,1),"(");
+        let env=put(map(),"@functions",funcs);
+        let n=0;
+        if (peek(s,i)!=")") {
+            while (true) {
+                let arg=token(s,i);
+                let p=name(get(arg,0));
+                if (std.map.has(env,p)) { throw "duplicate parameter "+p; }
+                env=put(env,p,n);
+                n=n+1;
+                i=get(arg,1);
+                if (peek(s,i)!=",") { break; }
+                i=expect(s,i,",");
+            }
+        }
+        print("fn "+f+" "+str(n));
+        i=block(s,expect(s,i,")"),env,n,"",0);
+        print("int 0");
+        print("return");
+    }
+    if (std.map.has(funcs,"main")==false) { throw "missing main"; }
+    if (get(funcs,"main")!=0) { throw "main requires zero parameters"; }
+}

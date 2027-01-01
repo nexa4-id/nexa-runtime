@@ -56,4 +56,11 @@ for verified in (False, True):
     for page in ("index.html", "id.html"):
         html = (output / page).read_text(encoding="utf8")
         assert (msi in html) == verified and (msi + ".sha256" in html) == verified
+old = work / "previous"
+previous = old.parent / "previous-025"
+build(previous, {"tagName":"v0.25.0-alpha.1","isDraft":False,"assets":[]})
+assert 'TAG = "v0.25.0-alpha.1"' in (previous/"get_nexa.py").read_text()
+build(old, {"tagName":"v0.24.0-alpha.1","isDraft":False,"assets":[]})
+assert 'TAG = "v0.24.0-alpha.1"' in (old/"get_nexa.py").read_text()
+assert "0.24.0-alpha.1" in (old/"index.html").read_text(encoding="utf8")
 shutil.rmtree(work)

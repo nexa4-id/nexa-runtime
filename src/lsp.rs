@@ -38,22 +38,139 @@ fn diagnostic(text: &str) -> Vec<Value> {
                 .rsplit_once("offset ")
                 .and_then(|(_, n)| n.split_whitespace().next()?.parse::<usize>().ok())
                 .unwrap_or(0);
+            let width = if message.contains("unknown variable") {
+                text.chars()
+                    .skip(offset)
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .count()
+                    .max(1)
+            } else {
+                1
+            };
             vec![
-                json!({"range":{"start":position(text,offset),"end":position(text,offset.saturating_add(1))},"message":message,"severity":1,"source":"Nexa"}),
+                json!({"range":{"start":position(text,offset),"end":position(text,offset.saturating_add(width))},"message":message,"severity":1,"source":"Nexa"}),
             ]
         }
     }
 }
-fn completions() -> Value {
+fn cursor(text: &str, pos: &Value) -> usize {
+    let target = pos["line"].as_u64().unwrap_or_default();
+    let column = pos["character"].as_u64().unwrap_or_default();
+    let (mut line, mut col) = (0, 0);
+    text.chars()
+        .take_while(|&c| {
+            if line == target && (col >= column || c == '\n') {
+                return false;
+            }
+            if c == '\n' {
+                line += 1;
+                col = 0;
+            } else {
+                col += c.len_utf16() as u64;
+            }
+            true
+        })
+        .count()
+}
+
+fn symbols(text: &str, pos: &Value) -> Vec<Value> {
+    use nexa_runtime::lexer::{lex, TokenKind as K};
+    let end = cursor(text, pos);
+    let tokens = lex(text)
+        .or_else(|_| lex(&text.chars().take(end).collect::<String>()))
+        .unwrap_or_default();
+    let mut scopes = vec![Vec::<String>::new()];
+    let mut found = std::collections::BTreeMap::new();
+    let mut params = Vec::new();
+    let mut signature = false;
+    let mut in_params = false;
+    let mut expect_param = false;
+    for (i, token) in tokens.iter().enumerate() {
+        let next = tokens.get(i + 1).map(|t| &t.kind);
+        if token.kind == K::Fn {
+            if let Some(K::Ident(name)) = next {
+                found.insert(
+                    name.clone(),
+                    json!({"label":name,"kind":3,"detail":format!("fn {name}")}),
+                );
+            }
+        }
+        if token.offset >= end {
+            continue;
+        }
+        match &token.kind {
+            K::Fn => {
+                signature = true;
+                params.clear();
+            }
+            K::LParen if signature => {
+                in_params = true;
+                expect_param = true;
+            }
+            K::Comma if in_params => expect_param = true,
+            K::Ident(name) if in_params && expect_param => {
+                params.push(name.clone());
+                expect_param = false;
+            }
+            K::RParen => in_params = false,
+            K::LBrace => {
+                scopes.push(std::mem::take(&mut params));
+                signature = false;
+            }
+            K::RBrace if scopes.len() > 1 => {
+                scopes.pop();
+            }
+            K::Let => {
+                if let Some(K::Ident(name)) = next {
+                    if tokens[i + 1].offset + name.chars().count() <= end {
+                        scopes.last_mut().unwrap().push(name.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for name in scopes.into_iter().flatten() {
+        found.insert(
+            name.clone(),
+            json!({"label":name,"kind":6,"detail":"local"}),
+        );
+    }
+    found.into_values().collect()
+}
+
+fn completions(doc: Option<&String>, pos: &Value) -> Value {
     let mut items: Vec<_> = standard_functions()
         .iter()
         .map(|(name, n)| json!({"label":name,"kind":3,"detail":format!("{n} arguments")}))
         .collect();
     for k in [
-        "let", "fn", "return", "while", "if", "else", "print", "struct", "enum", "match", "async",
-        "await", "try", "break", "continue",
+        "let",
+        "fn",
+        "return",
+        "while",
+        "if",
+        "else",
+        "print",
+        "struct",
+        "enum",
+        "match",
+        "async",
+        "await",
+        "class",
+        "interface",
+        "extends",
+        "implements",
+        "worker.submit",
+        "worker.wait",
+        "try",
+        "break",
+        "continue",
     ] {
         items.push(json!({"label":k,"kind":14}));
+    }
+    if let Some(text) = doc {
+        items.extend(symbols(text, pos));
     }
     Value::Array(items)
 }
@@ -133,11 +250,11 @@ pub fn serve() -> Result<(), String> {
                 };
                 send(
                     &mut output,
-                    json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":errors}}),
+                    json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"version":doc["version"],"diagnostics":errors}}),
                 )?;
                 continue;
             }
-            "textDocument/completion" => completions(),
+            "textDocument/completion" => completions(docs.get(uri), &params["position"]),
             "textDocument/formatting" => {
                 let Some(text) = docs.get(uri) else {
                     send(&mut output, json!({"jsonrpc":"2.0","id":id,"result":[]}))?;
@@ -166,5 +283,29 @@ pub fn serve() -> Result<(), String> {
                 json!({"jsonrpc":"2.0","id":id,"result":result}),
             )?;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn scoped_completions_and_unicode_errors() {
+        let text = "fn demo(arg: int) { let outer=arg; if (arg) { let inner=2; } print(arg); }\nfn main(){let other=2;}";
+        let list = symbols(text, &json!({"line":0,"character":65}));
+        for label in ["arg", "outer", "demo", "main"] {
+            assert!(list.iter().any(|x| x["label"] == label), "{list:?}");
+        }
+        for label in ["inner", "other"] {
+            assert!(!list.iter().any(|x| x["label"] == label));
+        }
+        let bad = "fn main(){\nprint(\"😀\"); print(missing);\n}";
+        let errors = diagnostic(bad);
+        assert_eq!(
+            errors[0]["range"]["start"],
+            json!({"line":1,"character":19})
+        );
+        assert_eq!(errors[0]["range"]["end"]["character"], 26);
+        assert!(diagnostic(&bad.replace("missing", "42")).is_empty());
     }
 }

@@ -1,4 +1,10 @@
-# Nexa Runtime 0.24.0-alpha.1
+# Nexa Runtime 0.27.0-dev.1
+
+[Native compiler bootstrap without Rust](compiler/native/README.md) · [Self-compiling Core frontend and standalone executable guide](docs/development-0.27.md)
+
+[0.26 release notes](docs/release-0.26.md) · [0.26 development notes and measurements](docs/development-0.26.md) · [Public alpha 0.25.0-alpha.1](https://github.com/nexa4-id/nexa-runtime/releases/tag/v0.25.0-alpha.1)
+
+[Developer tools and release notes](docs/release-0.25.md) · [Community package guide](docs/registry.md)
 
 [Web Academy · 50 activities](https://nexa4-id.github.io/nexa-runtime/academy.html) · [Nexa Academy · 6 offline lessons / 6 latihan luring](academy/README.md) · [Project templates / Template proyek](docs/templates.md) · [0.25 development preview and benchmark data](docs/development-0.25.md) · [Classifier example](examples/classifier-loss.nx)
 
@@ -30,7 +36,7 @@ Start with the [language, scientific computing and HTTP guide](docs/alpha-0.14.m
 
 See [roadmap progress](docs/roadmap-progress.md) and [0.13 performance measurements](docs/performance-0.13.md).
 
-[NexaJIT](docs/performance.md) compiles eligible integer loops and numeric functions. With the experimental `--simd` option the compiler automatically pairs eligible independent float operations. Try `nexa jit examples/simd.nx --simd --stats` on Windows x64. Linux x64 and ARM64 backends await hardware verification. Read the [native compiler review](docs/native-safety.md) before enabling the JIT. Run `nexa jit examples/hot-loop.nx --bench --workers 1` for a measured example, or `nexa run examples/hot-loop.nx` to use the portable VM. Both print `500000500000`. Neither command requires Node.js.
+[NexaJIT](docs/performance.md) compiles eligible integer loops and numeric functions. The compiler automatically pairs eligible independent float operations. Use `--no-simd` for scalar execution. Try `nexa jit examples/simd.nx --stats` on Windows x64. Linux x64 and ARM64 backends await hardware verification. Read the [native compiler review](docs/native-safety.md) before enabling the JIT. Run `nexa jit examples/hot-loop.nx --bench --workers 1` for a measured example, or `nexa run examples/hot-loop.nx` to use the portable VM. Both print `500000500000`. Neither command requires Node.js.
 
 The [registry guide](docs/registry.md) covers publishing, installing from HTTPS, resolving version ranges, and generating API documentation. Try the bundled catalog with `nexa registry catalog/dist` and open [the local package explorer](http://127.0.0.1:7878/).
 

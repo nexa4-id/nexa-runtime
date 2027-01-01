@@ -7,6 +7,18 @@ if (typeof location !== "undefined" && location.protocol === "https:") {
     setup.textContent = setup.textContent.replaceAll("https://nexa4-id.github.io/nexa-runtime", registry);
 }
 const samples = [code.value, 'fn main() {\n    let name = "Nexa";\n    print("Hello, " + name + "!");\n}', 'fn main() {\n    print((100 - 16) / 2);\n}'];
+samples.push(`fn square(x) { return x * x; }
+fn main() {
+    let i = 1;
+    while (i <= 3) {
+        print(square(i));
+        i = i + 1;
+    }
+}`, `fn factorial(n) {
+    if (n <= 1) { return 1; }
+    return n * factorial(n - 1);
+}
+fn main() { print(factorial(5)); }`);
 if (indonesian) samples[1] = samples[1].replace("Hello", "Halo");
 get("save").onclick = () => {
     const link = document.createElement("a");
@@ -19,11 +31,15 @@ get("save").onclick = () => {
 const exercises = indonesian ? [
     ["Ubah tugas menjadi 8 agar baris kedua menampilkan 48.", "Halo, Nexa!\n48"],
     ['Ubah nama "Nexa" menjadi "Dunia" agar muncul Halo, Dunia!', "Halo, Dunia!"],
-    ["Ubah 16 menjadi 10 agar hasilnya 45.", "45"]
+    ["Ubah 16 menjadi 10 agar hasilnya 45.", "45"],
+    ["Ubah batas perulangan menjadi 4 untuk menampilkan kuadrat 1 sampai 4.", "1\n4\n9\n16"],
+    ["Hitung faktorial 6.", "720"]
 ] : [
     ["Change jobs to 8 so the second line prints 48.", "Hello, Nexa!\n48"],
     ['Change "Nexa" to "World" so the program prints Hello, World!', "Hello, World!"],
-    ["Change 16 to 10 so the result is 45.", "45"]
+    ["Change 16 to 10 so the result is 45.", "45"],
+    ["Change the loop bound to 4 to print the first four squares.", "1\n4\n9\n16"],
+    ["Calculate the factorial of 6.", "720"]
 ];
 let active = 0;
 function updateExercise() {
@@ -50,9 +66,14 @@ function errorText(message) {
         "Expected integer": "Gunakan bilangan bulat.",
         "Use integers or join two strings with +": "Gunakan bilangan bulat atau gabungkan dua teks dengan +.",
         "Invalid or duplicate variable": "Nama variabel tidak valid atau sudah digunakan.",
-        "Only one main function is supported": "Gunakan satu fungsi main saja."
+        "Execution limit exceeded": "Batas instruksi tercapai. Periksa kondisi perulangan.",
+        "Call depth exceeded": "Batas kedalaman pemanggilan fungsi tercapai.",
+        "Block too deep": "Blok terlalu dalam.",
+        "Expected matching types": "Gunakan tipe yang sama."
     };
     return translations[message] || message
+        .replace("Unknown variable ", "Variabel tidak dikenal ")
+        .replace("Unknown function ", "Fungsi tidak dikenal ")
         .replace("Unexpected character at ", "Karakter tidak dikenal pada posisi ")
         .replace("Expected an integer, string or declared variable", "Gunakan bilangan bulat, teks, atau variabel yang sudah dibuat")
         .replace(/^Expected /, "Diperlukan ")

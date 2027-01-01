@@ -1,0 +1,17 @@
+fn main(){
+    let data=std.json.parse("[{\"name\":\"Nexa\"},{\"name\":\"AI\"}]");
+    print(std.text.join(std.data.column(data,"name"),"/"));
+    print(std.json.is_null(json_parse("null")));
+    print(json_stringify(json_parse("{\"ab\":[true,3]}")));
+    print(std.json.stringify(json_parse("\"\\uD83D\\uDE80\"")));
+    print(try { json_parse("[1,]") } catch (e) { "invalid" });
+    let matrix=std.tensor.matmul([[1,2],[3,4]],[[2],[3]]);
+    print(matrix[1][0]);
+    print(std.tensor.shape(std.tensor.transpose(matrix)));
+    print(std.ai.grad([3.0],[["mul",0,0]]));
+    print(std.ai.mse_gradient([[2.0]],[3.0],[1.0]));
+    print(std.ai.softmax([2.0,2.0]));
+    let logits=std.ai.dense([[1,1]],[[1,2],[1,0]],[0,0]);
+    let result=std.ai.cross_entropy(logits,[1]);
+    print(result.gradient[0]);
+}

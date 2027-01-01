@@ -161,6 +161,9 @@ pub fn call(name: &str, args: &[V]) -> Result<V, String> {
             Ok(Text(parts.join(sep.as_ref()).into()))
         }
         ("std.text.slice", [Text(s), Int(start), Int(end)]) => {
+            if s.is_ascii() {
+                return Ok(Text(s[bounds(*start, *end, s.len())?].into()));
+            }
             let range = bounds(*start, *end, s.chars().count())?;
             Ok(Text(
                 s.chars()

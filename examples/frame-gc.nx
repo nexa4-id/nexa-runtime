@@ -1,0 +1,21 @@
+// Produce a large discarded task and a small result that escapes its frame.
+fn batch(payload) {
+    let ignored = worker.submit { payload + payload };
+    let answer = worker.submit { 1 };
+    return answer;
+}
+
+fn main() {
+    let payload = "abcd";
+    let i = 0;
+    while (i < 17) {
+        payload = payload + payload;
+        i = i + 1;
+    }
+    let total = 0;
+    while (total < 30) {
+        let answer = batch(payload);
+        total = total + worker.wait(answer);
+    }
+    print(total);
+}

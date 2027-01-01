@@ -8,6 +8,10 @@ mod memory;
 mod numeric;
 pub use memory::MemoryProfile;
 mod trace;
+#[cfg(all(nexa_native, target_arch = "x86_64"))]
+pub use machine::coff;
+#[cfg(all(nexa_native, target_arch = "x86_64"))]
+mod machine;
 
 #[derive(Default)]
 struct Tasks {
@@ -19,7 +23,14 @@ impl Tasks {
     // Older identifiers can still be held in suspended callers. Newer ones
     // cannot escape to them before return. JSON and closure environments
     // never contain transferable task handles.
-    fn sweep(&mut self, floor: usize, stack: &[Value], locals: &[Value]) {
+    fn sweep(
+        &mut self,
+        floor: usize,
+        young: usize,
+        major: bool,
+        stack: &[Value],
+        locals: &[Value],
+    ) {
         let live: std::collections::HashSet<_> = stack
             .iter()
             .chain(locals)
@@ -29,8 +40,58 @@ impl Tasks {
             })
             .collect();
         let before = self.pending.len();
-        self.pending
-            .retain(|id, _| *id < floor || live.contains(id));
+        // Allocation IDs partition the nursery without moving handles. A
+        // minor pass touches only recent IDs. Suspended parents retain their roots.
+        let mut promoted = 0;
+        if major {
+            self.pending.retain(|id, _| {
+                let keep = *id < floor || live.contains(id);
+                if keep && *id >= young {
+                    promoted += 1;
+                }
+                keep
+            });
+        } else {
+            for id in young..self.next {
+                if !live.contains(&id) {
+                    self.pending.remove(&id);
+                } else if self.pending.contains_key(&id) {
+                    promoted += 1;
+                }
+            }
+        }
+        if let Some(p) = &mut self.profile {
+            if major {
+                p.major_collections += 1;
+            } else {
+                p.minor_collections += 1;
+            }
+            p.promoted_tasks += promoted;
+            p.task_sweeps += 1;
+            p.reclaimed_tasks += before - self.pending.len();
+        }
+    }
+    // Only the returned handle escapes a completed function frame. Older IDs
+    // can still be held by callers, including in their suspended operand stacks.
+    fn finish_call(&mut self, floor: usize, result: &Value) {
+        if self.next == floor || self.pending.is_empty() {
+            return;
+        }
+        let keep = match result {
+            Value::Task(id) => Some(*id),
+            _ => None,
+        };
+        let before = self.pending.len();
+        if self.next - floor <= self.pending.len() {
+            for id in floor..self.next {
+                if Some(id) != keep {
+                    self.pending.remove(&id);
+                }
+            }
+        } else {
+            self.pending
+                .retain(|id, _| *id < floor || Some(*id) == keep);
+        }
         if let Some(p) = &mut self.profile {
             p.task_sweeps += 1;
             p.reclaimed_tasks += before - self.pending.len();
@@ -41,6 +102,9 @@ impl Tasks {
         let id = self.next;
         self.next = id.checked_add(1).ok_or("task identifier overflow")?;
         self.pending.insert(id, handle);
+        if let Some(p) = &mut self.profile {
+            p.peak_pending = p.peak_pending.max(self.pending.len());
+        }
         Ok(id)
     }
 }
@@ -59,7 +123,9 @@ impl Function {
         }
     }
 }
+pub type BreakHandler = fn(usize, &[(String, String)]) -> Result<(), String>;
 struct Functions {
+    on_break: Option<BreakHandler>,
     entries: HashMap<String, Function>,
     jit: Option<Arc<trace::Engine>>,
 }
@@ -69,6 +135,7 @@ pub struct JitStats {
     pub functions: usize,
     pub floats: usize,
     pub simd_pairs: usize,
+    pub vector_loops: usize,
     pub disk_hits: usize,
     pub disk_writes: usize,
     pub disk_rejects: usize,
@@ -93,13 +160,13 @@ impl Vm {
         })
     }
     pub fn with_jit(workers: usize) -> Result<Self, WorkerError> {
-        Self::with_jit_options(workers, None, false)
+        Self::with_jit_options(workers, None, true)
     }
     pub fn with_jit_cache(
         workers: usize,
         path: impl Into<std::path::PathBuf>,
     ) -> Result<Self, WorkerError> {
-        Self::with_jit_options(workers, Some(path.into()), false)
+        Self::with_jit_options(workers, Some(path.into()), true)
     }
     pub fn with_jit_options(
         workers: usize,
@@ -128,6 +195,14 @@ impl Vm {
         self.run_input(code, "null")
     }
     pub fn run_input(&mut self, code: &[Instruction], input: &str) -> Result<&[String], String> {
+        self.run_with_breaks(code, input, None)
+    }
+    pub fn run_with_breaks(
+        &mut self,
+        code: &[Instruction],
+        input: &str,
+        on_break: Option<BreakHandler>,
+    ) -> Result<&[String], String> {
         self.output.clear();
         let mut functions = HashMap::new();
         functions.insert(
@@ -151,6 +226,7 @@ impl Vm {
             }
         }
         let functions = Arc::new(Functions {
+            on_break,
             entries: functions,
             jit: self.jit.clone(),
         });
@@ -192,13 +268,20 @@ impl Vm {
         let mut bindings = HashMap::new();
         let mut back_edge = usize::MAX;
         let mut visits = 0u8;
+        let mut heap = memory::Generations::default();
+        let mut loop_cache = trace::LoopCache::default();
         let direct_fields = tasks.profile.is_none() && !functions.entries.contains_key("get");
         let floor = tasks.next;
         let mut checkpoint = floor;
+        let mut last_major = floor;
         while pc < code.len() {
             if tasks.next - checkpoint >= 64 {
-                if tasks.pending.len() >= 64 {
-                    tasks.sweep(floor, stack, locals);
+                let major = tasks.next - last_major >= 512;
+                if !tasks.pending.is_empty() {
+                    tasks.sweep(floor, checkpoint, major, stack, locals);
+                }
+                if major {
+                    last_major = tasks.next;
                 }
                 checkpoint = tasks.next;
             }
@@ -225,6 +308,25 @@ impl Vm {
                 Instruction::Const(value) => stack.push(Value::Int(*value)),
                 Instruction::Text(s) => stack.push(Value::Text(s.as_str().into())),
                 Instruction::Bool(b) => stack.push(Value::Bool(*b)),
+                Instruction::Breakpoint(line, names) => {
+                    // Never block a worker thread waiting for interactive input.
+                    if let (Some(callback), Some(_)) = (functions.on_break, pool) {
+                        let values: Vec<_> = names
+                            .iter()
+                            .zip(locals.iter())
+                            .map(|(name, value)| {
+                                let text = match value {
+                                    Value::Closure(..) => "<closure>".into(),
+                                    Value::Task(_) | Value::UnavailableTask => "<task>".into(),
+                                    Value::Text(s) => format!("{s:?}"),
+                                    other => other.clone().render().unwrap_or_default(),
+                                };
+                                (name.clone(), text)
+                            })
+                            .collect();
+                        callback(*line, &values)?;
+                    }
+                }
                 Instruction::Offset(pos) => offset = Some(*pos),
                 Instruction::Check {
                     expected,
@@ -277,7 +379,11 @@ impl Vm {
                     if *slot >= locals.len() {
                         locals.resize(slot + 1, Value::Int(0));
                     }
+                    let due = heap.store(*slot, &value);
                     locals[*slot] = value;
+                    if due {
+                        heap.collect(code, pc + 1, locals, tasks.profile.as_mut());
+                    }
                 }
                 Instruction::Add
                 | Instruction::Sub
@@ -305,15 +411,23 @@ impl Vm {
                 }
                 Instruction::Jump(target) => {
                     if *target < pc {
+                        if heap.back_edge() {
+                            heap.collect(code, *target, locals, tasks.profile.as_mut());
+                        }
                         if back_edge != pc {
                             back_edge = pc;
                             visits = 0;
                         }
                         visits = visits.saturating_add(1);
-                        if visits == 16 {
-                            if let Some(exit) =
-                                trace::run(code, *target, pc, locals, functions.jit.as_deref())
-                            {
+                        if visits == 16 || (visits == 1 && loop_cache.ready(pc)) {
+                            if let Some(exit) = trace::run(
+                                code,
+                                *target,
+                                pc,
+                                locals,
+                                functions.jit.as_deref(),
+                                &mut loop_cache,
+                            ) {
                                 pc = exit;
                                 continue;
                             }
@@ -363,6 +477,7 @@ impl Vm {
                         }
                     }
                     frame.extend(stack.drain(start..));
+                    let call_floor = tasks.next;
                     Self::execute(
                         &function.code,
                         &mut result,
@@ -372,7 +487,9 @@ impl Vm {
                         functions,
                         output,
                     )?;
-                    stack.push(result.pop().unwrap_or(Value::Int(0)));
+                    let returned = result.pop().unwrap_or(Value::Int(0));
+                    tasks.finish_call(call_floor, &returned);
+                    stack.push(returned);
                     frame.clear();
                     result.clear();
                 }
@@ -501,7 +618,7 @@ impl Vm {
                 }
                 Instruction::Submit(body) => {
                     // Task indices are valid only within the submitting VM's task table.
-                    let captures = memory::capture(locals, body);
+                    let captures = memory::worker_capture(locals, body);
                     let task_code = body.clone();
                     let function_table = Arc::clone(functions);
                     let job = move || {

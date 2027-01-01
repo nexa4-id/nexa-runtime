@@ -36,6 +36,21 @@ The default is http://127.0.0.1:7878. Remote URLs require HTTPS. No redirect is 
 
 Commit nexa.json, nexa.lock, and nexa.registry.lock. The registry lock embeds the resolved sources, metadata, and SHA-256 checksums. Review all three files. The checksum covers a release including its documentation. It detects changes relative to the lock and does not prove publisher identity. A locked install can run offline. Adding or updating packages re-resolves the graph using the active registry. Removing a direct dependency prunes unused transitive dependencies. Local path dependencies remain supported for applications.
 
+## Submit a community package to the public catalog
+
+The Pages registry accepts reviewed GitHub contributions. Install the 0.25 CLI, fork the repository, and create a branch in your checkout. A new example package is already available under `examples/registry/signals`.
+
+```sh
+nexa init --lib mylibrary
+cd mylibrary
+# Give the functions in lib.nx unique names and document them with ///.
+nexa doc
+nexa publish --dry-run
+nexa publish --catalog ../catalog/dist/index.json
+```
+
+This command validates dependencies and API metadata against the local catalog, rejects duplicate versions and stages the new entry on disk. No token or network connection is needed for the catalog step. A dry run with dependencies needs a registry. Review the diff, commit the catalog and open a pull request against main. Keep existing versions unchanged. Maintainers should review package source, run `cargo test --locked --lib curated_catalog_is_valid`, then merge and run **Publish Nexa website and registry**. Only then can users install the package from the public URL.
+
 ## Publish a library
 
 Use a dedicated writable directory on the server. Set NEXA_TOKEN in both shells via your secret manager using a random secret of at least 24 printable non-space ASCII characters. Use a separate process for each registry directory. Do not put the token in a file served by the catalog or commit it.

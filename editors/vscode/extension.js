@@ -7,8 +7,32 @@ async function activate(context) {
     const diagnostics = vscode.languages.createDiagnosticCollection('nexa');
     const output = vscode.window.createOutputChannel('Nexa');
     context.subscriptions.push(diagnostics,output);
+    async function runActive(debug) {
+        const file=vscode.window.activeTextEditor?.document;
+        if (!file || file.languageId!=='nexa' || file.uri.scheme!=='file')
+            return vscode.window.showWarningMessage('Open a local .nx file first.');
+        if (file.isDirty && !await file.save()) return;
+        const args=[debug?'debug':'dev',file.fileName];
+        if (debug) {
+            const lines=vscode.debug.breakpoints.filter(b=>b instanceof vscode.SourceBreakpoint &&
+                b.enabled && b.location.uri.toString()===file.uri.toString()).map(b=>b.location.range.start.line+1);
+            if (!lines.length) return vscode.window.showWarningMessage('Set a Nexa statement breakpoint first.');
+            args.push('--break',lines.join(','));
+        }
+        const exe=vscode.workspace.getConfiguration('nexa').get('executable');
+        const task=new vscode.Task({type:'nexa',mode:args[0]},vscode.TaskScope.Workspace,
+            'Nexa '+args[0],'Nexa',new vscode.ProcessExecution(exe,args));
+        await vscode.tasks.executeTask(task);
+    }
+    context.subscriptions.push(
+        vscode.commands.registerCommand('nexa.debugFile',()=>runActive(true)),
+        vscode.commands.registerCommand('nexa.devFile',()=>runActive(false))
+    );
     const server = start(vscode.workspace.getConfiguration('nexa').get('executable'),(method,p)=>{
         if (method !== 'textDocument/publishDiagnostics') return;
+        const current = vscode.workspace.textDocuments.find(d=>d.uri.toString()===p.uri);
+        if (!current) { diagnostics.delete(vscode.Uri.parse(p.uri)); return; }
+        if (Number.isInteger(p.version) && current.version!==p.version) return;
         diagnostics.set(vscode.Uri.parse(p.uri),p.diagnostics.map(d=>
             new vscode.Diagnostic(range(d.range),d.message,vscode.DiagnosticSeverity.Error)));
     },line=>output.appendLine(line));
@@ -25,6 +49,7 @@ async function activate(context) {
         if (d.languageId !== 'nexa') return;
         const p = {textDocument:doc(d)};
         if (action==='didOpen') Object.assign(p.textDocument,{text:d.getText(),languageId:'nexa'});
+        if (action==='didClose') diagnostics.delete(d.uri);
         if (action==='didChange') p.contentChanges=[{text:d.getText()}];
         try { server.send('textDocument/'+action,p); } catch(e) { output.appendLine(e.message); }
     }
@@ -42,10 +67,12 @@ async function activate(context) {
         }),
         vscode.languages.registerCompletionItemProvider('nexa',{
             async provideCompletionItems(d,position) {
+                const version=d.version;
                 const items=await server.request('textDocument/completion',{textDocument:doc(d),position});
+                if (version!==d.version) return [];
                 const prefix=d.lineAt(position.line).text.slice(0,position.character).match(/[\w.]+$/)?.[0]||'';
                 return items.map(i=>{
-                    const item=new vscode.CompletionItem(i.label,i.kind===3?vscode.CompletionItemKind.Function:vscode.CompletionItemKind.Keyword);
+                    const item=new vscode.CompletionItem(i.label,i.kind===3?vscode.CompletionItemKind.Function:i.kind===6?vscode.CompletionItemKind.Variable:vscode.CompletionItemKind.Keyword);
                     item.detail=i.detail;
                     item.range=new vscode.Range(position.translate(0,-prefix.length),position);
                     return item;

@@ -1,0 +1,25 @@
+fn linked() {
+    let a=map();
+    let b=map();
+    a=std.map.link(a,"next",b);
+    b=std.map.link(b,"next",a);
+    return a;
+}
+fn main() {
+    let saved=linked();
+    print(std.gc.collect());
+    let other=linked();
+    other=0;
+    print(std.gc.collect());
+    print(std.map.has(get(saved,"next"),"next"));
+    saved=0;
+    print(std.gc.collect());
+    let i=0;
+    while(i<600){
+        let node=map();
+        node=std.map.link(node,"self",node);
+        i=i+1;
+    }
+    let final=std.gc.collect();
+    print(std.gc.reclaimed());
+}

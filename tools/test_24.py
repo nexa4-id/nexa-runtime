@@ -58,7 +58,51 @@ for expression in ["9223372036854775807+x","(-9223372036854775807-1)-x","9223372
 example = Path("examples/bootstrap-locals.nx")
 p = wasm(example, True)
 assert p.returncode == 0 and p.stdout.strip() == cli("run", example) == "42\n-6", p
-for bad in ["let a=a;", "let a=1;let a=2;", "a=1;", "let true=1;",
+example = Path("examples/bootstrap-branches.nx")
+p = wasm(example, True)
+assert p.returncode == 0 and p.stdout.strip() == cli("run", example) == "41", p
+for statements in [
+    "let x=5;if(x){x=x+1;let x=x+1;print(x);}print(x);",
+    "if(0){print(1/0);}else{print(7);}",
+    "let x=0;if(0){x=3;}else if(-1){x=9;}print(45/x);",
+    "if(0){print(9223372036854775807+1);}print(2);",
+    "print(9223372036854775807);",
+    "if(1){" * 8 + "print(42);" + "}" * 8,
+    *["let a=-4;if(a"+op+"-3){print(1);}else{print(2);}" for op in ("==","!=","<",">","<=",">=")],
+]:
+    src.write_text("fn main(){"+statements+"}")
+    p = wasm(src, True)
+    assert p.returncode == 0 and p.stdout.strip() == cli("run", src), (statements,p)
+for program in [
+    Path("examples/bootstrap-functions.nx").read_text(),
+    Path("examples/bootstrap-recursion.nx").read_text(),
+    "fn main(){let x=0;while(1){x=x+1;if(x<3){continue;}else if(x==4){break;}print(x);}print(x);}",
+    "fn main(){let i=0;while(i<2){i=i+1;while(1){break;}continue;print(1/0);}}",
+    "fn sum(n,a){if(n<=0){return a;}return sum(n-1,a+n);}fn main(){print(sum(5,0));}",
+    "fn answer(){return 42;} fn main(){while(0){print(1/0);}print(answer());}",
+    "fn sub(a,b){return a-b;}fn main(){let i=3;while(i){if(i==2){let i=6;print(i);}i=sub(i,1);}print(i);}",
+    "fn div(a,b){return a/b;}fn main(){if(0){print(div(4,0));}print(div(6,3));}",
+]:
+    src.write_text(program)
+    p = wasm(src, True)
+    assert p.returncode == 0 and p.stdout.strip() == cli("run", src), (program,p)
+for program in [
+    "fn f(x){return x;}fn main(){print(f());}",
+    "fn f(x,x){return x;}fn main(){}",
+    "fn f(x){return x+1;}fn main(){print(f(9223372036854775807));}",
+    "fn main(){let i=2;while(i){i=i-1;print(1/i);}}",
+    "fn main(){while(1){}}",
+    "fn main(){break;}", "fn main(){if(0){continue;}}",
+    "fn forever(n){return forever(n);}fn main(){print(forever(1));}",
+]:
+    src.write_text(program)
+    out = work / (uuid.uuid4().hex + ".wasm")
+    cli("bootstrap", "compiler/bootstrap.nx", src, "--output", out, success=False)
+    assert not out.exists()
+for bad in ["if(0){print(missing);}", "if(1){let x=1;}print(x);",
+            "if(1){print(3/0);}", "if(0){}else{print(9223372036854775807+1);}",
+            "if(1){"*9+"print(0);"+"}"*9, "if(1){let n=0;let n=1;}",
+            "let a=a;", "let a=1;let a=2;", "a=1;", "let true=1;",
             "let a=2;print(1/(a-2));", "let x=9223372036854775807;x=x+1;"]:
     src.write_text("fn main(){" + bad + "}")
     out = work / (uuid.uuid4().hex + ".wasm")

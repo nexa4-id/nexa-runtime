@@ -1,0 +1,1448 @@
+fn ch 2
+load 1
+load 0
+call len 1
+>=
+whenfalse alt114
+text ""
+return
+jump end114
+label alt114
+label end114
+load 0
+load 1
+load 1
+int 1
++
+call std.text.slice 3
+return
+int 0
+return
+fn member 2
+load 1
+text ""
+==
+whenfalse alt209
+false
+return
+jump end209
+label alt209
+label end209
+load 0
+load 1
+call std.text.contains 2
+return
+int 0
+return
+fn letter 1
+text "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+load 0
+call member 2
+return
+int 0
+return
+fn digit 1
+text "0123456789"
+load 0
+call member 2
+return
+int 0
+return
+fn token 2
+label loop439
+true
+whenfalse done439
+load 0
+load 1
+call ch 2
+store 2
+text " \t\r\n"
+load 2
+call member 2
+whenfalse alt481
+load 1
+int 1
++
+store 1
+jump loop439
+jump end481
+label alt481
+label end481
+load 2
+text "/"
+==
+whenfalse alt535
+load 0
+load 1
+int 1
++
+call ch 2
+text "/"
+==
+whenfalse alt557
+label loop591
+load 0
+load 1
+call ch 2
+text ""
+!=
+whenfalse done591
+load 0
+load 1
+call ch 2
+text "\n"
+==
+whenfalse alt629
+jump done591
+jump end629
+label alt629
+label end629
+load 1
+int 1
++
+store 1
+jump loop591
+label done591
+jump loop439
+jump end557
+label alt557
+label end557
+jump end535
+label alt535
+label end535
+jump done439
+jump loop439
+label done439
+load 0
+load 1
+call ch 2
+store 2
+load 2
+store 3
+load 1
+int 1
++
+store 1
+load 2
+call letter 1
+whenfalse alt849
+label loop874
+true
+whenfalse done874
+load 0
+load 1
+call ch 2
+store 4
+load 4
+call letter 1
+false
+==
+whenfalse alt924
+load 4
+call digit 1
+false
+==
+whenfalse alt960
+load 4
+text "."
+!=
+whenfalse alt999
+jump done874
+jump end999
+label alt999
+label end999
+jump end960
+label alt960
+label end960
+jump end924
+label alt924
+label end924
+load 3
+load 4
++
+store 3
+load 1
+int 1
++
+store 1
+jump loop874
+label done874
+jump end849
+label alt849
+load 2
+call digit 1
+whenfalse alt1141
+label loop1169
+load 0
+load 1
+call ch 2
+call digit 1
+whenfalse done1169
+load 3
+load 0
+load 1
+call ch 2
++
+store 3
+load 1
+int 1
++
+store 1
+jump loop1169
+label done1169
+jump end1141
+label alt1141
+load 2
+text "\""
+==
+whenfalse alt1251
+label loop1282
+true
+whenfalse done1282
+load 0
+load 1
+call ch 2
+store 4
+load 4
+text ""
+==
+whenfalse alt1348
+text "unterminated string"
+throw
+jump end1348
+label alt1348
+label end1348
+text "\r\n"
+load 4
+call member 2
+whenfalse alt1412
+text "newline in literal"
+throw
+jump end1412
+label alt1412
+label end1412
+load 3
+load 4
++
+store 3
+load 1
+int 1
++
+store 1
+load 4
+text "\""
+==
+whenfalse alt1546
+jump done1282
+jump end1546
+label alt1546
+label end1546
+load 4
+text "\\"
+==
+whenfalse alt1590
+load 0
+load 1
+call ch 2
+store 5
+text "nrt\"\\"
+load 5
+call member 2
+false
+==
+whenfalse alt1669
+text "invalid escape"
+throw
+jump end1669
+label alt1669
+label end1669
+load 3
+load 5
++
+store 3
+load 1
+int 1
++
+store 1
+jump end1590
+label alt1590
+label end1590
+jump loop1282
+label done1282
+jump end1251
+label alt1251
+text "=!<>"
+load 2
+call member 2
+whenfalse alt1892
+load 0
+load 1
+call ch 2
+text "="
+==
+whenfalse alt1936
+load 3
+text "="
++
+store 3
+load 1
+int 1
++
+store 1
+jump end1936
+label alt1936
+label end1936
+jump end1892
+label alt1892
+label end1892
+label end1251
+label end1141
+label end849
+load 3
+load 1
+array 2
+return
+int 0
+return
+fn peek 2
+load 0
+load 1
+call token 2
+int 0
+call get 2
+return
+int 0
+return
+fn expect 3
+load 0
+load 1
+call token 2
+store 3
+load 3
+int 0
+call get 2
+load 2
+!=
+whenfalse alt2157
+text "expected "
+load 2
++
+text " near "
++
+load 1
+call str 1
++
+throw
+jump end2157
+label alt2157
+label end2157
+load 3
+int 1
+call get 2
+return
+int 0
+return
+fn name 1
+load 0
+call len 1
+int 0
+==
+whenfalse alt2259
+text "missing name"
+throw
+jump end2259
+label alt2259
+label end2259
+load 0
+int 0
+int 1
+call std.text.slice 3
+call letter 1
+false
+==
+whenfalse alt2304
+text "invalid name "
+load 0
++
+throw
+jump end2304
+label alt2304
+label end2304
+load 0
+text "."
+call std.text.contains 2
+whenfalse alt2379
+text "invalid name "
+load 0
++
+throw
+jump end2379
+label alt2379
+label end2379
+text " fn let return while if else break continue print throw true false worker wait submit struct "
+text " "
+load 0
++
+text " "
++
+call std.text.contains 2
+whenfalse alt2442
+text "reserved name "
+load 0
++
+throw
+jump end2442
+label alt2442
+label end2442
+load 0
+return
+int 0
+return
+fn priority 1
+text "+-"
+load 0
+call member 2
+whenfalse alt2639
+int 2
+return
+jump end2639
+label alt2639
+label end2639
+text "*/"
+load 0
+call member 2
+whenfalse alt2677
+int 3
+return
+jump end2677
+label alt2677
+label end2677
+load 0
+text ""
+!=
+whenfalse alt2715
+text " == != < <= > >= "
+text " "
+load 0
++
+text " "
++
+call std.text.contains 2
+whenfalse alt2732
+int 1
+return
+jump end2732
+label alt2732
+label end2732
+jump end2715
+label alt2715
+label end2715
+int 0
+return
+int 0
+return
+fn expr 5
+load 4
+int 32
+>
+whenfalse alt2855
+text "expression depth"
+throw
+jump end2855
+label alt2855
+label end2855
+load 0
+load 1
+call token 2
+store 5
+load 5
+int 0
+call get 2
+store 6
+load 5
+int 1
+call get 2
+store 1
+load 6
+text ""
+==
+whenfalse alt2963
+text "missing expression"
+throw
+jump end2963
+label alt2963
+label end2963
+load 6
+int 0
+int 1
+call std.text.slice 3
+store 7
+load 6
+text "-"
+==
+whenfalse alt3043
+load 0
+load 1
+load 2
+int 4
+load 4
+int 1
++
+call expr 5
+store 1
+text "neg"
+print
+jump end3043
+label alt3043
+load 6
+text "("
+==
+whenfalse alt3127
+load 0
+load 1
+load 2
+int 1
+load 4
+int 1
++
+call expr 5
+store 1
+load 0
+load 1
+text ")"
+call expect 3
+store 1
+jump end3127
+label alt3127
+text ""
+store 8
+load 6
+text "["
+==
+whenfalse alt3258
+text "]"
+store 8
+jump end3258
+label alt3258
+label end3258
+load 7
+call letter 1
+whenfalse alt3297
+load 0
+load 1
+call peek 2
+text "("
+==
+whenfalse alt3326
+text ")"
+store 8
+load 0
+load 1
+text "("
+call expect 3
+store 1
+jump end3326
+label alt3326
+label end3326
+jump end3297
+label alt3297
+label end3297
+load 8
+text ""
+!=
+whenfalse alt3410
+int 0
+store 9
+load 0
+load 1
+call peek 2
+load 8
+!=
+whenfalse alt3464
+label loop3504
+true
+whenfalse done3504
+load 0
+load 1
+load 2
+int 1
+load 4
+int 1
++
+call expr 5
+store 1
+load 9
+int 1
++
+store 9
+load 0
+load 1
+call peek 2
+text ","
+!=
+whenfalse alt3617
+jump done3504
+jump end3617
+label alt3617
+label end3617
+load 0
+load 1
+text ","
+call expect 3
+store 1
+jump loop3504
+label done3504
+jump end3464
+label alt3464
+label end3464
+load 0
+load 1
+load 8
+call expect 3
+store 1
+load 8
+text "]"
+==
+whenfalse alt3792
+text "array "
+load 9
+call str 1
++
+print
+jump end3792
+label alt3792
+load 2
+text "@functions"
+call get 2
+store 10
+load 10
+load 6
+call std.map.has 2
+false
+==
+whenfalse alt3933
+text "unknown function "
+load 6
++
+throw
+jump end3933
+label alt3933
+label end3933
+load 10
+load 6
+call get 2
+load 9
+!=
+whenfalse alt4024
+text "wrong argument count "
+load 6
++
+throw
+jump end4024
+label alt4024
+label end4024
+text "call "
+load 6
++
+text " "
++
+load 9
+call str 1
++
+print
+label end3792
+jump end3410
+label alt3410
+load 7
+text "\""
+==
+whenfalse alt4195
+text "text "
+load 6
++
+print
+jump end4195
+label alt4195
+load 7
+call digit 1
+whenfalse alt4269
+text "int "
+load 6
++
+print
+jump end4269
+label alt4269
+load 6
+text "true"
+==
+whenfalse alt4351
+text "true"
+print
+jump end4351
+label alt4351
+load 6
+text "false"
+==
+whenfalse alt4440
+text "false"
+print
+jump end4440
+label alt4440
+load 2
+load 6
+call std.map.has 2
+false
+==
+whenfalse alt4539
+text "unknown local "
+load 6
++
+throw
+jump end4539
+label alt4539
+label end4539
+text "load "
+load 2
+load 6
+call get 2
+call str 1
++
+print
+label end4440
+label end4351
+label end4269
+label end4195
+label end3410
+label end3127
+label end3043
+label loop4822
+true
+whenfalse done4822
+load 0
+load 1
+call token 2
+store 8
+load 8
+int 0
+call get 2
+call priority 1
+store 9
+load 9
+load 3
+<
+whenfalse alt4903
+jump done4822
+jump end4903
+label alt4903
+label end4903
+load 0
+load 8
+int 1
+call get 2
+load 2
+load 9
+int 1
++
+load 4
+int 1
++
+call expr 5
+store 1
+load 8
+int 0
+call get 2
+print
+jump loop4822
+label done4822
+load 1
+return
+int 0
+return
+fn block 6
+load 5
+int 32
+>
+whenfalse alt5060
+text "block depth"
+throw
+jump end5060
+label alt5060
+label end5060
+load 0
+load 1
+text "{"
+call expect 3
+store 1
+load 3
+store 6
+label loop5145
+load 0
+load 1
+call peek 2
+text "}"
+!=
+whenfalse done5145
+load 1
+call str 1
+store 7
+load 0
+load 1
+call token 2
+store 8
+load 8
+int 0
+call get 2
+store 9
+load 8
+int 1
+call get 2
+store 1
+load 9
+text "while"
+==
+whenfalse alt5274
+text "label loop"
+load 7
++
+print
+load 0
+load 0
+load 1
+text "("
+call expect 3
+load 2
+int 1
+int 0
+call expr 5
+store 1
+text "whenfalse done"
+load 7
++
+print
+load 0
+load 0
+load 1
+text ")"
+call expect 3
+load 2
+load 6
+load 7
+load 5
+int 1
++
+call block 6
+store 1
+text "jump loop"
+load 7
++
+print
+text "label done"
+load 7
++
+print
+jump loop5145
+jump end5274
+label alt5274
+label end5274
+load 9
+text "if"
+==
+whenfalse alt5591
+load 0
+load 0
+load 1
+text "("
+call expect 3
+load 2
+int 1
+int 0
+call expr 5
+store 1
+text "whenfalse alt"
+load 7
++
+print
+load 0
+load 0
+load 1
+text ")"
+call expect 3
+load 2
+load 6
+load 4
+load 5
+int 1
++
+call block 6
+store 1
+text "jump end"
+load 7
++
+print
+text "label alt"
+load 7
++
+print
+load 0
+load 1
+call peek 2
+text "else"
+==
+whenfalse alt5836
+load 0
+load 0
+load 1
+text "else"
+call expect 3
+load 2
+load 6
+load 4
+load 5
+int 1
++
+call block 6
+store 1
+jump end5836
+label alt5836
+label end5836
+text "label end"
+load 7
++
+print
+jump loop5145
+jump end5591
+label alt5591
+label end5591
+load 9
+text "print"
+==
+whenfalse alt6026
+load 0
+load 0
+load 1
+text "("
+call expect 3
+load 2
+int 1
+int 0
+call expr 5
+store 1
+load 0
+load 1
+text ")"
+call expect 3
+store 1
+text "print"
+print
+jump end6026
+label alt6026
+load 9
+text "return"
+==
+whenfalse alt6175
+load 0
+load 1
+load 2
+int 1
+int 0
+call expr 5
+store 1
+text "return"
+print
+jump end6175
+label alt6175
+load 9
+text "throw"
+==
+whenfalse alt6265
+load 0
+load 1
+load 2
+int 1
+int 0
+call expr 5
+store 1
+text "throw"
+print
+jump end6265
+label alt6265
+load 9
+text "continue"
+==
+whenfalse alt6361
+load 4
+text ""
+==
+whenfalse alt6402
+text "continue outside loop"
+throw
+jump end6402
+label alt6402
+label end6402
+text "jump loop"
+load 4
++
+print
+jump end6361
+label alt6361
+load 9
+text "break"
+==
+whenfalse alt6557
+load 4
+text ""
+==
+whenfalse alt6599
+text "break outside loop"
+throw
+jump end6599
+label alt6599
+label end6599
+text "jump done"
+load 4
++
+print
+jump end6557
+label alt6557
+load 9
+store 10
+load 9
+text "let"
+==
+whenfalse alt6802
+load 0
+load 1
+call token 2
+store 11
+load 11
+int 0
+call get 2
+call name 1
+store 10
+load 11
+int 1
+call get 2
+store 1
+load 2
+load 10
+call std.map.has 2
+whenfalse alt7004
+load 2
+load 10
+call get 2
+load 3
+>=
+whenfalse alt7064
+text "duplicate local "
+load 10
++
+throw
+jump end7064
+label alt7064
+label end7064
+load 5
+int 0
+==
+whenfalse alt7158
+text "duplicate parameter "
+load 10
++
+throw
+jump end7158
+label alt7158
+label end7158
+jump end7004
+label alt7004
+label end7004
+jump end6802
+label alt6802
+label end6802
+load 0
+load 0
+load 1
+text "="
+call expect 3
+load 2
+int 1
+int 0
+call expr 5
+store 1
+load 9
+text "let"
+==
+whenfalse alt7373
+load 2
+load 10
+load 6
+call put 3
+store 2
+load 6
+int 1
++
+store 6
+jump end7373
+label alt7373
+label end7373
+load 2
+load 10
+call std.map.has 2
+false
+==
+whenfalse alt7455
+text "unknown local "
+load 10
++
+throw
+jump end7455
+label alt7455
+label end7455
+text "store "
+load 2
+load 10
+call get 2
+call str 1
++
+print
+label end6557
+label end6361
+label end6265
+label end6175
+label end6026
+load 0
+load 1
+text ";"
+call expect 3
+store 1
+jump loop5145
+label done5145
+load 0
+load 1
+text "}"
+call expect 3
+return
+int 0
+return
+fn signatures 1
+call map 0
+store 1
+load 1
+text "input"
+int 0
+call put 3
+store 1
+load 1
+text "map"
+int 0
+call put 3
+store 1
+load 1
+text "len"
+int 1
+call put 3
+store 1
+load 1
+text "str"
+int 1
+call put 3
+store 1
+load 1
+text "get"
+int 2
+call put 3
+store 1
+load 1
+text "put"
+int 3
+call put 3
+store 1
+load 1
+text "append"
+int 2
+call put 3
+store 1
+load 1
+text "std.map.has"
+int 2
+call put 3
+store 1
+load 1
+text "std.text.contains"
+int 2
+call put 3
+store 1
+load 1
+text "std.text.slice"
+int 3
+call put 3
+store 1
+int 0
+store 2
+label loop8225
+true
+whenfalse done8225
+load 0
+load 2
+call token 2
+store 3
+load 3
+int 1
+call get 2
+store 2
+load 3
+int 0
+call get 2
+text ""
+==
+whenfalse alt8294
+jump done8225
+jump end8294
+label alt8294
+label end8294
+load 3
+int 0
+call get 2
+text "fn"
+==
+whenfalse alt8333
+load 0
+load 2
+call token 2
+store 4
+load 4
+int 0
+call get 2
+call name 1
+store 5
+load 1
+load 5
+call std.map.has 2
+whenfalse alt8433
+text "duplicate function "
+load 5
++
+throw
+jump end8433
+label alt8433
+label end8433
+load 0
+load 4
+int 1
+call get 2
+text "("
+call expect 3
+store 2
+int 0
+store 6
+load 0
+load 2
+call peek 2
+text ")"
+!=
+whenfalse alt8574
+label loop8608
+true
+whenfalse done8608
+load 0
+load 2
+call token 2
+store 7
+load 7
+int 1
+call get 2
+store 2
+load 6
+int 1
++
+store 6
+load 0
+load 2
+call peek 2
+text ","
+!=
+whenfalse alt8748
+jump done8608
+jump end8748
+label alt8748
+label end8748
+load 0
+load 2
+text ","
+call expect 3
+store 2
+jump loop8608
+label done8608
+jump end8574
+label alt8574
+label end8574
+load 0
+load 2
+text ")"
+call expect 3
+store 2
+load 1
+load 5
+load 6
+call put 3
+store 1
+jump end8333
+label alt8333
+label end8333
+jump loop8225
+label done8225
+load 1
+return
+int 0
+return
+fn main 0
+call input 0
+store 0
+int 0
+store 1
+load 0
+call signatures 1
+store 2
+label loop9050
+load 0
+load 1
+call peek 2
+text ""
+!=
+whenfalse done9050
+load 0
+load 0
+load 1
+text "fn"
+call expect 3
+call token 2
+store 3
+load 3
+int 0
+call get 2
+call name 1
+store 4
+load 0
+load 3
+int 1
+call get 2
+text "("
+call expect 3
+store 1
+call map 0
+text "@functions"
+load 2
+call put 3
+store 5
+int 0
+store 6
+load 0
+load 1
+call peek 2
+text ")"
+!=
+whenfalse alt9250
+label loop9280
+true
+whenfalse done9280
+load 0
+load 1
+call token 2
+store 7
+load 7
+int 0
+call get 2
+call name 1
+store 8
+load 5
+load 8
+call std.map.has 2
+whenfalse alt9383
+text "duplicate parameter "
+load 8
++
+throw
+jump end9383
+label alt9383
+label end9383
+load 5
+load 8
+load 6
+call put 3
+store 5
+load 6
+int 1
++
+store 6
+load 7
+int 1
+call get 2
+store 1
+load 0
+load 1
+call peek 2
+text ","
+!=
+whenfalse alt9546
+jump done9280
+jump end9546
+label alt9546
+label end9546
+load 0
+load 1
+text ","
+call expect 3
+store 1
+jump loop9280
+label done9280
+jump end9250
+label alt9250
+label end9250
+text "fn "
+load 4
++
+text " "
++
+load 6
+call str 1
++
+print
+load 0
+load 0
+load 1
+text ")"
+call expect 3
+load 5
+load 6
+text ""
+int 0
+call block 6
+store 1
+text "int 0"
+print
+text "return"
+print
+jump loop9050
+label done9050
+load 2
+text "main"
+call std.map.has 2
+false
+==
+whenfalse alt9789
+text "missing main"
+throw
+jump end9789
+label alt9789
+label end9789
+load 2
+text "main"
+call get 2
+int 0
+!=
+whenfalse alt9857
+text "main requires zero parameters"
+throw
+jump end9857
+label alt9857
+label end9857
+int 0
+return

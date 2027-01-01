@@ -457,7 +457,7 @@ fn analyze(code: &[I], params: &[Type], table: &Table, strict: bool) -> Result<T
                 I::Float(_) => Float,
                 I::Text(_) => String,
                 I::Bool(_) => Bool,
-                I::Offset(_) => continue,
+                I::Offset(_) | I::Breakpoint(..) => continue,
                 I::Array(n) => {
                     let start = stack.len() - n;
                     let mut elem = Any;

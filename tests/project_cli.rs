@@ -220,3 +220,19 @@ fn academy_grades_multiple_inputs_and_tracks_current_answers() {
     fs::write(&first, original).unwrap();
     assert!(cli(&dir, &["learn", "check", "1"], true).contains("6/6 passed"));
 }
+
+#[test]
+fn staged_catalog_is_append_only() {
+    let root = tempfile::tempdir().unwrap();
+    let d = root.path();
+    cli(d, &["init", "--lib", "demo"], true);
+    let dir = d.join("demo");
+    let index = d.join("index.json");
+    fs::write(&index, "[]").unwrap();
+    let args = ["publish", "--catalog", "../index.json"];
+    assert!(cli(&dir, &args, true).contains("staged demo@0.1.0"));
+    let saved = fs::read(&index).unwrap();
+    assert!(cli(&dir, &args, false).contains("duplicate"));
+    assert_eq!(saved, fs::read(index).unwrap());
+    cli(&dir, &["publish", "--catalog", "nexa.json"], false);
+}

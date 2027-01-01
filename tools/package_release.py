@@ -74,12 +74,15 @@ def main():
         archive.write(binary, name)
         for path in ("academy/README.md", "site/starter/README.md", "benchmarks/numeric_vm.py",
                      "benchmarks/engines.py", "benchmarks/queued_results.py",
+                     "benchmarks/runtime_026.py", "docs/measurements/windows-runtime-026.csv",
+                     "docs/measurements/windows-engines-026.csv",
+                     "docs/measurements/windows-calls-026.csv",
                      "docs/measurements/windows-queued-results.csv",
                      "docs/measurements/windows-engines-025.csv",
                      "docs/measurements/windows-x64-numeric-vm.csv"):
             archive.write(root / path, path)
         archive.write(args.vsix, args.vsix.name)
-        for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
+        for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "compiler/*.ir", "compiler/native/*.nx", "compiler/native/*.py", "compiler/native/*.cpp", "compiler/native/*.hpp", "compiler/native/README.md", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
             for path in sorted(root.glob(pattern)):
                 if path.is_file() and not path.is_symlink():
                     archive.write(path, path.relative_to(root))

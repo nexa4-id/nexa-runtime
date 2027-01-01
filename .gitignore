@@ -8,3 +8,4 @@
 *.sqlite-wal
 *.sqlite-shm
 *.sqlite
+/compiler/native/__pycache__/

@@ -22,13 +22,13 @@ Loop bodies are limited to 1,024 instructions and slots 0–31. Division stays o
 
 Run `nexa jit examples/native.nx --stats --cache-dir .nexa-cache` twice. Expect 17, 4.5 and 30. The second process should show two disk hits. The optional disk cache validates against fresh emission, so it still pays code generation costs at startup. Use a private cache directory. See the [internal review](native-safety.md).
 
-Each function can specialize on first call for homogeneous integer or float arguments. Eligible bodies use locals, constants, addition, subtraction, multiplication and float division with a single straight-line return. The compiler examines at most 256 instructions and uses up to 32 slots including inputs and intermediates. Branching, recursive and mixed-argument calls use VM frames. x64 skips unchanged register stores and can reuse XMM0 across consecutive float operations.
+Each function can specialize on first call for homogeneous integer or float arguments. Eligible bodies use locals, constants, addition, subtraction, multiplication and float division with a single straight-line return. The compiler examines at most 256 instructions and maps up to 256 virtual integer values onto 32 physical slots using last-use information. Float intermediates keep distinct slots for validity checks. Branching, recursive and mixed-argument calls use VM frames. x64 skips unchanged register stores and can reuse XMM0 across consecutive float operations.
 
 The standard library batches products in `std.math.dot` with AVX or NEON when available and preserves scalar addition order. Short tails and unsupported CPUs use scalar arithmetic. General loop auto-vectorization is still open.
 
 ### Experimental automatic pairing in numeric functions
 
-Pairing is opt-in because short functions can run more slowly. The default is scalar JIT. Rust callers can enable pairing via `Vm::with_jit_options(1, None, true)`. This switch does not affect the standard library dot product.
+Pairing is automatic in 0.26.0-dev.2. Short functions can run more slowly. Compare scalar execution with `--no-simd` or `Vm::with_jit_options(1, None, false)`. This switch does not affect the standard library dot product.
 
 Run `nexa jit examples/simd.nx --simd --stats`. On a supported host the result is 10.5 and `simd_pairs=1`. The counter records pairs in newly compiled kernels once, regardless of execution count or bailout. This optimization uses SSE2 on x64 and NEON on supported ARM64 hosts. It can combine adjacent independent operations of the same kind (+, -, *, /) when their destinations and corresponding operands occupy consecutive slots. An operation that consumes the previous result remains scalar. Nexa checks both results before returning and replays the original bytecode on a non-finite value.
 

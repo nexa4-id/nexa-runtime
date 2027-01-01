@@ -37,8 +37,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName,isDraft > releases.json
-          if jq -e 'any(.[]; .tagName=="v0.24.0-alpha.1" and .isDraft==false)' releases.json; then
-            gh release view v0.24.0-alpha.1 --json tagName,isDraft,assets > release.json
+          tag=$(jq -r '[.[] | select(.isDraft==false) | .tagName] | if index("v0.26.0-alpha.1") then "v0.26.0-alpha.1" elif index("v0.25.0-alpha.1") then "v0.25.0-alpha.1" elif index("v0.24.0-alpha.1") then "v0.24.0-alpha.1" else empty end' releases.json)
+          if [ -n "$tag" ]; then
+            gh release view "$tag" --json tagName,isDraft,assets > release.json
             python3 tools/build_site.py target/public --site-url "$SITE_URL" --release release.json
           else
             python3 tools/build_site.py target/public --site-url "$SITE_URL"

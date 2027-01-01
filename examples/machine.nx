@@ -1,0 +1,2 @@
+fn kernel(a,b) { return (a+b)*3-6; }
+fn main() { print(kernel(7,9)); }
