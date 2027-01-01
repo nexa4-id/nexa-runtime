@@ -3,14 +3,15 @@ import csv
 from pathlib import Path
 import shutil
 import sys
-import tempfile
+import uuid
 
 from report import checked
 
 source=Path(sys.argv[1])
 meta, samples=checked(source)
-with tempfile.TemporaryDirectory() as name:
-    folder=Path(name)
+folder=source.parent/("negative-"+uuid.uuid4().hex)
+folder.mkdir()
+try:
     shutil.copyfile(source/"metadata.json",folder/"metadata.json")
     values=list(samples.values())
     for label,field,value in [
@@ -34,4 +35,6 @@ with tempfile.TemporaryDirectory() as name:
         except ValueError:
             continue
         raise AssertionError("accepted "+label)
+finally:
+    shutil.rmtree(folder)
 print("Seven corrupted evidence sets rejected")

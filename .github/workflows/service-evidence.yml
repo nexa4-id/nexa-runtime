@@ -35,6 +35,7 @@ jobs:
             python benchmarks/http/run.py "target/release/nexa$suffix" "target/release/examples/bench_http$suffix" --seed "$seed" --out "target/evidence/$seed"
           done
           python benchmarks/http/test_report.py target/evidence/3301
+          python benchmarks/http/compare.py target/evidence/3301 target/evidence/3302 target/evidence/3303 | tee target/evidence/comparison.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
