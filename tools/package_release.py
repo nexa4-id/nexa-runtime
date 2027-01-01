@@ -72,10 +72,16 @@ def main():
     verify(args.vsix)
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         archive.write(binary, name)
+        suffix = binary.suffix
+        archive.write(root / "target/c11" / ("nexac" + suffix), "nexac" + suffix)
+        for tool in ("frontend", "backend"):
+            path = "target/selfhost/" + tool + suffix
+            archive.write(root / path, path)
         for path in ("academy/README.md", "site/starter/README.md", "benchmarks/numeric_vm.py",
                      "benchmarks/engines.py", "benchmarks/queued_results.py",
                      "docs/measurements/windows-memory-028.csv", "docs/measurements/windows-native-028.csv",
                      "docs/measurements/linux-native-027.csv",
+                     "benchmarks/gc_028.py", "docs/measurements/windows-gc-028.csv",
                      "benchmarks/native_027.py", "benchmarks/peak.py", "docs/measurements/windows-native-027.csv",
                      "benchmarks/runtime_026.py", "docs/measurements/windows-runtime-026.csv",
                      "docs/measurements/windows-engines-026.csv",
@@ -85,7 +91,7 @@ def main():
                      "docs/measurements/windows-x64-numeric-vm.csv"):
             archive.write(root / path, path)
         archive.write(args.vsix, args.vsix.name)
-        for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "compiler/*.ir", "compiler/c11/*.c", "compiler/c11/*.h", "compiler/c11/*.py", "compiler/c11/*.nx", "compiler/x64/*.asm", "compiler/x64/*.py", "compiler/arm64/*.py", "compiler/selfhost.py", "compiler/native/*.nx", "compiler/native/*.py", "compiler/native/*.cpp", "compiler/native/*.hpp", "compiler/native/README.md", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
+        for pattern in ["LICENSE", "CONTRIBUTING.md", "README.md", "docs/**/*.md", "examples/**/*", "catalog/dist/*", "tools/install.py", "tools/cluster.py", "tools/accelerate.py", "compiler/*.nx", "compiler/*.ir", "compiler/c11/*.c", "compiler/c11/*.h", "compiler/c11/*.py", "compiler/c11/*.nx", "compiler/x64/*.asm", "compiler/x64/*.py", "compiler/arm64/*.py", "compiler/selfhost.py", "compiler/bootstrap.ps1", "compiler/bootstrap.sh", "compiler/native/*.nx", "compiler/native/*.py", "compiler/native/*.cpp", "compiler/native/*.hpp", "compiler/native/README.md", "tools/wasm.cjs", "tools/export_metrics.py", "tools/reference.py", "tools/gateway/*.cjs", "tools/gateway/*.json", "start-catalog.cmd"]:
             for path in sorted(root.glob(pattern)):
                 if path.is_file() and not path.is_symlink():
                     archive.write(path, path.relative_to(root))

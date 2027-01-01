@@ -1,11 +1,11 @@
 # Native compiler development for Nexa 0.28
 
-This branch retains the 0.27 package version while the compiler is experimental.
+Nexa 0.28.0-alpha.1 includes the experimental Core compiler.
 The new C11 tools support Core. Use the existing VM or C++17 path for exceptions, workers, modules, generics and more advanced object features.
 
 ## Use the single-file Core compiler
 
-After bootstrap, copy just `target/c11/nexac.exe` on Windows or `target/c11/nexac` on Unix. The CI artifact is named `nexac-core-PLATFORM`. Restore execute permission with `chmod +x target/c11/nexac` on Unix after extracting the artifact. This is a separate compiler from the C++17 frontend under target/native.
+After bootstrap, copy just `target/c11/nexac.exe` on Windows or `target/c11/nexac` on Unix. In a release ZIP, nexac is at the archive root. After installation use nexac on PATH. The CI artifact is named `nexac-core-PLATFORM`. Restore execute permission with `chmod +x target/c11/nexac` on Unix after extracting the artifact. This is a separate compiler from the C++17 frontend under target/native.
 
 ```powershell
 .\target\c11\nexac.exe examples\core-native.nx -o demo.exe
@@ -40,7 +40,7 @@ The first example prints `Nexa ell`, `3`, `true` and the number of reclaimed obj
 | Numbers | Checked i64 math, binary64 arithmetic, comparisons, negation and std.math.sqrt. Decimal literals must fit an i64 numerator and scale. Printing rounds to six fractional places and requires a magnitude below 2^63. |
 | Collection | Two generations with automatic minor and full collections. std.gc.collect returns the number of cells reclaimed. |
 
-The heap grows on demand via the Windows process heap or Unix anonymous mappings. Memory is limited by the operating system. Allocation debt triggers a nursery sweep near 256 KiB. Every eighth automatic collection includes old objects. A full collection can also be requested with std.gc.collect(). Young survivors move into the old list. Mutating a promoted map records it for scanning during the next minor collection. Tracing uses an iterative work list and handles cycles. Frame slots are retained until reused or the function returns. The tagged stack holds 8,192 values with 64 local slots per frame. Bounds errors and resource exhaustion terminate with status 1. The direct runtime reads up to 1 MiB from standard input via input(). Printing an array writes raw bytes and requires each element to be an integer from 0 to 255.
+The heap grows on demand via the Windows process heap or Unix anonymous mappings. Memory is limited by the operating system. Allocation debt triggers a nursery sweep near 256 KiB. Every eighth automatic collection includes old objects. Up to 512 reclaimed small map blocks can be reused. Their slots are cleared before reuse. A full collection can also be requested with std.gc.collect(). Young survivors move into the old list. Mutating a promoted map records it for scanning during the next minor collection. Tracing uses an iterative work list and handles cycles. Frame slots are retained until reused or the function returns. The tagged stack holds 8,192 values with 64 local slots per frame. Bounds errors and resource exhaustion terminate with status 1. The direct runtime reads up to 1 MiB from standard input via input(). Printing an array writes raw bytes and requires each element to be an integer from 0 to 255.
 
 Core supports named structs, classes, single inheritance, interface contracts and dynamic method dispatch on local receivers. Place declarations before functions and define base types and interfaces first. Constructors take positional fields, including inherited fields first. The frontend checks method arities and declared interface and override signatures. Field and free function annotations are not general runtime type checks. Objects use maps with a concrete type tag. Use locals for chained accesses. See [the product hierarchy](../examples/objects.nx).
 
@@ -55,14 +55,22 @@ Run `python compiler/arm64/lower.py` to regenerate AArch64 code from the shared 
 
 ## Self-hosting without a C11 compiler
 
-Use the supplied native frontend and backend under target/selfhost on a matching host. On Unix restore execute permission on both after extracting a ZIP. Python transports bytes between the stages and compares output. The compiler logic runs in the Nexa executables.
+The archive includes a matching pair of native stages in target/selfhost. Rebuild the Core frontend and machine-code generator with the system shell and the supplied stages. The Windows script also compiles Core files directly. Use a fresh output name.
 
-```sh
-python compiler/selfhost.py bootstrap
-python compiler/selfhost.py examples/direct-dynamic.nx -o dynamic-test
+```powershell
+.\compiler\bootstrap.ps1
+.\compiler\bootstrap.ps1 -Source examples\direct-dynamic.nx -Output dynamic.exe
+.\dynamic.exe
 ```
 
-The first command rebuilds both stages twice and requires byte-identical results. To initialize a checkout without these binaries, pass `--seed target/c11/nexac.exe` on Windows or `--seed target/c11/nexac` on Unix to the bootstrap command. The seed must support the current Core instructions. Building a seed from scratch still uses C11. This process covers the Core frontend and machine-code generator. The full language VM, C++17 compiler and development tools remain separate. Both native stages accept input over stdin. The frontend emits LF-delimited Core IR and the backend accepts a target, one CR byte and the IR without a final newline.
+```sh
+chmod +x target/selfhost/frontend target/selfhost/backend nexac
+sh compiler/bootstrap.sh
+./nexac examples/direct-dynamic.nx -o dynamic
+./dynamic
+```
+
+For a fresh checkout use `-Seed .\target\c11\nexac.exe` or `--seed target/c11/nexac` on the first run. Both scripts compare the second and third generations byte for byte before replacing the installed pair. The native stages use stdin and stdout for source, Core IR and executable bytes. No Python, Rust or C compiler is used for this rebuild. Cold seed creation, release packaging, tests and the optional compatibility driver still use Python. On macOS the driver uses the system codesign utility. The full VM and native C++17 compiler remain separate.
 
 ## C11 output
 
@@ -111,4 +119,4 @@ The [0.27 Linux x64 report](measurements/linux-native-027.md) comes from [releas
 python benchmarks/native_027.py target/release/nexa --memory --baseline PATH_TO_027
 ```
 
-Use --require-all for Go coverage. Linux memory sampling requires GNU time. To benchmark the standalone driver, use target/c11/nexac as the first argument and add --standalone. The workflow uploads raw Linux results as native-028-linux-x64. Treat timing and resident memory as specific to the workload and operating system.
+Use --require-all for Go coverage. Linux memory sampling requires GNU time. To benchmark the standalone driver, use target/c11/nexac as the first argument and add --standalone. The workflow uploads raw Linux results as native-028-linux-x64. Release runs use native-benchmark-028. Treat timing and resident memory as specific to the workload and operating system.

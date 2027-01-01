@@ -15,7 +15,7 @@ jobs:
           - { os: ubuntu-24.04-arm, platform: linux-arm64 }
           - { os: macos-latest, platform: macos-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,6 +50,28 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: cargo test --release --locked --all-targets
       - run: cargo build --release --locked --bins
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Verify the generated AArch64 runtime
+        run: |
+          python compiler/arm64/lower.py
+          git diff --exit-code -- compiler/machine.nx
+      - name: Check collections, Unicode and object dispatch on the host CPU
+        run: |
+          python compiler/c11/check.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+          python compiler/c11/check_values.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+        shell: bash
+      - name: Verify native bootstrap on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./compiler/bootstrap.ps1 -Seed ./target/c11/nexac.exe
+          ./compiler/bootstrap.ps1
+      - name: Verify native bootstrap on Linux and macOS
+        if: runner.os != 'Windows'
+        run: |
+          sh compiler/bootstrap.sh --seed target/c11/nexac
+          sh compiler/bootstrap.sh
       - name: Verify native bootstrap and direct executables
         env:
           NEXA_PLATFORM: ${{ matrix.platform }}
@@ -65,14 +87,15 @@ jobs:
           go-version: stable
           cache: false
       - if: matrix.platform == 'linux-x64'
-        run: python benchmarks/native_027.py target/release/nexa --require-all
+        run: python benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'linux-x64'
         with:
-          name: native-benchmark-027
+          name: native-benchmark-028
           path: |
-            target/native-027/samples.csv
-            target/native-027/report.md
+            target/native-028/samples.csv
+            target/native-028/report.md
+            target/native-028/memory.csv
           if-no-files-found: error
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -84,6 +107,7 @@ jobs:
       - run: python tools/test_accelerate.py
       - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: node --check editors/vscode/extension.js
+      - run: node tools/test_native_command.cjs
       - run: node tools/test_editor.cjs target/release/nexa
       - name: Package and test installation
         shell: bash
@@ -94,11 +118,36 @@ jobs:
           python -m zipfile -e "$archive" unpack
           python unpack/tools/install.py --prefix local
           local/bin/nexa doctor
+          local/bin/nexac examples/direct-dynamic.nx -o smoke.exe
+          ./smoke.exe > smoke.txt
+          grep -qx 'true' smoke.txt
           python tools/check_candidate.py local/bin/nexa${{ runner.os == 'Windows' && '.exe' || '' }} unpack
           local/bin/nexa test unpack/examples/unit.nx --strict
           if [ "${{ matrix.platform }}" = linux-x64 ]; then
             cp nexa-language.vsix* dist/
           fi
+      - name: Build, verify, install and uninstall Windows MSI
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $base = "dist/nexa-$env:GITHUB_REF_NAME-windows-x64"
+          ./packaging/windows/build.ps1 -Alpha028 -Archive "$base.zip" -Output "$base.msi"
+          python packaging/windows/verify.py "$base.msi" "$base.zip"
+          if ($LASTEXITCODE) { throw 'MSI verification failed' }
+          $msi = (Resolve-Path "$base.msi").Path
+          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha028\bin'
+          $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /L*v install.log").ExitCode
+          if ($rc -ne 0) { throw "Installation failed $rc" }
+          try {
+            & "$bin\nexa.exe" doctor
+            if ($LASTEXITCODE) { throw 'MSI doctor failed' }
+            & "$bin\nexac.exe" examples/objects.nx -o installed-demo.exe
+            if ($LASTEXITCODE) { throw 'MSI compilation failed' }
+            if (((& .\installed-demo.exe) -join ',') -ne '50,42,84') { throw 'Unexpected output' }
+          } finally {
+            $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/x `"$msi`" /qn /norestart").ExitCode
+            if ($rc -ne 0 -or (Test-Path "$bin\nexac.exe") -or (Test-Path "$bin\nexa.exe")) { throw 'MSI uninstall failed' }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: nexa-${{ matrix.platform }}
@@ -125,4 +174,4 @@ jobs:
           sha256sum -c *.sha256
           cp ../tools/get_nexa.py .
           sha256sum get_nexa.py > get_nexa.py.sha256
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes *.zip *.vsix get_nexa.py *.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes *.zip *.msi *.vsix get_nexa.py *.sha256

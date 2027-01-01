@@ -289,6 +289,19 @@ release_object:
     cmp byte ptr [rdi-40],5
     jne free_header
     mov rax,[rdi]
+    lea rcx,[rdi+24]
+    cmp rax,rcx
+    jne free_table
+    ; Recycle bounded, detached small maps. Do not trace cached blocks.
+    cmp qword ptr [r12+88],512
+    jae free_header
+    mov rax,[r12+80]
+    mov [rdi-16],rax
+    mov [r12+80],rdi
+    inc qword ptr [r12+88]
+    inc qword ptr [r12+64]
+    jmp sweep_next
+free_table:
     mov rcx,[rdi+16]
     shl rcx,5
     call raw_free
@@ -516,15 +529,34 @@ entrypoint nx_append
     jmp push_value
 
 entrypoint nx_map
-    mov ecx,8
+    ; Store the first eight buckets with the object. Larger tables are
+    ; separately owned. Only the object allocation is freed before growth.
     mov edx,5
+    mov rax,[r12+80]
+    test rax,rax
+    jz new_map
+    mov rcx,[rax-16]
+    mov [r12+80],rcx
+    dec qword ptr [r12+88]
+    mov r8,rax
+    ; A recycled block has no live children. Reset its metadata and buckets.
+    lea rdi,[rax-8]
+    mov ecx,36
+    xor eax,eax
+    rep stosq
+    mov rax,r8
+    mov rcx,[r12]
+    mov [rax-16],rcx
+    mov [r12],rax
+    add qword ptr [r12+32],328
+    jmp init_map
+new_map:
+    mov ecx,264
     call allocate
-    mov r9,rax
-    mov qword ptr [r9+16],8
-    mov ecx,256
-    call raw_alloc
-    mov [r9],rax
-    mov rax,r9
+init_map:
+    mov qword ptr [rax+16],8
+    lea rcx,[rax+24]
+    mov [rax],rcx
     jmp push_value
 
 ; FNV-1a over UTF-8 key bytes. Tables have power-of-two capacity.
@@ -665,6 +697,9 @@ rehash_next:
     jb rehash
     pop rcx
     pop rax
+    lea rdx,[r9+24]
+    cmp rax,rdx
+    je set_pair
     call raw_free
 set_pair:
     lea r8,[r15-32]

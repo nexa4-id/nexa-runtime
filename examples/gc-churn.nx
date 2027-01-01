@@ -1,0 +1,14 @@
+fn main(){
+    let root=map();
+    let first=std.gc.collect();
+    let i=0;
+    while(i<100000){
+        let node=map();
+        node=std.map.link(node,"self",node);
+        node=std.map.link(node,"index",i);
+        if(i==42){root=std.map.link(root,"saved",node);}
+        i=i+1;
+    }
+    let last=std.gc.collect();
+    print(get(get(get(root,"saved"),"self"),"index"));
+}

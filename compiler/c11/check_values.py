@@ -13,6 +13,20 @@ cases = [
     ("native-values", None, ["Nexa ell","3","true","4"]),
     ("direct-heap", None, ["42","2","4","1.5","0.875","hello Nexa","bcd","true","2","42","7","true"]),
     ("direct-dynamic", None, ["900","900","850","4097","9","🌍 東京","Néxa 🌍 東京","true"]),
+    ("gc-churn",None,["42"]),
+    ("recycled-table", """let root=map();
+        let i=0;
+        while(i<120){
+            let m=map();
+            if(len(m)!=0){return 1;}
+            let j=0;
+            while(j<20){m=std.map.link(m,str(j),j);j=j+1;}
+            m=std.map.link(m,"self",m);
+            root=std.map.link(root,"m",m);
+            let count=std.gc.collect();
+            i=i+1;
+        }
+        print(get(get(get(root,"m"),"self"),"17"));""",["17"]),
     ("objects",None,["50","42","84"]),
     ("unicode",'let t="π𐍈";print(len(t));print(len(std.text.utf8(t)));print(std.text.slice(t,1,2));',["2","6","𐍈"]),
     ("text", r'print(len(""));print("a b"=="a b");print("a"<"ab");print("z"<"y");print("a\\tb");',

@@ -90,7 +90,7 @@ def system(key):
         offset(20,31,4096)
         offset(21,20,256)
         move(23,21)
-        for k in range(0,80,8):mem("[r12+"+str(k)+"]",31,0)
+        for k in range(0,96,8):mem("[r12+"+str(k)+"]",31,0)
         branch("user_code")
     elif key=="exit":
         move(0,14);syscall(93,1);put(0xd4200000)

@@ -41,10 +41,17 @@ jobs:
         run: python compiler/c11/check.py
       - name: Exercise direct mixed values and garbage collection
         run: python compiler/c11/check_values.py
-      - name: Verify direct self-hosting on this runner
-        run: python compiler/selfhost.py bootstrap --seed target/c11/nexac${{ runner.os == 'Windows' && '.exe' || '' }}
-      - name: Rebuild from the native stages alone
-        run: python compiler/selfhost.py bootstrap
+      - name: Bootstrap native Core on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./compiler/bootstrap.ps1 -Seed ./target/c11/nexac.exe
+          ./compiler/bootstrap.ps1
+      - name: Bootstrap native Core on Unix
+        if: runner.os != 'Windows'
+        run: |
+          sh compiler/bootstrap.sh --seed target/c11/nexac
+          sh compiler/bootstrap.sh
       - uses: actions/upload-artifact@v4
         with:
           name: nexac-core-${{ matrix.target }}
@@ -53,6 +60,8 @@ jobs:
             target/c11/nexac.exe
             compiler/c11/runtime.h
             compiler/selfhost.py
+            compiler/bootstrap.*
+            examples/gc-churn.nx
             compiler/frontend.nx
             compiler/machine.nx
             target/selfhost/frontend*

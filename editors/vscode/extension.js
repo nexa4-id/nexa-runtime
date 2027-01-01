@@ -7,6 +7,24 @@ async function activate(context) {
     const diagnostics = vscode.languages.createDiagnosticCollection('nexa');
     const output = vscode.window.createOutputChannel('Nexa');
     context.subscriptions.push(diagnostics,output);
+    async function buildNative() {
+        if (!vscode.workspace.isTrusted) return;
+        const file = vscode.window.activeTextEditor?.document;
+        if (!file || file.languageId !== 'nexa' || file.uri.scheme !== 'file')
+            return vscode.window.showWarningMessage('Open a local .nx file first.');
+        if (file.isDirty && !await file.save()) return;
+        const suffix = process.platform === 'win32' ? '.exe' : '';
+        const target = await vscode.window.showSaveDialog({
+            title: 'Choose a new executable path',
+            defaultUri: vscode.Uri.file(file.fileName.replace(/\.nx$/i, '') + suffix)
+        });
+        if (!target || target.scheme !== 'file') return;
+        const exe = vscode.workspace.getConfiguration('nexa').get('executable');
+        const args = ['build', file.fileName, '--direct', '--output', target.fsPath];
+        const task = new vscode.Task({type:'nexa',mode:'build'},vscode.TaskScope.Workspace,
+            'Build Native Executable','Nexa',new vscode.ProcessExecution(exe,args));
+        await vscode.tasks.executeTask(task);
+    }
     async function runActive(debug) {
         const file=vscode.window.activeTextEditor?.document;
         if (!file || file.languageId!=='nexa' || file.uri.scheme!=='file')
@@ -25,6 +43,7 @@ async function activate(context) {
         await vscode.tasks.executeTask(task);
     }
     context.subscriptions.push(
+        vscode.commands.registerCommand('nexa.buildNative', buildNative),
         vscode.commands.registerCommand('nexa.debugFile',()=>runActive(true)),
         vscode.commands.registerCommand('nexa.devFile',()=>runActive(false))
     );

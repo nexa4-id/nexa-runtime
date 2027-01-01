@@ -3,7 +3,7 @@
   "displayName": "Nexa Language",
   "icon": "icon.png",
   "description": "Syntax highlighting, diagnostics, completions and formatting for Nexa.",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "publisher": "nexa4-id",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/nexa4-id/nexa-runtime.git", "directory": "editors/vscode"},
@@ -27,6 +27,7 @@
   "contributes": {
     "breakpoints": [{"language":"nexa"}],
     "commands": [
+      {"command":"nexa.buildNative","title":"Nexa: Build Native Executable","enablement":"editorLangId == nexa && isWorkspaceTrusted"},
       {"command":"nexa.debugFile","title":"Nexa: Debug File in Terminal","enablement":"editorLangId == nexa"},
       {"command":"nexa.devFile","title":"Nexa: Watch File","enablement":"editorLangId == nexa"}
     ],
@@ -57,7 +58,7 @@
           "type": "string",
           "default": "nexa",
           "scope": "application",
-          "description": "Absolute path to Nexa 0.18 or newer, or nexa on PATH. Reload the window after changes."
+          "description": "Absolute path to Nexa, or nexa on PATH. Native Core builds require Nexa 0.28 or newer. Reload the window after changes."
         }
       }
     }

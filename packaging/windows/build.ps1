@@ -1,19 +1,36 @@
 param(
     [Parameter(Mandatory=$true)][string]$Archive,
-    [Parameter(Mandatory=$true)][string]$Output
+    [Parameter(Mandatory=$true)][string]$Output,
+    [switch]$Alpha028
 )
 $ErrorActionPreference = 'Stop'
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
 $Output = [IO.Path]::GetFullPath($Output)
 if ((Test-Path -LiteralPath $Output) -or $Output -notlike '*.msi') { throw 'Choose a fresh .msi path' }
 $expected = '3001e21b4ff90dbe7381be750573565be8d8401cb00108975d11ded726b7730a'
+$payload = @('nexa.exe','LICENSE')
+$version = '0.24'
+$folder = 'alpha024'
+$product = '{48F13227-0396-44B5-B74D-65DFA266C213}'
+$component = '{0145C9DC-2856-4686-9D7C-CCC7A953B259}'
+if ($Alpha028) {
+    $leaf = Split-Path $Archive -Leaf
+    $parts = (Get-Content -Raw -LiteralPath "$Archive.sha256").Trim() -split '\s+'
+    if ($leaf -ne 'nexa-v0.28.0-alpha.1-windows-x64.zip' -or $parts.Count -ne 2 -or $parts[1] -ne $leaf) { throw 'Unexpected 0.28 archive' }
+    $expected = $parts[0]
+    $payload += 'nexac.exe'
+    $version = '0.28'
+    $folder = 'alpha028'
+    $product = '{14F7CDE9-28B7-42C0-ACEB-40D8E4981028}'
+    $component = '{AB43C7A4-911F-46D3-AB63-086188E809C2}'
+}
 if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected Windows ZIP checksum' }
 $work = Join-Path (Split-Path $Output) ("msi-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
 try {
-    foreach ($name in 'nexa.exe','LICENSE') {
+    foreach ($name in $payload) {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry($name), (Join-Path $work $name))
     }
 } finally { $zip.Dispose() }
@@ -30,6 +47,7 @@ try {
 nexa.exe NexaExe
 LICENSE NexaLicense
 '@ | Set-Content -Path runtime.ddf -Encoding Ascii
+    if ($Alpha028) { Add-Content -Path runtime.ddf -Encoding Ascii -Value "nexac.exe NexaCompiler" }
     & makecab.exe /F runtime.ddf
     if ($LASTEXITCODE) { throw 'Cabinet build failed' }
     $installer = New-Object -ComObject WindowsInstaller.Installer
@@ -40,23 +58,23 @@ LICENSE NexaLicense
         $db.Import($work,"$Name.idt")
     }
     Import-NexaTable Property 'Property|Value' 's72|l0' Property @(
-        'ProductCode|{48F13227-0396-44B5-B74D-65DFA266C213}',
+        "ProductCode|$product",
         'UpgradeCode|{F58BD417-A5F4-4825-9334-D095A9D951F0}',
-        'ProductLanguage|1033','ProductVersion|0.24.1','Manufacturer|nexa4-id',
-        'ProductName|Nexa Runtime 0.24 Public Alpha 1 (x64)',
+        'ProductLanguage|1033',"ProductVersion|$version.1",'Manufacturer|nexa4-id',
+        "ProductName|Nexa Runtime $version Public Alpha 1 (x64)",
         'ARPNOMODIFY|1','ARPURLINFOABOUT|https://github.com/nexa4-id/nexa-runtime',
         'INSTALLLEVEL|1'
     )
     Import-NexaTable Directory 'Directory|Directory_Parent|DefaultDir' 's72|S72|l255' Directory @(
         'TARGETDIR||SourceDir','LocalAppDataFolder|TARGETDIR|.',
-        'NexaFolder|LocalAppDataFolder|Nexa','AlphaFolder|NexaFolder|alpha024',
+        'NexaFolder|LocalAppDataFolder|Nexa',"AlphaFolder|NexaFolder|$folder",
         'BinFolder|AlphaFolder|bin'
     )
     Import-NexaTable Component 'Component|ComponentId|Directory_|Attributes|Condition|KeyPath' 's72|S38|s72|i2|S255|S72' Component @(
-        'Runtime|{0145C9DC-2856-4686-9D7C-CCC7A953B259}|BinFolder|260||Installed'
+        "Runtime|$component|BinFolder|260||Installed"
     )
     Import-NexaTable Registry 'Registry|Root|Key|Name|Value|Component_' 's72|i2|l255|L255|L0|s72' Registry @(
-        'Installed|1|Software\nexa4-id\Nexa\Alpha024|Version|0.24.0-alpha.1|Runtime'
+        "Installed|1|Software\nexa4-id\Nexa\$folder|Version|$version.0-alpha.1|Runtime"
     )
     Import-NexaTable Environment 'Environment|Name|Value|Component_' 's72|l255|L255|s72' Environment @(
         'UserPath|=-PATH|[~];[BinFolder]|Runtime'
@@ -65,11 +83,13 @@ LICENSE NexaLicense
         'Nexa||Nexa|Runtime and license|1|1|BinFolder|0'
     )
     Import-NexaTable FeatureComponents 'Feature_|Component_' 's38|s72' 'Feature_|Component_' @('Nexa|Runtime')
-    Import-NexaTable File 'File|Component_|FileName|FileSize|Version|Language|Attributes|Sequence' 's72|s72|l255|i4|S72|S20|I2|i2' File @(
+    $files = @(
         "NexaExe|Runtime|nexa.exe|$((Get-Item nexa.exe).Length)|||512|1",
         "NexaLicense|Runtime|LICENSE|$((Get-Item LICENSE).Length)|||512|2"
     )
-    Import-NexaTable Media 'DiskId|LastSequence|DiskPrompt|Cabinet|VolumeLabel|Source' 'i2|i4|L64|S255|S32|S72' DiskId @('1|2||#runtime.cab||')
+    if ($Alpha028) { $files += "NexaCompiler|Runtime|nexac.exe|$((Get-Item nexac.exe).Length)|||512|3" }
+    Import-NexaTable File 'File|Component_|FileName|FileSize|Version|Language|Attributes|Sequence' 's72|s72|l255|i4|S72|S20|I2|i2' File $files
+    Import-NexaTable Media 'DiskId|LastSequence|DiskPrompt|Cabinet|VolumeLabel|Source' 'i2|i4|L64|S255|S32|S72' DiskId @("1|$($files.Count)||#runtime.cab||")
     Import-NexaTable LaunchCondition 'Condition|Description' 's255|l255' Condition @(
         'VersionNT64|Requires 64-bit Windows.'
     )
@@ -92,7 +112,7 @@ LICENSE NexaLicense
     $view.Close()
     $summary = $db.SummaryInformation(12)
     $summary.Property(2) = 'Installation Database'
-    $summary.Property(3) = 'Nexa Runtime 0.24 Public Alpha 1'
+    $summary.Property(3) = "Nexa Runtime $version Public Alpha 1"
     $summary.Property(4) = 'nexa4-id'
     $summary.Property(7) = 'x64;1033'
     $summary.Property(9) = [guid]::NewGuid().ToString('B').ToUpperInvariant()
@@ -104,6 +124,6 @@ LICENSE NexaLicense
     foreach ($obj in @($summary,$view,$record,$db)) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($obj) }
     [IO.File]::Copy((Join-Path $work 'runtime.msi'),$Output,$false)
     $hash = (Get-FileHash -LiteralPath $Output -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $(Split-Path $Output -Leaf)" | Set-Content -LiteralPath "$Output.sha256" -Encoding Ascii
+    [IO.File]::WriteAllText("$Output.sha256","$hash  $(Split-Path $Output -Leaf)`n",[Text.Encoding]::ASCII)
     Write-Output $Output
 } finally { Pop-Location }

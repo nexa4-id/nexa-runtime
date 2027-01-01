@@ -2,14 +2,14 @@
 
 Windows AMD64, 10 million integer updates, result 535401.
 Eleven fresh processes per entry after two discarded warmups, rotated order. Includes startup and output. Build time excluded.
-Nexa uses --direct with checked arithmetic. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.
+Nexa uses standalone nexac with checked arithmetic. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.
 
 | Engine | Median ms | Min ms | Max ms |
 |---|---:|---:|---:|
-| Nexa | 51.102 | 47.055 | 56.974 |
-| Baseline | 123.091 | 106.723 | 141.211 |
-| Rust | 40.096 | 38.374 | 45.487 |
-| C++ | 55.395 | 49.197 | 57.963 |
+| Nexa | 22.845 | 22.587 | 26.693 |
+| Baseline | 74.408 | 72.085 | 75.570 |
+| Rust | 19.845 | 19.532 | 20.671 |
+| C++ | 34.052 | 32.768 | 35.322 |
 
 - Baseline: Nexa 0.27.0-alpha.1 on windows-x86_64
 - Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
@@ -22,7 +22,7 @@ Eleven separate runs per executable. Windows uses peak working set. Linux uses G
 
 | Engine | Median KiB | Executable bytes |
 |---|---:|---:|
-| Nexa | 3008 | 1536 |
-| Baseline | 3008 | 2048 |
-| Rust | 4084 | 131072 |
-| C++ | 3692 | 141824 |
+| Nexa | 3248 | 1536 |
+| Baseline | 3248 | 2048 |
+| Rust | 4324 | 131072 |
+| C++ | 3932 | 141824 |

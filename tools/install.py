@@ -11,18 +11,21 @@ default = (Path(os.environ["LOCALAPPDATA"]) / "Nexa"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--prefix", type=Path, default=default)
 dest = parser.parse_args().prefix.expanduser().absolute() / "bin" / name
-if not source.is_file():
-    parser.error("Extract the release archive before installing.")
+compiler = source.with_name("nexac" + source.suffix)
+if not source.is_file() or not compiler.is_file():
+    parser.error("Extract both nexa and nexac from the release archive.")
 dest.parent.mkdir(parents=True, exist_ok=True)
+created = []
 try:
-    output = dest.open("xb")
-except FileExistsError:
-    parser.error(f"{dest} already exists. Choose a different --prefix.")
-try:
-    with output, source.open("rb") as binary:
-        shutil.copyfileobj(binary, output)
-    dest.chmod(0o755)
+    for file in (source, compiler):
+        target = dest.with_name(file.name)
+        with target.open("xb") as output:
+            created.append(target)
+            with file.open("rb") as binary:
+                shutil.copyfileobj(binary, output)
+        target.chmod(0o755)
 except BaseException:
-    dest.unlink(missing_ok=True)
+    for file in created:
+        file.unlink(missing_ok=True)
     raise
-print(f"Installed {dest}\nAdd {dest.parent} to PATH to use nexa.")
+print(f"Installed nexa and nexac in {dest.parent}. Add it to PATH.")
