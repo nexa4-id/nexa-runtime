@@ -17,11 +17,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: Match the tag and target
@@ -50,6 +50,14 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: cargo test --release --locked --all-targets
       - run: cargo build --release --locked --bins
+      - name: Verify Ubuntu ARM64 runner and Nexa executable
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          uname -m
+          test "$(uname -m)" = aarch64
+          LC_ALL=C readelf -h target/release/nexa | grep -E 'Machine: +AArch64$'
+      - run: python tools/reference.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }} --check
+      - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: Verify the generated AArch64 runtime
@@ -105,7 +113,6 @@ jobs:
       - run: node tools/test_play.cjs
       - run: node tools/test_learn.cjs
       - run: python tools/test_accelerate.py
-      - run: python tools/test_catalog.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: node --check editors/vscode/extension.js
       - run: node tools/test_native_command.cjs
       - run: node tools/test_editor.cjs target/release/nexa
@@ -159,7 +166,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4

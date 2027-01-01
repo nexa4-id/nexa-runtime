@@ -16,7 +16,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -26,6 +26,17 @@ jobs:
       - run: cargo test --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --release
+      - name: Verify Ubuntu ARM64 runner and Nexa executable
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          uname -m
+          test "$(uname -m)" = aarch64
+          LC_ALL=C readelf -h target/release/nexa | grep -E 'Machine: +AArch64$'
+      - name: Verify Linux catalog and builtin signatures
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/reference.py target/release/nexa --check
+          python3 tools/test_catalog.py target/release/nexa
       - run: cargo run --locked --release -- core --bootstrap
       - if: runner.os == 'macOS'
         run: |
@@ -37,10 +48,8 @@ jobs:
           node --check editors/vscode/extension.js
           node tools/test_editor.cjs target/release/nexa
           python3 tools/test_develop.py target/release/nexa
-          python3 tools/reference.py target/release/nexa --check
           python3 tools/test_cluster.py target/release/nexa
           python3 tools/test_accelerate.py
-          python3 tools/test_catalog.py target/release/nexa
           cargo test --locked --release --all-targets
       - if: matrix.os == 'ubuntu-latest'
         run: |
@@ -82,13 +91,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
           cache: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: cargo build --release --locked
@@ -115,7 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-linux-gnu
