@@ -4,6 +4,8 @@ Current stage — development after 0.32 Public Alpha. This checklist is a propo
 
 ## Evidence available
 
+- [Burst and recovery measurements](measurements/burst-033.md) with HTTP admission limits and a four-VM configuration. Long-running saturation remains open.
+
 - [Windows comparison](measurements/http-033.md) with paired inputs for two Nexa builds and three reference servers.
 - [Reproduction instructions](../benchmarks/http/README.md) and [four-platform workflow](../.github/workflows/service-evidence.yml). Inspect the samples and metadata artifacts for each platform.
 - [Prepared program tests](../tests/prepared_program.rs) cover shared bytecode, concurrent request isolation, worker input, numeric limits and recovery after errors.

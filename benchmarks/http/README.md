@@ -24,3 +24,15 @@ The driver starts four local servers on ephemeral ports. Nexa runs four VM insta
 The harness checks whole JSON values, treating integral floats as equivalent to integers. No HTTP or output errors are dropped. Samples include SHA-256 digests, position in the rotation and nanosecond timings. Per-run summaries include median latency, nearest-rank p95 and requests per second. Peak memory is the lifetime high-water mark on Windows and Linux. Unsupported systems report no memory measurement. Generated reports are for trusted local fixtures only. The servers do not implement production input hardening.
 
 The three-seed report uses the median of per-run medians. It is a descriptive comparison of complete implementations. The shared Python client, host load, native libraries, serialization and runtime configurations affect results. Confirm small differences on other machines before making claims. Correctness gates fail CI. Speed differences remain visible for review without a noisy absolute timing gate.
+
+## Bursts on persistent connections
+
+Build the release binary above. Start a fresh server per measurement using the Python driver. It launches the Node load generator automatically. On Unix allow enough open file descriptors for the requested connections in both processes.
+
+```sh
+python benchmarks/http/test_admission.py target/release/nexa
+python benchmarks/http/burst.py target/release/nexa --clients 4096 --rounds 5 --mode echo --out target/echo4096
+python benchmarks/http/burst.py target/release/nexa --clients 4096 --rounds 5 --mode forecast --out target/forecast4096
+```
+
+Use a new output directory for each run. The driver verifies successful response contents, connection reuse, recovery of the VM pool and zero unexpected 503s. Only use --baseline with older executables that lack /health/load. That mode records 503s without failing. See [server limits and measurements](../../docs/measurements/burst-033.md).

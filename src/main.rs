@@ -53,7 +53,7 @@ nexa bench [FILE] [--workers N] [--input JSON_FILE] [--jit]
 nexa repl | doctor | lsp
 nexa jit FILE [--workers N] [--input JSON_FILE] [--stats] [--bench] [--simd | --no-simd] [--cache-dir DIR] (Windows x64, Linux x64/ARM64)
 nexa bundle FILE --output NEW_FILE
-nexa serve FILE [--workers N] [--port PORT] [--instances N]
+nexa serve FILE [--workers N] [--port PORT] [--instances N] [--queue N] [--queue-timeout-ms N] [--queue-mib N] [--connections N]
 nexa std
 nexa new DIRECTORY [--template NAME] | nexa new --list
 nexa learn [NAME] | nexa learn start DIRECTORY | nexa learn lesson NUMBER
@@ -224,6 +224,7 @@ nexa tree | list | verify | update | remove NAME"
     let mut input = None;
     let mut output = None;
     let mut instances = 1;
+    let mut limits = server::Limits::default();
     let mut port = 8080u16;
     while let Some(flag) = args.next() {
         if command == "run" && matches!(flag.as_str(), "--memory" | "--check-leaks") {
@@ -291,6 +292,22 @@ nexa tree | list | verify | update | remove NAME"
             ("--cache-dir", "jit") => cache = Some(std::path::PathBuf::from(value)),
             ("--input", "run" | "jit" | "bench") => input = Some(value),
             ("--output", "run" | "bundle" | "build") => output = Some(value),
+            ("--queue", "serve") => match value.parse() {
+                Ok(v @ 0..=65536) => limits.queue = v,
+                _ => return report(Err("queue must be 0..65536".into())),
+            },
+            ("--queue-timeout-ms", "serve") => match value.parse() {
+                Ok(v @ 1..=60000) => limits.wait_ms = v,
+                _ => return report(Err("queue timeout must be 1..60000 ms".into())),
+            },
+            ("--queue-mib", "serve") => match value.parse() {
+                Ok(v @ 1..=256) => limits.mib = v,
+                _ => return report(Err("queue budget must be 1..256 MiB".into())),
+            },
+            ("--connections", "serve") => match value.parse() {
+                Ok(v @ 1..=65536) => limits.connections = v,
+                _ => return report(Err("connections must be 1..65536".into())),
+            },
             ("--instances", "serve") => match value.parse() {
                 Ok(v @ 1..=32) => instances = v,
                 _ => {
@@ -389,7 +406,7 @@ nexa tree | list | verify | update | remove NAME"
                 }
                 src
             }
-            "serve" => return server::serve(code, n, port, instances),
+            "serve" => return server::serve(code, n, port, instances, limits),
             "jit" | "run" | "bench" => {
                 let data = match input {
                     Some(p) => fs::read_to_string(p).map_err(|e| e.to_string())?,

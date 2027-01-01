@@ -174,6 +174,7 @@ async fn step(
         return close(io, 1007).await;
     }
     let result = async {
+        let lease = pool.reserve(pool.budget(data.len() as u64)?).await?;
         let input: Value = serde_json::from_slice(&data).map_err(|_| StatusCode::BAD_REQUEST)?;
         let routed = if path.is_empty() {
             input
@@ -182,7 +183,7 @@ async fn step(
             request["body"] = input;
             request
         };
-        let lines = execute(pool.clone(), code.clone(), routed, !path.is_empty()).await?;
+        let lines = execute(lease, code.clone(), routed, !path.is_empty()).await?;
         if path.is_empty() {
             Ok::<_, StatusCode>((StatusCode::OK, Json(lines)))
         } else {

@@ -36,6 +36,19 @@ jobs:
           done
           python benchmarks/http/test_report.py target/evidence/3301
           python benchmarks/http/compare.py target/evidence/3301 target/evidence/3302 target/evidence/3303 | tee target/evidence/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise admission and persistent HTTP connections
+        shell: bash
+        run: |
+          exe=target/release/nexa
+          clients=128
+          if [ "$RUNNER_OS" = Windows ]; then exe="$exe.exe"; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            ulimit -n 8192
+            clients=2048
+          fi
+          python benchmarks/http/test_admission.py "$exe"
+          python benchmarks/http/burst.py "$exe" --mode echo --clients "$clients" --out target/evidence/burst-echo
+          python benchmarks/http/burst.py "$exe" --mode forecast --clients "$clients" --out target/evidence/burst-forecast
       - uses: actions/upload-artifact@v7
         if: always()
         with:
