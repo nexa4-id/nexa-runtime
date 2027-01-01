@@ -66,3 +66,42 @@ fn direct_images_match_host_and_handle_faults() {
         }
     }
 }
+
+#[test]
+fn mixed_values_trace_cycles_and_keep_live_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    for target in ["windows-x64", "linux-x64", "linux-arm64", "macos-arm64"] {
+        let out = dir.path().join(format!("{target}.exe"));
+        let build = Command::new(env!("CARGO_BIN_EXE_nexa"))
+            .args([
+                "build",
+                "examples/direct-heap.nx",
+                "--direct",
+                "--target",
+                target,
+                "--output",
+            ])
+            .arg(&out)
+            .output()
+            .unwrap();
+        if target.ends_with("arm64") {
+            assert!(!build.status.success());
+            assert!(String::from_utf8_lossy(&build.stderr).contains("mixed values require x64"));
+            assert!(!out.exists());
+            continue;
+        }
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        if std::env::consts::ARCH == "x86_64" && target.starts_with(std::env::consts::OS) {
+            let p = Command::new(out).output().unwrap();
+            assert!(p.status.success());
+            assert_eq!(
+                p.stdout,
+                b"42\n2\n4\n1.5\n0.875\nhello Nexa\nbcd\ntrue\n2\n42\n7\ntrue\n"
+            );
+        }
+    }
+}

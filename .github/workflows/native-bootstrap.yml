@@ -26,8 +26,17 @@ jobs:
           python-version: '3.12'
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
+      - name: Check x64 runtime bytes against assembly
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          ml64 /nologo /c /Fovalues.obj compiler\x64\values.asm || exit /b 1
+          python compiler/x64/embed.py values.obj || exit /b 1
+          git diff --exit-code -- compiler/machine.nx
       - name: Bootstrap Core with C11 and execute direct image
         run: python compiler/c11/check.py
+      - name: Exercise direct x64 values and garbage collection
+        run: python compiler/c11/check_values.py
       - uses: actions/upload-artifact@v4
         with:
           name: nexac-core-${{ matrix.target }}
@@ -38,6 +47,7 @@ jobs:
             docs/native-028.md
             examples/core-native.nx
             examples/native-values.nx
+            examples/direct-heap.nx
             LICENSE
           if-no-files-found: error
       - name: Rebuild and compare both compiler generations

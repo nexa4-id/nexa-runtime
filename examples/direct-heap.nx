@@ -1,0 +1,32 @@
+fn cycle(n) {
+    let first=put(map(),"n",n);
+    let second=put(map(),"prev",first);
+    first=std.map.link(first,"next",second);
+    return first;
+}
+fn main() {
+    let saved=cycle(42);
+    let a=[1.25,2.5];
+    let b=append(a,0.25);
+    let i=0;
+    while(i<3000) {
+        let temp=cycle(i);
+        i=i+1;
+    }
+    let swept=std.gc.collect();
+    print(get(get(get(saved,"next"),"prev"),"n"));
+    print(len(a));
+    print(std.array.sum(b));
+    print(std.math.sqrt(2.25));
+    print((get(b,0)+0.5)*2/4);
+    print("hello "+"Nexa");
+    print(std.text.slice("abcdef",1,4));
+    print(get(saved,"n")==42);
+    print(len(saved));
+    let copy=put(saved,"n",7);
+    print(get(saved,"n"));
+    print(get(copy,"n"));
+    copy=0;
+    saved=0;
+    print(std.gc.collect()>0);
+}
