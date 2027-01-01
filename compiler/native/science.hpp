@@ -94,7 +94,8 @@ V apply(const string& name,const Args& a){
         for(size_t i=0;i<rows;++i)for(size_t j=0;j<cols;++j)result[j][i]=m[i][j];
         return as_value(result);
     }
-    if((name=="std.tensor.matmul"&&a.size()==2)||(name=="std.ai.dense"&&a.size()==3)){
+    const bool relu=name=="std.tensor.dense_relu";
+    if((name=="std.tensor.matmul"&&a.size()==2)||((name=="std.ai.dense"||relu)&&a.size()==3)){
         auto w=matrix_of(a[1]);size_t count=w[0].size();
         if(cols!=w.size()||rows>limit/count||rows*count>64*limit/cols)throw Failure("matrix size mismatch");
         Vec bias=a.size()==3?vector_of(a[2]):Vec(count);
@@ -103,7 +104,12 @@ V apply(const string& name,const Args& a){
         for(size_t i=0;i<rows;++i){
             for(size_t k=0;k<cols;++k)
                 for(size_t j=0;j<count;++j)result[i][j]+=m[i][k]*w[k][j];
-            for(size_t j=0;j<count;++j)result[i][j]+=bias[j];
+            for(size_t j=0;j<count;++j){
+                double value=result[i][j]+bias[j];
+                // Reject overflow before ReLU could hide a negative infinity.
+                if(!std::isfinite(value))throw Failure("non-finite tensor result");
+                result[i][j]=relu?std::max(0.0,value):value;
+            }
         }
         return as_value(result);
     }
