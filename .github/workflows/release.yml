@@ -95,17 +95,8 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - if: matrix.platform == 'linux-x64'
-        run: python benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/benchmark-029
         if: matrix.platform == 'linux-x64'
-        with:
-          name: native-benchmark-028
-          path: |
-            target/native-028/samples.csv
-            target/native-028/report.md
-            target/native-028/memory.csv
-          if-no-files-found: error
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python tools/test_24.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -126,6 +117,7 @@ jobs:
           python -m zipfile -e "$archive" unpack
           python unpack/tools/install.py --prefix local
           local/bin/nexa doctor
+          test "$(local/bin/nexac --version | tr -d '\r')" = "nexac ${GITHUB_REF_NAME#v}"
           local/bin/nexac examples/direct-dynamic.nx -o smoke.exe
           ./smoke.exe > smoke.txt
           grep -qx 'true' smoke.txt
@@ -141,11 +133,11 @@ jobs:
         shell: powershell
         run: |
           $base = "dist/nexa-$env:GITHUB_REF_NAME-windows-x64"
-          ./packaging/windows/build.ps1 -Alpha028 -Archive "$base.zip" -Output "$base.msi"
+          ./packaging/windows/build.ps1 -Alpha029 -Archive "$base.zip" -Output "$base.msi"
           python packaging/windows/verify.py "$base.msi" "$base.zip"
           if ($LASTEXITCODE) { throw 'MSI verification failed' }
           $msi = (Resolve-Path "$base.msi").Path
-          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha028\bin'
+          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha029\bin'
           $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /L*v install.log").ExitCode
           if ($rc -ne 0) { throw "Installation failed $rc" }
           try {

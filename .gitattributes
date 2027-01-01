@@ -1,0 +1,2 @@
+# Keep Core sources within the bootstrap byte limit on Windows.
+compiler/machine.nx text eol=lf
