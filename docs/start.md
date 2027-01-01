@@ -6,6 +6,12 @@ This alpha is for experiments. Run trusted programs only. Windows x64, Linux
 x64 and ARM64, and Apple Silicon macOS are the release targets. Availability
 depends on the assets listed under [Releases](https://github.com/nexa4-id/nexa-runtime/releases).
 
+## Version 0.29
+
+After installation, run `nexa doctor` and `nexac --version`. Both should report
+`0.29.0-alpha.1`. If Windows selects an older release, check
+`%LOCALAPPDATA%\Nexa\alpha029\bin`. Read the [results and limitations](release-0.29.md).
+
 ## Install and verify
 
 Save get_nexa.py from the release. Compare its digest with get_nexa.py.sha256
