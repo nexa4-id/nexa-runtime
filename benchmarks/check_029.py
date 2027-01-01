@@ -1,11 +1,15 @@
-"""Summarize the native comparison without treating noisy timing as a CI failure."""
+"""Validate benchmark samples and optionally enforce the Linux x64 release target."""
+import argparse
 import csv
 import math
 from pathlib import Path
 from statistics import median
-import sys
 
-root = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("root", type=Path)
+parser.add_argument("--linux-release", action="store_true")
+args = parser.parse_args()
+root = args.root
 
 
 def samples(file, column):
@@ -29,6 +33,18 @@ times = samples("samples.csv", "ms")
 memory = samples("memory.csv", "peak_kib")
 if times.keys() != memory.keys():
     raise ValueError("Timing and memory engines differ")
-print("Median below 20 ms:", times["Nexa"] < 20)
+if args.linux_release:
+    if times.keys() != {"Nexa", "Baseline", "Rust", "Cpp", "Go"}:
+        raise SystemExit("Expected Nexa, 0.28 baseline, Rust, C++ and Go")
+    report = (root / "report.md").read_text(encoding="utf8").splitlines()
+    if "Linux x86_64, 10 million integer updates, result 535401." not in report:
+        raise SystemExit("Expected the Linux x86_64 workload")
+    if not any(line.startswith("Nexa uses standalone nexac with checked arithmetic.") for line in report):
+        raise SystemExit("Expected standalone nexac with checked arithmetic")
+for name in times:
+    print(f"{name} median {times[name]:.6f} ms, peak {memory[name]:g} KiB")
 print(f"Median time change: {(times['Nexa']/times['Baseline']-1)*100:+.2f}%")
 print(f"Median peak memory change: {memory['Nexa']-memory['Baseline']:+g} KiB")
+if args.linux_release and times["Nexa"] >= 20:
+    raise SystemExit("Release blocked. Nexa median must be strictly below 20 ms.")
+print("Median below 20 ms:", times["Nexa"] < 20)
