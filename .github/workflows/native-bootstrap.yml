@@ -100,12 +100,24 @@ jobs:
           cache: false
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 compiler/c11/build.py bootstrap
-      - run: python3 benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
+      - run: python3 compiler/c11/check_integer.py target/c11/nexac
+      - name: Fetch the released 0.28 compiler sources
+        uses: actions/checkout@v6
+        with:
+          ref: 268c2f4094e1b69b57cc288e94d47eedc1538877
+          path: target/previous
+          persist-credentials: false
+      - run: python3 target/previous/compiler/c11/build.py bootstrap
+      - name: Compare native compilers on the same Linux x64 runner
+        run: >-
+          python3 benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
+          --baseline-nexac target/previous/target/c11/nexac --output-dir target/native-029
       - uses: actions/upload-artifact@v4
         with:
-          name: native-028-linux-x64
+          name: native-029-linux-x64
           path: |
-            target/native-028/report.md
-            target/native-028/samples.csv
-            target/native-028/memory.csv
+            target/native-029/report.md
+            target/native-029/samples.csv
+            target/native-029/memory.csv
           if-no-files-found: error
+      - run: python3 benchmarks/check_029.py target/native-029
