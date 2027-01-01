@@ -29,7 +29,7 @@ Install `nexa install inventory@1.0.0` against the updated registry and import `
 
 ### Performance
 
-The x64 backend combines checked affine updates and two equal guarded subtractions. The goal is under 12 ms on Linux x64 for the existing 10 million updates, result 535401. The release workflow reports the goal separately from the existing 20 ms regression limit. Compare against 0.30 on the same runner and inspect both timing and peak memory samples. The older website benchmark describes 0.29.
+The x64 backend uses immediate comparisons and checked in-place increments for register-resident loop counters. The goal is under 12 ms on Linux x64 for the existing 10 million updates, result 535401. The release workflow reports the goal separately from the existing 20 ms regression limit. Compare against 0.30 on the same runner and inspect both timing and peak memory samples. The older website benchmark describes 0.29.
 
 ## Indonesia
 

@@ -54,4 +54,9 @@ for m,c,k in [(3,1,1000003),(5,0,0),(9,2147483647,1073741823)]:
         branch=f"if(y>={k}){{y=y-{k};}}"
         expected=[y-k*((y>=k)+(y>=2*k))] if -(limit//m)<=x<=(limit-c)//m else None
         check(f"let x={x};let y=x*{m}+{c};"+branch*2+"print(y);",expected)
+for slot in range(4):
+    prefix="".join(f"let dummy{j}=0;" for j in range(slot))
+    for step in (1,127,128):
+        check(prefix+f"let x={limit};x=x+{step};print(x);",None)
+        check(prefix+f"let x=-1;x=x+{step};if(x<2147483647){{print(x);}}",[step-1])
 print(count, "checked integer cases passed")

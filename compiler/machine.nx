@@ -390,26 +390,6 @@ fn fused(ir,i,parts,pc,syms){
             b=join(join(b,[72,185]),q(bias));
             b=join(join(b,[72,1,193,72,186]),q(bias+(max-c)/m));
             b=rel(join(b,[72,57,209,15,135]),pc,address(syms,"fail"));
-            // Compute all three candidates independently from the checked product.
-            let out=std.convert.int(get(dst,1));
-            if(i+26<len(ir)){if(get(ir,i+5)=="load "+str(out)){
-              let limit=std.text.split(get(ir,i+6)," ");
-              if(get(limit,0)=="int"){if(get(ir,i+7)==">="){
-                if(get(ir,i+16)==get(ir,i+5)){if(get(ir,i+17)==get(ir,i+6)){
-                  if(get(ir,i+18)==">="){if(conditional_sub(ir,i+6)){if(conditional_sub(ir,i+17)){
-                    let k=std.convert.int(get(limit,1));
-                    if(k>=0){if(k<=1073741823){
-                      b=join(join(b,[72,141,4,sib,72,61]),d(k-c));
-                      b=join(join(b,[72,141,136]),d(c-k));
-                      b=join(join(b,[72,141,144]),d(c));
-                      b=join(join(b,[72,15,76,202,72,61]),d(k*2-c));
-                      b=join(join(b,[72,141,128]),d(c-k*2));
-                      return [join(join(b,[72,15,76,193]),write_slot(out)),27];
-                    }}
-                  }}}
-                }}
-              }}
-            }}
             b=join(join(b,[72,141,132,sib]),d(c));
             return [join(b,write_slot(std.convert.int(get(dst,1)))),5];
           }}
@@ -425,8 +405,25 @@ fn fused(ir,i,parts,pc,syms){
     if(get(after,0)!="whenfalse"){throw "comparison requires condition";}
     let cc=cmp_code(op)-16;
     if(cc/2*2==cc){cc=cc+1;}else{cc=cc-1;}
+    if(dest<3){if(get(rhs,0)=="int"){
+      let bound=std.convert.int(get(rhs,1));
+      if(bound>=0){if(bound<=2147483647){
+        let test=join([73,129,253+slot(dest)],d(bound));
+        return [rel(join(test,[15,cc]),pc,address(syms,get(after,1))),3];
+      }}
+    }}
     return [rel(join(b,[72,57,200,15,cc]),pc,address(syms,get(after,1))),3];
   }
+  if(dest<3){if(op=="+"){if(get(rhs,0)=="int"){
+    if(get(ir,i+2)=="store "+str(dest)){
+      let delta=std.convert.int(get(rhs,1));
+      if(delta>=0){if(delta<=127){
+        let step=[73,131,197+slot(dest),delta];
+        if(delta==1){step=[73,255,197+slot(dest)];}
+        return [rel(join(step,[15,128]),pc,address(syms,"fail")),3];
+      }}
+    }
+  }}}
   if(op=="+"){b=join(b,[72,1,200]);}
   if(op=="-"){b=join(b,[72,41,200]);}
   if(op=="*"){b=join(b,[72,15,175,193]);}
