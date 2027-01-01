@@ -25,6 +25,7 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("std.math.pow", 2),
     ("std.math.dot", 2),
     ("std.tensor.matmul", 2),
+    ("std.tensor.dense_relu", 3),
     ("std.tensor.transpose", 1),
     ("std.tensor.shape", 1),
     ("std.ai.softmax", 1),

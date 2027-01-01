@@ -50,6 +50,10 @@ static const char *host(void){
 }
 
 int main(int argc,char **argv){
+    if(argc==2 && !strcmp(argv[1],"--version")){
+        puts("nexac 0.30.0-alpha.1");
+        return 0;
+    }
     const char *target=host(), *output=NULL, *source=NULL;
     int c=0, explicit_target=0;
     for(int i=1;i<argc;i++){

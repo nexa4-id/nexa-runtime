@@ -37,8 +37,39 @@ impl Connection {
 /// Execute one trusted SQL statement with positional JSON scalar parameters.
 /// Rows are arrays so duplicate column names remain distinguishable.
 pub fn execute(path: &str, query: &str, params: &[Value]) -> Result<Value, String> {
+    execute_on(&open(path)?, query, params)
+}
+
+/// Apply a bounded batch of trusted DML using one SQLite transaction.
+pub fn batch(path: &str, query: &str, rows: &[Vec<Value>]) -> Result<Value, String> {
+    if !(1..=10000).contains(&rows.len())
+        || !matches!(
+            query
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_ascii_uppercase()
+                .as_str(),
+            "INSERT" | "UPDATE" | "DELETE" | "REPLACE"
+        )
+    {
+        return Err("expected 1-10000 rows and a single write statement".into());
+    }
+    let db = open(path)?;
+    execute_on(&db, "PRAGMA foreign_keys=ON", &[])?;
+    execute_on(&db, "BEGIN IMMEDIATE", &[])?;
+    let mut changes = 0i64;
+    for params in rows {
+        // Dropping this private connection rolls back on any error.
+        let result = execute_on(&db, query, params)?;
+        changes += result["changes"].as_i64().ok_or("missing change count")?;
+    }
+    execute_on(&db, "COMMIT", &[])?;
+    Ok(json!({"statements":rows.len(),"changes":changes}))
+}
+
+fn open(path: &str) -> Result<Connection, String> {
     let path = CString::new(path).map_err(|_| "invalid database path")?;
-    let query = CString::new(query).map_err(|_| "invalid SQL")?;
     let mut raw = ptr::null_mut();
     // SAFETY: input strings are NUL terminated and out pointers are valid.
     // All SQLite handles are thread-local here. The statement is dropped
@@ -59,6 +90,14 @@ pub fn execute(path: &str, query: &str, params: &[Value]) -> Result<Value, Strin
         }
         sql::sqlite3_busy_timeout(db.0, 2000);
         sql::sqlite3_limit(db.0, sql::SQLITE_LIMIT_LENGTH, 8 * 1024 * 1024);
+        Ok(db)
+    }
+}
+
+fn execute_on(db: &Connection, query: &str, params: &[Value]) -> Result<Value, String> {
+    let query = CString::new(query).map_err(|_| "invalid SQL")?;
+    // SAFETY: db and query outlive the statement and all results are copied.
+    unsafe {
         let mut st = ptr::null_mut();
         let mut tail = ptr::null();
         if sql::sqlite3_prepare_v2(db.0, query.as_ptr(), -1, &mut st, &mut tail) != sql::SQLITE_OK {

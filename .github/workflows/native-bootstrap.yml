@@ -53,7 +53,7 @@ jobs:
         run: |
           sh compiler/bootstrap.sh --seed target/c11/nexac
           sh compiler/bootstrap.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexac-core-${{ matrix.target }}
           path: |
@@ -82,7 +82,7 @@ jobs:
         run: python -c "import build; build.verify_machine(build.COMPILER, '${{ matrix.target }}')"
       - name: Translate examples and run native integration tests
         run: python compiler/native/test_native.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexac-${{ matrix.target }}
           path: |
@@ -100,12 +100,4 @@ jobs:
           cache: false
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 compiler/c11/build.py bootstrap
-      - run: python3 benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-028-linux-x64
-          path: |
-            target/native-028/report.md
-            target/native-028/samples.csv
-            target/native-028/memory.csv
-          if-no-files-found: error
+      - uses: ./.github/actions/benchmark-029

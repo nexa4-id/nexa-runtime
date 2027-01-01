@@ -31,11 +31,13 @@ impl Tasks {
         stack: &[Value],
         locals: &[Value],
     ) {
+        // Ignore suspended parents and older generations when tracing a nursery.
+        let start = if major { floor } else { young };
         let live: std::collections::HashSet<_> = stack
             .iter()
             .chain(locals)
             .filter_map(|v| match v {
-                Value::Task(id) => Some(*id),
+                Value::Task(id) if *id >= start && self.pending.contains_key(id) => Some(*id),
                 _ => None,
             })
             .collect();
@@ -43,9 +45,9 @@ impl Tasks {
         // Allocation IDs partition the nursery without moving handles. A
         // minor pass touches only recent IDs. Suspended parents retain their roots.
         let mut promoted = 0;
-        if major {
+        if major || self.next - young > self.pending.capacity() {
             self.pending.retain(|id, _| {
-                let keep = *id < floor || live.contains(id);
+                let keep = *id < start || live.contains(id);
                 if keep && *id >= young {
                     promoted += 1;
                 }
@@ -59,6 +61,12 @@ impl Tasks {
                     promoted += 1;
                 }
             }
+        }
+        if major
+            && self.pending.capacity() > 256
+            && self.pending.len() < self.pending.capacity() / 4
+        {
+            self.pending.shrink_to(self.pending.len().max(64));
         }
         if let Some(p) = &mut self.profile {
             if major {

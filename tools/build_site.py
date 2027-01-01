@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from pathlib import Path
 import shutil
+from benchmark_page import build_benchmark
 from get_nexa import TAG, BASE, TARGETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +69,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
     assert set(LABELS) == TARGETS
     # Keep the last published alpha available while the new release is a draft.
     tag = release["tagName"] if release else TAG
-    if release and (tag not in (TAG, "v0.27.0-alpha.1", "v0.26.0-alpha.1", "v0.25.0-alpha.1", "v0.24.0-alpha.1") or release["isDraft"]):
+    if release and (tag not in (TAG, "v0.29.0-alpha.1", "v0.28.0-alpha.1", "v0.27.0-alpha.1", "v0.26.0-alpha.1", "v0.25.0-alpha.1", "v0.24.0-alpha.1") or release["isDraft"]):
         raise ValueError("Expected a public release matching the installer")
     download = BASE.replace(TAG, tag)
     assets = {a["name"] for a in release["assets"]} if release else set()
@@ -85,6 +86,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
         platform = key.split("-", 1)[0]
         cards.append(f'<div data-platform="{platform}"><strong>{label}</strong><br>{links}</div>')
     out.mkdir(parents=True, exist_ok=False)
+    build_benchmark(out)
     build_starter(out / "nexa-starter.zip")
     for name in ("style.css", "play.js", "app.js", "academy.html", "academy.css", "course.js", "academy.js"):
         shutil.copyfile(ROOT / "site" / name, out / name)
@@ -105,7 +107,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
             html = html.replace("</head>", f'<meta name="google-site-verification" content="{verification}">\n</head>')
         html = html.replace("</head>", metadata(html, lang, base, tag) + "\n</head>")
         (out / filename).write_text(html, encoding="utf8")
-    urls = ("", "id.html", "academy.html", "catalog/", "catalog/learn.html", "catalog/reference.html")
+    urls = ("", "benchmark.html", "benchmark-id.html", "id.html", "academy.html", "catalog/", "catalog/learn.html", "catalog/reference.html")
     entries = "".join(f"<url><loc>{escape(base + path)}</loc></url>" for path in urls)
     (out / "sitemap.xml").write_text(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>', encoding="utf8")

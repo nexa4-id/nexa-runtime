@@ -144,6 +144,7 @@ for engine in ("postgres", "mysql"):
 print("Missing DSN or disabled ODBC rejected")
 if os.getenv("NEXA_TEST_ODBC")=="1":
     for db in ("postgres","mysql"):
+        assert json.loads(cli("db-check",db)) == {"engine":db,"ok":True}
         out=json.loads(cli("sql",db,"SELECT CAST(? AS CHAR(5)), NULL",'["hello"]'))
         assert out["rows"]==[["hello",None]],out
         cli("sql",db,"SELECT ?",success=False)

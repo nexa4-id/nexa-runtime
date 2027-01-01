@@ -449,6 +449,7 @@ fn builtins() {
     table=put(table,"std.math.pow",2);
     table=put(table,"std.math.dot",2);
     table=put(table,"std.tensor.matmul",2);
+    table=put(table,"std.tensor.dense_relu",3);
     table=put(table,"std.tensor.transpose",1);
     table=put(table,"std.tensor.shape",1);
     table=put(table,"std.ai.softmax",1);

@@ -77,5 +77,18 @@
         "description": "Return the sum of squared samples, or zero for an empty array."
       }
     ]
+  },
+  {
+    "name": "responses",
+    "version": "1.0.0",
+    "description": "JSON response helpers for Nexa REST handlers.",
+    "requires": {},
+    "source": "/// Encode an HTTP status and JSON body for a Nexa REST handler.\nfn json_response(status, body) {\n    let result = put(map(), \"status\", status);\n    return std.json.stringify(put(result, \"body\", body));\n}\n",
+    "api": [
+      {
+        "signature": "fn json_response(status, body)",
+        "description": "Encode an HTTP status and JSON body for a Nexa REST handler."
+      }
+    ]
   }
 ]
