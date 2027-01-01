@@ -14,8 +14,10 @@ import uuid
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("nexa", type=Path)
 parser.add_argument("--require-all", action="store_true")
+parser.add_argument("--baseline", type=Path, help="also compile the same workload with a previous Nexa CLI")
+parser.add_argument("--memory", action="store_true", help="also sample peak resident memory separately")
 options = parser.parse_args()
-root = Path("target/native-027")
+root = Path("target/native-028" if options.memory else "target/native-027")
 root.mkdir(exist_ok=True, parents=True)
 work = (root / uuid.uuid4().hex).resolve()
 work.mkdir()
@@ -71,6 +73,9 @@ def compile_one(name, args):
     commands[name] = work / (name + suffix)
 
 compile_one("Nexa", [options.nexa.resolve(), "build", "work.nx", "--direct", "--output", "Nexa"+suffix])
+if options.baseline:
+    compile_one("Baseline", [options.baseline.resolve(), "build", "work.nx", "--direct", "--output", "Baseline"+suffix])
+    versions.append("Baseline: " + subprocess.check_output([options.baseline.resolve(),"doctor"],text=True).splitlines()[0])
 compile_one("Rust", ["rustc", "-O", "work.rs", "-o", "Rust"+suffix])
 if os.name == "nt":
     compile_one("Cpp", ["cl", "/nologo", "/O2", "/MT", "work.cpp", "/Fe:Cpp.exe"])
@@ -104,7 +109,7 @@ with (root/"samples.csv").open("w",newline="") as file:
             if n>=2:
                 times[name].append(ms)
                 writer.writerow([n-1,name,ms,result])
-report=["# Native 0.27 process benchmark", "",
+report=["# Native process benchmark", "",
     f"{platform.system()} {platform.machine()}, 10 million integer updates, result {expected}.",
     "Eleven fresh processes per entry after two discarded warmups, rotated order. Includes startup and output. Build time excluded.",
     "Nexa uses --direct with checked arithmetic. Rust uses -O. C++ uses /O2 on Windows or -O3 on Linux. Go uses its standard release settings.",
@@ -113,6 +118,9 @@ for name, samples in times.items():
     report.append(f"| {name.replace('Cpp','C++')} | {statistics.median(samples):.3f} | {min(samples):.3f} | {max(samples):.3f} |")
 report.append("")
 report.extend("- "+v for v in versions)
+if options.memory:
+    from peak import measure
+    report.extend(measure(root, commands, expected))
 summary="\n".join(report)+"\n"
 print(summary)
 (root/"report.md").write_text(summary,encoding="utf8")

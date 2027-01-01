@@ -3,11 +3,11 @@ load 1
 load 0
 call len 1
 >=
-whenfalse alt114
+whenfalse alt121
 text ""
 return
 jump end114
-label alt114
+label alt121
 label end114
 load 0
 load 1
@@ -22,11 +22,11 @@ fn member 2
 load 1
 text ""
 ==
-whenfalse alt209
+whenfalse alt216
 false
 return
 jump end209
-label alt209
+label alt216
 label end209
 load 0
 load 1
@@ -59,19 +59,19 @@ store 2
 text " \t\r\n"
 load 2
 call member 2
-whenfalse alt481
+whenfalse alt492
 load 1
 int 1
 +
 store 1
 jump loop439
 jump end481
-label alt481
+label alt492
 label end481
 load 2
 text "/"
 ==
-whenfalse alt535
+whenfalse alt546
 load 0
 load 1
 int 1
@@ -79,7 +79,7 @@ int 1
 call ch 2
 text "/"
 ==
-whenfalse alt557
+whenfalse alt572
 label loop591
 load 0
 load 1
@@ -92,10 +92,10 @@ load 1
 call ch 2
 text "\n"
 ==
-whenfalse alt629
+whenfalse alt652
 jump done591
 jump end629
-label alt629
+label alt652
 label end629
 load 1
 int 1
@@ -105,10 +105,10 @@ jump loop591
 label done591
 jump loop439
 jump end557
-label alt557
+label alt572
 label end557
 jump end535
-label alt535
+label alt546
 label end535
 jump done439
 jump loop439
@@ -125,7 +125,7 @@ int 1
 store 1
 load 2
 call letter 1
-whenfalse alt849
+whenfalse alt856
 label loop874
 true
 whenfalse done874
@@ -137,25 +137,25 @@ load 4
 call letter 1
 false
 ==
-whenfalse alt924
+whenfalse alt939
 load 4
 call digit 1
 false
 ==
-whenfalse alt960
+whenfalse alt979
 load 4
 text "."
 !=
-whenfalse alt999
+whenfalse alt1022
 jump done874
 jump end999
-label alt999
+label alt1022
 label end999
 jump end960
-label alt960
+label alt979
 label end960
 jump end924
-label alt924
+label alt939
 label end924
 load 3
 load 4
@@ -168,10 +168,10 @@ store 1
 jump loop874
 label done874
 jump end849
-label alt849
+label alt856
 load 2
 call digit 1
-whenfalse alt1141
+whenfalse alt1152
 label loop1169
 load 0
 load 1
@@ -190,15 +190,62 @@ int 1
 store 1
 jump loop1169
 label done1169
+load 0
+load 1
+call ch 2
+text "."
+==
+whenfalse alt1249
+load 3
+text "."
++
+store 3
+load 1
+int 1
++
+store 1
+load 0
+load 1
+call ch 2
+call digit 1
+false
+==
+whenfalse alt1337
+text "missing fractional digits"
+throw
+jump end1318
+label alt1337
+label end1318
+label loop1396
+load 0
+load 1
+call ch 2
+call digit 1
+whenfalse done1396
+load 3
+load 0
+load 1
+call ch 2
++
+store 3
+load 1
+int 1
++
+store 1
+jump loop1396
+label done1396
+jump end1234
+label alt1249
+label end1234
 jump end1141
-label alt1141
+label alt1152
 load 2
 text "\""
 ==
-whenfalse alt1251
-label loop1282
+whenfalse alt1506
+label loop1522
 true
-whenfalse done1282
+whenfalse done1522
 load 0
 load 1
 call ch 2
@@ -206,21 +253,21 @@ store 4
 load 4
 text ""
 ==
-whenfalse alt1348
+whenfalse alt1611
 text "unterminated string"
 throw
-jump end1348
-label alt1348
-label end1348
+jump end1588
+label alt1611
+label end1588
 text "\r\n"
 load 4
 call member 2
-whenfalse alt1412
+whenfalse alt1675
 text "newline in literal"
 throw
-jump end1412
-label alt1412
-label end1412
+jump end1652
+label alt1675
+label end1652
 load 3
 load 4
 +
@@ -232,15 +279,15 @@ store 1
 load 4
 text "\""
 ==
-whenfalse alt1546
-jump done1282
-jump end1546
-label alt1546
-label end1546
+whenfalse alt1809
+jump done1522
+jump end1786
+label alt1809
+label end1786
 load 4
 text "\\"
 ==
-whenfalse alt1590
+whenfalse alt1853
 load 0
 load 1
 call ch 2
@@ -250,12 +297,12 @@ load 5
 call member 2
 false
 ==
-whenfalse alt1669
+whenfalse alt1936
 text "invalid escape"
 throw
-jump end1669
-label alt1669
-label end1669
+jump end1909
+label alt1936
+label end1909
 load 3
 load 5
 +
@@ -264,23 +311,23 @@ load 1
 int 1
 +
 store 1
-jump end1590
-label alt1590
-label end1590
-jump loop1282
-label done1282
-jump end1251
-label alt1251
+jump end1830
+label alt1853
+label end1830
+jump loop1522
+label done1522
+jump end1491
+label alt1506
 text "=!<>"
 load 2
 call member 2
-whenfalse alt1892
+whenfalse alt2151
 load 0
 load 1
 call ch 2
 text "="
 ==
-whenfalse alt1936
+whenfalse alt2199
 load 3
 text "="
 +
@@ -289,13 +336,13 @@ load 1
 int 1
 +
 store 1
-jump end1936
-label alt1936
-label end1936
-jump end1892
-label alt1892
-label end1892
-label end1251
+jump end2176
+label alt2199
+label end2176
+jump end2132
+label alt2151
+label end2132
+label end1491
 label end1141
 label end849
 load 3
@@ -323,7 +370,7 @@ int 0
 call get 2
 load 2
 !=
-whenfalse alt2157
+whenfalse alt2404
 text "expected "
 load 2
 +
@@ -333,9 +380,9 @@ load 1
 call str 1
 +
 throw
-jump end2157
-label alt2157
-label end2157
+jump end2397
+label alt2404
+label end2397
 load 3
 int 1
 call get 2
@@ -347,12 +394,12 @@ load 0
 call len 1
 int 0
 ==
-whenfalse alt2259
+whenfalse alt2506
 text "missing name"
 throw
-jump end2259
-label alt2259
-label end2259
+jump end2499
+label alt2506
+label end2499
 load 0
 int 0
 int 1
@@ -360,25 +407,25 @@ call std.text.slice 3
 call letter 1
 false
 ==
-whenfalse alt2304
+whenfalse alt2551
 text "invalid name "
 load 0
 +
 throw
-jump end2304
-label alt2304
-label end2304
+jump end2544
+label alt2551
+label end2544
 load 0
 text "."
 call std.text.contains 2
-whenfalse alt2379
+whenfalse alt2626
 text "invalid name "
 load 0
 +
 throw
-jump end2379
-label alt2379
-label end2379
+jump end2619
+label alt2626
+label end2619
 text " fn let return while if else break continue print throw true false worker wait submit struct "
 text " "
 load 0
@@ -386,14 +433,14 @@ load 0
 text " "
 +
 call std.text.contains 2
-whenfalse alt2442
+whenfalse alt2689
 text "reserved name "
 load 0
 +
 throw
-jump end2442
-label alt2442
-label end2442
+jump end2682
+label alt2689
+label end2682
 load 0
 return
 int 0
@@ -402,25 +449,25 @@ fn priority 1
 text "+-"
 load 0
 call member 2
-whenfalse alt2639
+whenfalse alt2886
 int 2
 return
-jump end2639
-label alt2639
-label end2639
+jump end2879
+label alt2886
+label end2879
 text "*/"
 load 0
 call member 2
-whenfalse alt2677
+whenfalse alt2924
 int 3
 return
-jump end2677
-label alt2677
-label end2677
+jump end2917
+label alt2924
+label end2917
 load 0
 text ""
 !=
-whenfalse alt2715
+whenfalse alt2962
 text " == != < <= > >= "
 text " "
 load 0
@@ -428,15 +475,15 @@ load 0
 text " "
 +
 call std.text.contains 2
-whenfalse alt2732
+whenfalse alt2983
 int 1
 return
-jump end2732
-label alt2732
-label end2732
-jump end2715
-label alt2715
-label end2715
+jump end2972
+label alt2983
+label end2972
+jump end2955
+label alt2962
+label end2955
 int 0
 return
 int 0
@@ -445,12 +492,12 @@ fn expr 5
 load 4
 int 32
 >
-whenfalse alt2855
+whenfalse alt3102
 text "expression depth"
 throw
-jump end2855
-label alt2855
-label end2855
+jump end3095
+label alt3102
+label end3095
 load 0
 load 1
 call token 2
@@ -466,12 +513,12 @@ store 1
 load 6
 text ""
 ==
-whenfalse alt2963
+whenfalse alt3210
 text "missing expression"
 throw
-jump end2963
-label alt2963
-label end2963
+jump end3203
+label alt3210
+label end3203
 load 6
 int 0
 int 1
@@ -480,7 +527,7 @@ store 7
 load 6
 text "-"
 ==
-whenfalse alt3043
+whenfalse alt3290
 load 0
 load 1
 load 2
@@ -492,12 +539,12 @@ call expr 5
 store 1
 text "neg"
 print
-jump end3043
-label alt3043
+jump end3283
+label alt3290
 load 6
 text "("
 ==
-whenfalse alt3127
+whenfalse alt3378
 load 0
 load 1
 load 2
@@ -512,28 +559,28 @@ load 1
 text ")"
 call expect 3
 store 1
-jump end3127
-label alt3127
+jump end3367
+label alt3378
 text ""
 store 8
 load 6
 text "["
 ==
-whenfalse alt3258
+whenfalse alt3513
 text "]"
 store 8
-jump end3258
-label alt3258
-label end3258
+jump end3498
+label alt3513
+label end3498
 load 7
 call letter 1
-whenfalse alt3297
+whenfalse alt3552
 load 0
 load 1
 call peek 2
 text "("
 ==
-whenfalse alt3326
+whenfalse alt3585
 text ")"
 store 8
 load 0
@@ -541,16 +588,16 @@ load 1
 text "("
 call expect 3
 store 1
-jump end3326
-label alt3326
-label end3326
-jump end3297
-label alt3297
-label end3297
+jump end3566
+label alt3585
+label end3566
+jump end3537
+label alt3552
+label end3537
 load 8
 text ""
 !=
-whenfalse alt3410
+whenfalse alt3665
 int 0
 store 9
 load 0
@@ -558,10 +605,10 @@ load 1
 call peek 2
 load 8
 !=
-whenfalse alt3464
-label loop3504
+whenfalse alt3723
+label loop3744
 true
-whenfalse done3504
+whenfalse done3744
 load 0
 load 1
 load 2
@@ -580,21 +627,21 @@ load 1
 call peek 2
 text ","
 !=
-whenfalse alt3617
-jump done3504
-jump end3617
-label alt3617
-label end3617
+whenfalse alt3884
+jump done3744
+jump end3857
+label alt3884
+label end3857
 load 0
 load 1
 text ","
 call expect 3
 store 1
-jump loop3504
-label done3504
-jump end3464
-label alt3464
-label end3464
+jump loop3744
+label done3744
+jump end3704
+label alt3723
+label end3704
 load 0
 load 1
 load 8
@@ -603,14 +650,14 @@ store 1
 load 8
 text "]"
 ==
-whenfalse alt3792
+whenfalse alt4051
 text "array "
 load 9
 call str 1
 +
 print
-jump end3792
-label alt3792
+jump end4032
+label alt4051
 load 2
 text "@functions"
 call get 2
@@ -620,27 +667,27 @@ load 6
 call std.map.has 2
 false
 ==
-whenfalse alt3933
+whenfalse alt4196
 text "unknown function "
 load 6
 +
 throw
-jump end3933
-label alt3933
-label end3933
+jump end4173
+label alt4196
+label end4173
 load 10
 load 6
 call get 2
 load 9
 !=
-whenfalse alt4024
+whenfalse alt4287
 text "wrong argument count "
 load 6
 +
 throw
-jump end4024
-label alt4024
-label end4024
+jump end4264
+label alt4287
+label end4264
 text "call "
 load 6
 +
@@ -650,57 +697,68 @@ load 9
 call str 1
 +
 print
-label end3792
-jump end3410
-label alt3410
+label end4032
+jump end3650
+label alt3665
 load 7
 text "\""
 ==
-whenfalse alt4195
+whenfalse alt4454
 text "text "
 load 6
 +
 print
-jump end4195
-label alt4195
+jump end4435
+label alt4454
 load 7
 call digit 1
-whenfalse alt4269
+whenfalse alt4532
+load 6
+text "."
+call member 2
+whenfalse alt4548
+text "float "
+load 6
++
+print
+jump end4545
+label alt4548
 text "int "
 load 6
 +
 print
-jump end4269
-label alt4269
+label end4545
+jump end4509
+label alt4532
 load 6
 text "true"
 ==
-whenfalse alt4351
+whenfalse alt4661
 text "true"
 print
-jump end4351
-label alt4351
+jump end4634
+label alt4661
 load 6
 text "false"
 ==
-whenfalse alt4440
+whenfalse alt4754
 text "false"
 print
-jump end4440
-label alt4440
+jump end4723
+label alt4754
 load 2
 load 6
 call std.map.has 2
 false
 ==
-whenfalse alt4539
+whenfalse alt4857
 text "unknown local "
 load 6
 +
 throw
-jump end4539
-label alt4539
-label end4539
+jump end4822
+label alt4857
+label end4822
 text "load "
 load 2
 load 6
@@ -708,16 +766,16 @@ call get 2
 call str 1
 +
 print
-label end4440
-label end4351
-label end4269
-label end4195
-label end3410
-label end3127
-label end3043
-label loop4822
+label end4723
+label end4634
+label end4509
+label end4435
+label end3650
+label end3367
+label end3283
+label loop5105
 true
-whenfalse done4822
+whenfalse done5105
 load 0
 load 1
 call token 2
@@ -730,11 +788,11 @@ store 9
 load 9
 load 3
 <
-whenfalse alt4903
-jump done4822
-jump end4903
-label alt4903
-label end4903
+whenfalse alt5197
+jump done5105
+jump end5186
+label alt5197
+label end5186
 load 0
 load 8
 int 1
@@ -752,8 +810,8 @@ load 8
 int 0
 call get 2
 print
-jump loop4822
-label done4822
+jump loop5105
+label done5105
 load 1
 return
 int 0
@@ -762,12 +820,12 @@ fn block 6
 load 5
 int 32
 >
-whenfalse alt5060
+whenfalse alt5350
 text "block depth"
 throw
-jump end5060
-label alt5060
-label end5060
+jump end5343
+label alt5350
+label end5343
 load 0
 load 1
 text "{"
@@ -775,13 +833,13 @@ call expect 3
 store 1
 load 3
 store 6
-label loop5145
+label loop5428
 load 0
 load 1
 call peek 2
 text "}"
 !=
-whenfalse done5145
+whenfalse done5428
 load 1
 call str 1
 store 7
@@ -800,7 +858,7 @@ store 1
 load 9
 text "while"
 ==
-whenfalse alt5274
+whenfalse alt5568
 text "label loop"
 load 7
 +
@@ -840,14 +898,20 @@ text "label done"
 load 7
 +
 print
-jump loop5145
-jump end5274
-label alt5274
-label end5274
+jump loop5428
+jump end5557
+label alt5568
+label end5557
 load 9
 text "if"
 ==
-whenfalse alt5591
+whenfalse alt5885
+label loop5897
+true
+whenfalse done5897
+load 1
+call str 1
+store 10
 load 0
 load 0
 load 1
@@ -859,7 +923,7 @@ int 0
 call expr 5
 store 1
 text "whenfalse alt"
-load 7
+load 10
 +
 print
 load 0
@@ -880,20 +944,32 @@ load 7
 +
 print
 text "label alt"
-load 7
+load 10
 +
 print
 load 0
 load 1
 call peek 2
 text "else"
-==
-whenfalse alt5836
-load 0
+!=
+whenfalse alt6215
+jump done5897
+jump end6196
+label alt6215
+label end6196
 load 0
 load 1
 text "else"
 call expect 3
+store 1
+load 0
+load 1
+call peek 2
+text "if"
+!=
+whenfalse alt6299
+load 0
+load 1
 load 2
 load 6
 load 4
@@ -902,21 +978,29 @@ int 1
 +
 call block 6
 store 1
-jump end5836
-label alt5836
-label end5836
+jump done5897
+jump end6280
+label alt6299
+label end6280
+load 0
+load 1
+text "if"
+call expect 3
+store 1
+jump loop5897
+label done5897
 text "label end"
 load 7
 +
 print
-jump loop5145
-jump end5591
-label alt5591
-label end5591
+jump loop5428
+jump end5874
+label alt5885
+label end5874
 load 9
 text "print"
 ==
-whenfalse alt6026
+whenfalse alt6549
 load 0
 load 0
 load 1
@@ -934,12 +1018,12 @@ call expect 3
 store 1
 text "print"
 print
-jump end6026
-label alt6026
+jump end6538
+label alt6549
 load 9
 text "return"
 ==
-whenfalse alt6175
+whenfalse alt6702
 load 0
 load 1
 load 2
@@ -949,12 +1033,12 @@ call expr 5
 store 1
 text "return"
 print
-jump end6175
-label alt6175
+jump end6687
+label alt6702
 load 9
 text "throw"
 ==
-whenfalse alt6265
+whenfalse alt6796
 load 0
 load 1
 load 2
@@ -964,52 +1048,52 @@ call expr 5
 store 1
 text "throw"
 print
-jump end6265
-label alt6265
+jump end6777
+label alt6796
 load 9
 text "continue"
 ==
-whenfalse alt6361
+whenfalse alt6896
 load 4
 text ""
 ==
-whenfalse alt6402
+whenfalse alt6941
 text "continue outside loop"
 throw
-jump end6402
-label alt6402
-label end6402
+jump end6914
+label alt6941
+label end6914
 text "jump loop"
 load 4
 +
 print
-jump end6361
-label alt6361
+jump end6873
+label alt6896
 load 9
 text "break"
 ==
-whenfalse alt6557
+whenfalse alt7096
 load 4
 text ""
 ==
-whenfalse alt6599
+whenfalse alt7142
 text "break outside loop"
 throw
-jump end6599
-label alt6599
-label end6599
+jump end7111
+label alt7142
+label end7111
 text "jump done"
 load 4
 +
 print
-jump end6557
-label alt6557
+jump end7069
+label alt7096
 load 9
 store 10
 load 9
 text "let"
 ==
-whenfalse alt6802
+whenfalse alt7345
 load 0
 load 1
 call token 2
@@ -1026,37 +1110,37 @@ store 1
 load 2
 load 10
 call std.map.has 2
-whenfalse alt7004
+whenfalse alt7551
 load 2
 load 10
 call get 2
 load 3
 >=
-whenfalse alt7064
+whenfalse alt7615
 text "duplicate local "
 load 10
 +
 throw
-jump end7064
-label alt7064
-label end7064
+jump end7576
+label alt7615
+label end7576
 load 5
 int 0
 ==
-whenfalse alt7158
+whenfalse alt7709
 text "duplicate parameter "
 load 10
 +
 throw
-jump end7158
-label alt7158
-label end7158
-jump end7004
-label alt7004
-label end7004
-jump end6802
-label alt6802
-label end6802
+jump end7670
+label alt7709
+label end7670
+jump end7516
+label alt7551
+label end7516
+jump end7314
+label alt7345
+label end7314
 load 0
 load 0
 load 1
@@ -1070,7 +1154,7 @@ store 1
 load 9
 text "let"
 ==
-whenfalse alt7373
+whenfalse alt7916
 load 2
 load 10
 load 6
@@ -1080,22 +1164,22 @@ load 6
 int 1
 +
 store 6
-jump end7373
-label alt7373
-label end7373
+jump end7885
+label alt7916
+label end7885
 load 2
 load 10
 call std.map.has 2
 false
 ==
-whenfalse alt7455
+whenfalse alt7998
 text "unknown local "
 load 10
 +
 throw
-jump end7455
-label alt7455
-label end7455
+jump end7967
+label alt7998
+label end7967
 text "store "
 load 2
 load 10
@@ -1103,18 +1187,18 @@ call get 2
 call str 1
 +
 print
-label end6557
-label end6361
-label end6265
-label end6175
-label end6026
+label end7069
+label end6873
+label end6777
+label end6687
+label end6538
 load 0
 load 1
 text ";"
 call expect 3
 store 1
-jump loop5145
-label done5145
+jump loop5428
+label done5428
 load 0
 load 1
 text "}"
@@ -1175,11 +1259,46 @@ text "std.text.slice"
 int 3
 call put 3
 store 1
+load 1
+text "std.convert.int"
+int 1
+call put 3
+store 1
+load 1
+text "std.text.starts_with"
+int 2
+call put 3
+store 1
+load 1
+text "std.text.split"
+int 2
+call put 3
+store 1
+load 1
+text "std.array.sum"
+int 1
+call put 3
+store 1
+load 1
+text "std.math.sqrt"
+int 1
+call put 3
+store 1
+load 1
+text "std.gc.collect"
+int 0
+call put 3
+store 1
+load 1
+text "std.map.link"
+int 3
+call put 3
+store 1
 int 0
 store 2
-label loop8225
+label loop9027
 true
-whenfalse done8225
+whenfalse done9027
 load 0
 load 2
 call token 2
@@ -1193,17 +1312,17 @@ int 0
 call get 2
 text ""
 ==
-whenfalse alt8294
-jump done8225
-jump end8294
-label alt8294
-label end8294
+whenfalse alt9107
+jump done9027
+jump end9096
+label alt9107
+label end9096
 load 3
 int 0
 call get 2
 text "fn"
 ==
-whenfalse alt8333
+whenfalse alt9146
 load 0
 load 2
 call token 2
@@ -1216,14 +1335,14 @@ store 5
 load 1
 load 5
 call std.map.has 2
-whenfalse alt8433
+whenfalse alt9250
 text "duplicate function "
 load 5
 +
 throw
-jump end8433
-label alt8433
-label end8433
+jump end9235
+label alt9250
+label end9235
 load 0
 load 4
 int 1
@@ -1238,10 +1357,10 @@ load 2
 call peek 2
 text ")"
 !=
-whenfalse alt8574
-label loop8608
+whenfalse alt9391
+label loop9410
 true
-whenfalse done8608
+whenfalse done9410
 load 0
 load 2
 call token 2
@@ -1259,21 +1378,21 @@ load 2
 call peek 2
 text ","
 !=
-whenfalse alt8748
-jump done8608
-jump end8748
-label alt8748
-label end8748
+whenfalse alt9573
+jump done9410
+jump end9550
+label alt9573
+label end9550
 load 0
 load 2
 text ","
 call expect 3
 store 2
-jump loop8608
-label done8608
-jump end8574
-label alt8574
-label end8574
+jump loop9410
+label done9410
+jump end9376
+label alt9391
+label end9376
 load 0
 load 2
 text ")"
@@ -1284,11 +1403,11 @@ load 5
 load 6
 call put 3
 store 1
-jump end8333
-label alt8333
-label end8333
-jump loop8225
-label done8225
+jump end9135
+label alt9146
+label end9135
+jump loop9027
+label done9027
 load 1
 return
 int 0
@@ -1301,13 +1420,13 @@ store 1
 load 0
 call signatures 1
 store 2
-label loop9050
+label loop9852
 load 0
 load 1
 call peek 2
 text ""
 !=
-whenfalse done9050
+whenfalse done9852
 load 0
 load 0
 load 1
@@ -1339,10 +1458,10 @@ load 1
 call peek 2
 text ")"
 !=
-whenfalse alt9250
-label loop9280
+whenfalse alt10063
+label loop10082
 true
-whenfalse done9280
+whenfalse done10082
 load 0
 load 1
 call token 2
@@ -1355,14 +1474,14 @@ store 8
 load 5
 load 8
 call std.map.has 2
-whenfalse alt9383
+whenfalse alt10204
 text "duplicate parameter "
 load 8
 +
 throw
-jump end9383
-label alt9383
-label end9383
+jump end10185
+label alt10204
+label end10185
 load 5
 load 8
 load 6
@@ -1381,21 +1500,21 @@ load 1
 call peek 2
 text ","
 !=
-whenfalse alt9546
-jump done9280
-jump end9546
-label alt9546
-label end9546
+whenfalse alt10367
+jump done10082
+jump end10348
+label alt10367
+label end10348
 load 0
 load 1
 text ","
 call expect 3
 store 1
-jump loop9280
-label done9280
-jump end9250
-label alt9250
-label end9250
+jump loop10082
+label done10082
+jump end10052
+label alt10063
+label end10052
 text "fn "
 load 4
 +
@@ -1420,29 +1539,29 @@ text "int 0"
 print
 text "return"
 print
-jump loop9050
-label done9050
+jump loop9852
+label done9852
 load 2
 text "main"
 call std.map.has 2
 false
 ==
-whenfalse alt9789
+whenfalse alt10598
 text "missing main"
 throw
-jump end9789
-label alt9789
-label end9789
+jump end10591
+label alt10598
+label end10591
 load 2
 text "main"
 call get 2
 int 0
 !=
-whenfalse alt9857
+whenfalse alt10666
 text "main requires zero parameters"
 throw
-jump end9857
-label alt9857
-label end9857
+jump end10659
+label alt10666
+label end10659
 int 0
 return

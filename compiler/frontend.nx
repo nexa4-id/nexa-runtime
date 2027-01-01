@@ -42,6 +42,12 @@ fn token(s,i) {
     } else {
         if (digit(first)) {
             while (digit(ch(s,i))) { word=word+ch(s,i); i=i+1; }
+            if(ch(s,i)=="."){
+                word=word+".";
+                i=i+1;
+                if(digit(ch(s,i))==false){throw "missing fractional digits";}
+                while(digit(ch(s,i))){word=word+ch(s,i);i=i+1;}
+            }
         } else {
             if (first=="\"") {
                 while (true) {
@@ -129,7 +135,7 @@ fn expr(s,i,env,min,d) {
             } else {
                 if (c=="\"") { print("text "+t); }
                 else {
-                    if (digit(c)) { print("int "+t); }
+                    if (digit(c)) { if(member(t,".")){print("float "+t);}else{print("int "+t);} }
                     else {
                         if (t=="true") { print("true"); }
                         else {
@@ -172,13 +178,20 @@ fn block(s,i,env,base,loopid,depth) {
             continue;
         }
         if (t=="if") {
-            i=expr(s,expect(s,i,"("),env,1,0);
-            print("whenfalse alt"+tag);
-            i=block(s,expect(s,i,")"),env,next,loopid,depth+1);
-            print("jump end"+tag);
-            print("label alt"+tag);
-            if (peek(s,i)=="else") {
-                i=block(s,expect(s,i,"else"),env,next,loopid,depth+1);
+            while(true){
+                let arm=str(i);
+                i=expr(s,expect(s,i,"("),env,1,0);
+                print("whenfalse alt"+arm);
+                i=block(s,expect(s,i,")"),env,next,loopid,depth+1);
+                print("jump end"+tag);
+                print("label alt"+arm);
+                if(peek(s,i)!="else"){break;}
+                i=expect(s,i,"else");
+                if(peek(s,i)!="if"){
+                    i=block(s,i,env,next,loopid,depth+1);
+                    break;
+                }
+                i=expect(s,i,"if");
             }
             print("label end"+tag);
             continue;
@@ -236,6 +249,13 @@ fn signatures(s) {
     table=put(table,"std.map.has",2);
     table=put(table,"std.text.contains",2);
     table=put(table,"std.text.slice",3);
+    table=put(table,"std.convert.int",1);
+    table=put(table,"std.text.starts_with",2);
+    table=put(table,"std.text.split",2);
+    table=put(table,"std.array.sum",1);
+    table=put(table,"std.math.sqrt",1);
+    table=put(table,"std.gc.collect",0);
+    table=put(table,"std.map.link",3);
     let i=0;
     while (true) {
         let tok=token(s,i);

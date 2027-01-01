@@ -8,7 +8,7 @@ import sys
 import uuid
 import build
 
-TARGETS = ("windows-x64", "linux-x64", "linux-arm64")
+TARGETS = ("windows-x64", "linux-x64", "linux-arm64", "macos-arm64")
 
 
 def tool(name):
@@ -51,6 +51,8 @@ def direct(source, output, target):
     build.verify_machine(output, target)
     if os.name != "nt":
         output.chmod(0o755)
+    if target == "macos-arm64" and sys.platform == "darwin":
+        subprocess.run(["codesign", "-s", "-", "-i", "org.nexa.core", output], check=True)
 
 
 if __name__ == "__main__":

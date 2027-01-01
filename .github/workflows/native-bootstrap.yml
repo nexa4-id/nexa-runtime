@@ -24,6 +24,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Bootstrap Core with C11 and execute direct image
+        run: python compiler/c11/check.py
       - name: Rebuild and compare both compiler generations
         run: python compiler/native/build.py bootstrap
       - name: Validate the compiler architecture
@@ -38,4 +42,23 @@ jobs:
             target/native/nexac
             target/native/nexac.exe
             target/native/stage2.cpp
+          if-no-files-found: error
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked --bin nexa
+      - run: python3 benchmarks/native_027.py target/release/nexa --require-all --memory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-028-linux-x64
+          path: |
+            target/native-028/report.md
+            target/native-028/samples.csv
+            target/native-028/memory.csv
           if-no-files-found: error

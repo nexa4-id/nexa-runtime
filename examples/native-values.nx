@@ -1,0 +1,12 @@
+fn main(){
+    let values=append([1.5,2.5],5.0);
+    let record=put(map(),"scores",values);
+    print("Nexa "+std.text.slice("hello",1,4));
+    print(std.math.sqrt(std.array.sum(get(record,"scores"))));
+    let node=std.map.link(map(),"self",0);
+    node=std.map.link(node,"self",node);
+    let before=std.gc.collect();
+    print(std.map.has(get(node,"self"),"self"));
+    node=0;
+    print(std.gc.collect());
+}

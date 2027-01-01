@@ -38,6 +38,7 @@ fn assemble(ir: &str) -> Result<Vec<I>, String> {
         for line in ops {
             let (op, arg) = line.split_once(' ').unwrap_or((line, ""));
             body.push(match op {
+                "float" => I::Float(arg.parse().map_err(|_| "invalid float")?),
                 "int" => I::Const(arg.parse().map_err(|_| "invalid integer")?),
                 "text" => I::Text(serde_json::from_str(arg).map_err(|_| "invalid string")?),
                 "true" | "false" => I::Bool(op == "true"),
@@ -125,8 +126,11 @@ pub fn direct(source: &str, target: Option<&str>, output: &str) -> Result<(), St
         }
     );
     let target = target.unwrap_or(&default);
-    if !matches!(target, "windows-x64" | "linux-x64" | "linux-arm64") {
-        return Err("select --target windows-x64, linux-x64 or linux-arm64".into());
+    if !matches!(
+        target,
+        "windows-x64" | "linux-x64" | "linux-arm64" | "macos-arm64"
+    ) {
+        return Err("select --target windows-x64, linux-x64, linux-arm64 or macos-arm64".into());
     }
     let ir = emit(&assemble(SEED)?, source)?;
     let input = serde_json::to_string(&(target, ir.lines().collect::<Vec<_>>()))
@@ -147,5 +151,16 @@ pub fn direct(source: &str, target: Option<&str>, output: &str) -> Result<(), St
     options
         .open(output)
         .and_then(|mut out| out.write_all(&image))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    if target == "macos-arm64"
+        && !std::process::Command::new("codesign")
+            .args(["-s", "-", "-i", "org.nexa.core", output])
+            .status()
+            .map_err(|e| e.to_string())?
+            .success()
+    {
+        return Err("ad hoc signing failed".into());
+    }
+    Ok(())
 }

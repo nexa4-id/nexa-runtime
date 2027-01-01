@@ -133,6 +133,15 @@ fn slot(n){
     if(n>=64){throw "direct backend requires at most 64 slots";}
     return n;
 }
+// The first three slots stay in callee-saved r13..r15. Spill the rest.
+fn read_slot(n,reg){
+    if(slot(n)<3){return [73,139,197+n+8*reg];}
+    return join([72,139,133+8*reg],d(-8*(n+1)));
+}
+fn write_slot(n){
+    if(slot(n)<3){return [73,137,197+n];}
+    return join([72,137,133],d(-8*(n+1)));
+}
 fn x64(parts,pc,syms,win){
     let op=get(parts,0);
     let fail=address(syms,"fail");
@@ -141,20 +150,20 @@ fn x64(parts,pc,syms,win){
     if(op=="fn"){
         let count=slot(std.convert.int(get(parts,2)));
         let b=rel([65,255,204,15,132],pc,fail);
-        b=join(b,[85,72,137,229,72,129,236,0,2,0,0]);
+        b=join(b,[85,72,137,229,72,129,236,0,2,0,0,65,85,65,86,65,87,83]);
         let i=0;
         while(i<count){
             b=join(join(b,[72,139,133]),d(16*(count-i)));
-            b=join(join(b,[72,137,133]),d(-8*(i+1)));
+            b=join(b,write_slot(i));
             i=i+1;
         }
         return b;
     }
-    if(op=="return"){return [88,88,65,255,196,201,195];}
+    if(op=="return"){return [88,88,91,65,95,65,94,65,93,65,255,196,201,195];}
     if(op=="print"){return rel([88,88,232],pc,address(syms,"write"));}
     if(op=="int"){return join(join([72,184],q(std.convert.int(get(parts,1)))),[80,80]);}
-    if(op=="store"){return join([88,88,72,137,133],d(-8*(slot(std.convert.int(get(parts,1)))+1)));}
-    if(op=="load"){return join(join([72,139,133],d(-8*(slot(std.convert.int(get(parts,1)))+1))),[80,80]);}
+    if(op=="store"){return join([88,88],write_slot(std.convert.int(get(parts,1))));}
+    if(op=="load"){return join(read_slot(std.convert.int(get(parts,1)),0),[80,80]);}
     if(op=="jump"){return rel([233],pc,address(syms,get(parts,1)));}
     if(op=="whenfalse"){return rel([88,88,72,133,192,15,132],pc,address(syms,get(parts,1)));}
     if(op=="call"){
@@ -197,23 +206,50 @@ fn branch_word(op,at,target,condition){
     if(delta<0){delta=delta+67108864;}
     return op+delta;
 }
-fn arm_runtime(op,pc,syms){
+// Darwin ARM64 uses 16 KiB pages. Leave room for the signature command.
+fn segment(title,va,mem,off,size,prot,count){
+    let b=join(words([25,72+count*80]),pad(title,16));
+    b=join(join(join(join(b,q(va)),q(mem)),q(off)),q(size));
+    return join(b,words([prot,prot,count,0]));
+}
+fn macho(size){
+    let base=4294967296;
+    let end=round_up(1024+size,16384);
+    let text=[95,95,84,69,88,84];
+    let b=segment([95,95,80,65,71,69,90,69,82,79],0,base,0,0,0,0);
+    b=join(b,segment(text,base,end,0,end,5,1));
+    b=join(join(b,pad([95,95,116,101,120,116],16)),pad(text,16));
+    b=join(join(b,q(base+1024)),q(size));
+    b=join(b,words([1024,2,0,0,2147484672,0,0,0]));
+    b=join(b,segment([95,95,76,73,78,75,69,68,73,84],base+end,16384,end,8,1,0));
+    b=join(b,words([2,24,end,0,end,8]));
+    b=join(b,pad(words([11,80]),80));
+    b=join(b,join(words([14,32,12]),pad([47,117,115,114,47,108,105,98,47,100,121,108,100],20)));
+    b=join(b,words([50,24,1,720896,720896,0]));
+    b=join(b,words([2147483688,24,1024,0,0,0]));
+    b=join(b,join(words([12,56,24,0,65536,65536]),pad([47,117,115,114,47,108,105,98,47,108,105,98,83,121,115,116,101,109,46,66,46,100,121,108,105,98],32)));
+    return pad(join(words([4277009103,16777228,0,2,9,len(b),2097285,0]),b),1024);
+}
+fn arm_runtime(op,pc,syms,mac){
     if(op=="entry"){
         return words([3531612179,branch_word(2483027968,pc+4,address(syms,"fn:main"),-1),
             3531603968,branch_word(335544320,pc+12,address(syms,"exit"),-1)]);
     }
     if(op=="fail"){return words([3531604000]);}
-    if(op=="exit"){return words([3531606952,3556769793]);}
+    if(op=="exit"){if(mac){return words([3531604016,3556773889]);}return words([3531606952,3556769793]);}
     if(op=="write"){
         // Save sign, initialize newline, unsigned magnitude, radix ten.
         return words([3506504703,2432761825,3531604293,956301349,3531604002,
             2852127716,4043309087,1409286218,3405775840,3531604291]);
     }
     if(op=="digit"){
+        let write=3531606024;
+        let svc=3556769793;
+        if(mac){write=3531604112;svc=3556773889;}
         return words([2596472838,2600698053,2432745637,3506439201,956301349,2432697410,
             2852520928,4043309087,branch_word(0,pc+32,pc,1),
             4043309215,1409286314,3506439201,3531605413,956301349,2432697410,
-            3531604000,3531606024,3556769793,3942776863,
+            3531604000,write,svc,3942776863,
             branch_word(0,pc+76,address(syms,"fail"),1),2432762879,3596551104]);
     }
     throw "unknown arm runtime";
@@ -227,12 +263,12 @@ fn armcond(op){
     if(op==">="){return 11;}
     throw "unsupported ARM instruction "+op;
 }
-fn arm64(parts,pc,syms){
+fn arm64(parts,pc,syms,mac){
     let op=get(parts,0);
     let fail=address(syms,"fail");
     let push=4162785248;
     let pop=4165011424;
-    if(op=="rt"){return arm_runtime(get(parts,1),pc,syms);}
+    if(op=="rt"){return arm_runtime(get(parts,1),pc,syms,mac);}
     if(op=="fn"){
         let n=slot(std.convert.int(get(parts,2)));
         let b=[4043310707,branch_word(0,pc+4,fail,0),2847898621,3507487743,2432697341];
@@ -281,6 +317,19 @@ fn arm64(parts,pc,syms){
 }
 // Fuse straight-line loads and arithmetic without crossing labels. Keep the
 // accumulator in RAX, the right operand in RCX and the overflow branch intact.
+fn conditional_sub(ir,i){
+    if(i+9>=len(ir)){return false;}
+    let alt=std.text.split(get(ir,i+2)," ");
+    let end=std.text.split(get(ir,i+7)," ");
+    if(get(alt,0)!="whenfalse"){return false;}
+    if(get(end,0)!="jump"){return false;}
+    if(get(ir,i+3)!=get(ir,i-1)){return false;}
+    if(get(ir,i+4)!=get(ir,i)){return false;}
+    if(get(ir,i+5)!="-"){return false;}
+    if(get(ir,i+6)!="store "+get(std.text.split(get(ir,i-1)," "),1)){return false;}
+    if(get(ir,i+8)!="label "+get(alt,1)){return false;}
+    return get(ir,i+9)=="label "+get(end,1);
+}
 fn fused(ir,i,parts,pc,syms){
     if(get(parts,0)!="load"){return [[],0];}
     if(i+2>=len(ir)){return [[],0];}
@@ -289,11 +338,25 @@ fn fused(ir,i,parts,pc,syms){
     let arithmetic=std.text.contains(" + - * "," "+op+" ");
     let compare=std.text.contains(" == != > >= < <= "," "+op+" ");
     if(arithmetic==false){if(compare==false){return [[],0];}}
-    let b=join([72,139,133],d(-8*(slot(std.convert.int(get(parts,1)))+1)));
+    let dest=std.convert.int(get(parts,1));
+    let b=read_slot(dest,0);
+    // if (x >= k) { x = x - k; } for nonnegative k. The selected
+    // subtraction cannot overflow. Only consume an empty else block.
+    if(op==">="){
+        if(get(rhs,0)=="int"){
+            let k=std.convert.int(get(rhs,1));
+            if(k>=0){if(k<=2147483647){
+                if(conditional_sub(ir,i)){
+                    b=join(join(b,[72,137,193,72,45]),d(k));
+                    return [join(join(b,[72,15,76,193]),write_slot(dest)),10];
+                }
+            }}
+        }
+    }
     if(get(rhs,0)=="int"){
         b=join(join(b,[72,185]),q(std.convert.int(get(rhs,1))));
     }else if(get(rhs,0)=="load"){
-        b=join(join(b,[72,139,141]),d(-8*(slot(std.convert.int(get(rhs,1)))+1)));
+        b=join(b,read_slot(std.convert.int(get(rhs,1)),1));
     }else{return [[],0];}
     let after=std.text.split(get(ir,i+2)," ");
     if(compare){
@@ -307,7 +370,7 @@ fn fused(ir,i,parts,pc,syms){
     if(op=="*"){b=join(b,[72,15,175,193]);}
     b=rel(join(b,[15,128]),pc,address(syms,"fail"));
     if(get(after,0)=="store"){
-        return [join(join(b,[72,137,133]),d(-8*(slot(std.convert.int(get(after,1)))+1))),3];
+        return [join(b,write_slot(std.convert.int(get(after,1)))),3];
     }
     return [join(b,[80,80]),2];
 }
@@ -316,6 +379,7 @@ fn fused(ir,i,parts,pc,syms){
 fn link(ir,target,syms){
     let win=target=="windows-x64";
     let arm=target=="linux-arm64";
+    if(target=="macos-arm64"){arm=true;}
     let emit=len(syms)!=0;
     let labels=map();
     let pc=0;
@@ -342,7 +406,7 @@ fn link(ir,target,syms){
         }
         if(op=="label"){continue;}
         let bytes=[];
-        if(arm){bytes=arm64(parts,pc,syms);}
+        if(arm){bytes=arm64(parts,pc,syms,target=="macos-arm64");}
         else {
             let seq=fused(ir,i-len(list),parts,pc,syms);
             if(get(seq,1)==0){bytes=x64(parts,pc,syms,win);}
@@ -359,14 +423,21 @@ fn main(){
     let ir=get(config,1);
     if(target!="windows-x64"){
         if(target!="linux-x64"){
-            if(target!="linux-arm64"){throw "unknown target";}
+            if(target!="linux-arm64"){if(target!="macos-arm64"){throw "unknown target";}}
         }
     }
     let plan=link(ir,target,map());
     let size=get(plan,1);
     if(target=="windows-x64"){print(pe(size));}
+    else if(target=="macos-arm64"){print(macho(size));}
     else {print(elf(size,target=="linux-arm64"));}
     let result=link(ir,target,get(plan,0));
     if(get(result,1)!=size){throw "link size changed";}
+    if(target=="macos-arm64"){
+        let left=round_up(1024+size,16384)-1024-size+8;
+        let zeros=pad([],256);
+        while(left>=256){print(zeros);left=left-256;}
+        print(pad([],left));
+    }
     if(target=="windows-x64"){print(pad([],round_up(size,512)-size));}
 }
