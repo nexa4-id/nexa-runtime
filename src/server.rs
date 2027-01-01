@@ -193,6 +193,7 @@ pub fn serve(
                         continue;
                     }
                 };
+                let _ = stream.set_nodelay(true);
                 // Pause accepting when full. No task or HTTP buffers are
                 // allocated for connections waiting in the OS backlog.
                 let Ok(permit) = connections.clone().acquire_owned().await else {

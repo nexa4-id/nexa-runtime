@@ -17,7 +17,7 @@ def build_benchmark(out):
         sha=os.environ["NEXA_BENCHMARK_SHA"]
         if not re.fullmatch("[0-9a-f]{40}",sha) or not re.fullmatch("[0-9]+",run):
             raise ValueError("Invalid benchmark provenance")
-        version, baseline, data = "0.32", "0.31", Path("target/site-benchmark")
+        version, baseline, data = "0.33", "0.31", Path("target/site-benchmark")
         job="https://github.com/nexa4-id/nexa-runtime/actions/runs/"+run
     measures = {}
     for filename, field in (("samples.csv", "ms"), ("memory.csv", "peak_kib")):

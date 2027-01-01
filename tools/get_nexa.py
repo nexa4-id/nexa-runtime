@@ -11,7 +11,7 @@ import uuid
 from urllib.request import urlopen
 from zipfile import ZipFile
 
-TAG = "v0.32.0-alpha.1"
+TAG = "v0.33.0-alpha.1"
 BASE = f"https://github.com/nexa4-id/nexa-runtime/releases/download/{TAG}/"
 SYSTEM = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}
 CPU = {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64", "arm64": "arm64"}

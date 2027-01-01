@@ -45,10 +45,29 @@ function send(agent, id) {
         req.end(data);
     });
 }
+function inspect(path) {
+    return new Promise((resolve,reject)=>{
+        http.get({host:'127.0.0.1',port,path,agent:agents[0]},res=>{
+            let body='';
+            res.on('error',reject);
+            res.on('data',c=>body+=c);
+            res.on('end',()=>{
+                try {
+                    assert.equal(res.statusCode,200);
+                    resolve(JSON.parse(body));
+                } catch(error) { reject(error); }
+            });
+        }).on('error',reject);
+    });
+}
 async function main(){
     try {
         for(let i=0;i<count;i+=32){
             await Promise.all(agents.slice(i,i+32).map(agent=>send(agent,null)));
+        }
+        if(process.argv[6]==='verify'){
+            const sample=await inspect('/health/load');
+            assert.ok(sample.connections>=count,'not all sockets open at launch');
         }
         for(let round=0;round<rounds;round++){
             const start=performance.now();
@@ -63,6 +82,10 @@ async function main(){
                 p50:pct(.50),p95:pct(.95),p99:pct(.99),successfulPerSecond:1000*ok.length/batchMs}));
             await new Promise(resolve=>setTimeout(resolve,100));
         }
+        for(const agent of agents.slice(1)) agent.destroy();
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        console.log(JSON.stringify({health:await inspect('/health'),
+            stats:process.argv[6]==='verify'?await inspect('/health/load'):null}));
     } finally {
         for(const agent of agents) agent.destroy();
     }

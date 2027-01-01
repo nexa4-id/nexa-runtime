@@ -27,7 +27,7 @@ fn allocate(steps: &[Step]) -> Option<[Option<u8>; SLOTS]> {
                 }
                 continue;
             }
-            Step::Div(..) => return None,
+            Step::Div(..) | Step::AddDiv(..) => return None,
         };
         *uses.get_mut(src)? += 1;
         if let Some(d) = dst {

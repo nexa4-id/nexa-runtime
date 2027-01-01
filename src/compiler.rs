@@ -385,6 +385,7 @@ impl Parser {
                 definitions.push(Instruction::DefineFunction(name, fields, body));
                 continue;
             }
+            let asynchronous = self.word("async");
             self.eat(TokenKind::Fn)?;
             let name = self.ident()?;
             self.type_parameters()?;
@@ -420,7 +421,11 @@ impl Parser {
                 name.clone(),
                 Signature {
                     params: self.annotations.clone(),
-                    result: self.result.clone(),
+                    result: if asynchronous {
+                        Type::Task
+                    } else {
+                        self.result.clone()
+                    },
                 },
             );
             self.eat(TokenKind::LBrace)?;
@@ -442,7 +447,32 @@ impl Parser {
             self.guard(self.result.clone(), None, "implicit return");
             self.code.push(Instruction::Return);
             let body = std::mem::take(&mut self.code);
-            definitions.push(Instruction::DefineFunction(name, params, body));
+            if asynchronous {
+                if name == "main" {
+                    return Err("main cannot be async".into());
+                }
+                // Submit evaluated arguments once, using the existing native worker ABI.
+                let inner = format!("$async_{name}");
+                signatures.insert(
+                    inner.clone(),
+                    Signature {
+                        params: self.annotations.clone(),
+                        result: self.result.clone(),
+                    },
+                );
+                functions.insert(inner.clone(), params.len());
+                let mut task: Vec<_> = (0..params.len()).map(Instruction::Load).collect();
+                task.push(Instruction::Call(inner.clone(), params.len()));
+                task.push(Instruction::Halt);
+                definitions.push(Instruction::DefineFunction(inner, params.clone(), body));
+                definitions.push(Instruction::DefineFunction(
+                    name,
+                    params,
+                    vec![Instruction::Submit(task.into()), Instruction::Return],
+                ));
+            } else {
+                definitions.push(Instruction::DefineFunction(name, params, body));
+            }
             self.locals.clear();
             self.scopes.clear();
         }
@@ -826,6 +856,14 @@ impl Parser {
                 self.leave_scope();
                 self.code
                     .push(Instruction::Closure(captures, argc, checks.into()));
+            }
+            TokenKind::Ident(name)
+                if name == "await"
+                    && matches!(self.kind(), TokenKind::Ident(_) | TokenKind::LParen)
+                    && self.lookup("await").is_none() =>
+            {
+                self.expression(4)?;
+                self.code.push(Instruction::Wait);
             }
             TokenKind::Ident(name) if name == "match" && self.starts_match() => {
                 self.match_expression()?

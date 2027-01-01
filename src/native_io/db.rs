@@ -50,6 +50,17 @@ fn statement(sql: &str, count: usize, pg: bool) -> R<String> {
     Ok(out)
 }
 pub(super) fn run(engine: &str, input: &Value) -> R<Value> {
+    request(engine, input, &mut Client::default())
+}
+
+// A client belongs to one OS thread for its entire lifetime.
+#[derive(Default)]
+struct Client {
+    db: Option<Handle>,
+    lib: Option<Library>,
+}
+
+fn request(engine: &str, input: &Value, client: &mut Client) -> R<Value> {
     let pg = match engine {
         "postgres" => true,
         "mysql" => false,
@@ -86,9 +97,9 @@ pub(super) fn run(engine: &str, input: &Value) -> R<Value> {
     // All strings and parameter arrays outlive the synchronous client calls.
     let output = unsafe {
         if pg {
-            postgres(&cfg, &query, args)
+            postgres(client, &cfg, &query, args)
         } else {
-            mysql(&cfg, &query, args)
+            mysql(client, &cfg, &query, args)
         }
     }?;
     if output.to_string().len() > 4194304 {
@@ -105,48 +116,60 @@ fn cell(bytes: &[u8], number: bool) -> R<Value> {
     }
     Ok(Value::String(text.into()))
 }
-unsafe fn postgres(cfg: &Config, sql: &str, args: &[Value]) -> R<Value> {
-    let l = Library::open("NEXA_LIBPQ", "libpq.so.5", "libpq.5.dylib", "libpq.dll")?;
-    let keys = [
-        c"host",
-        c"port",
-        c"user",
-        c"password",
-        c"dbname",
-        c"sslmode",
-        c"connect_timeout",
-        c"options",
-        c"client_encoding",
-    ];
-    let port = cs(&cfg.port.to_string())?;
-    let values: [&CStr; 9] = [
-        &cfg.host,
-        &port,
-        &cfg.user,
-        &cfg.password,
-        &cfg.name,
-        if cfg.local { c"prefer" } else { c"verify-full" },
-        c"8",
-        c"-c statement_timeout=15000",
-        c"UTF8",
-    ];
-    let pointers = |a: [&CStr; 9]| {
-        a.iter()
-            .map(|x| x.as_ptr())
-            .chain([null()])
-            .collect::<Vec<_>>()
-    };
-    let db = handle(
-        api!(
-            l,
-            PQconnectdbParams,
-            unsafe extern "C" fn(*const Str, *const Str, i32) -> Ptr
-        )(pointers(keys).as_ptr(), pointers(values).as_ptr(), 0),
-        api!(l, PQfinish, unsafe extern "C" fn(Ptr)),
-    )?;
-    if api!(l, PQstatus, unsafe extern "C" fn(Ptr) -> i32)(db.0) != 0 {
-        return Err("PostgreSQL connection failed".into());
+unsafe fn postgres(client: &mut Client, cfg: &Config, sql: &str, args: &[Value]) -> R<Value> {
+    if client.lib.is_none() {
+        client.lib = Some(Library::open(
+            "NEXA_LIBPQ",
+            "libpq.so.5",
+            "libpq.5.dylib",
+            "libpq.dll",
+        )?);
     }
+    let l = client.lib.as_ref().unwrap();
+    if client.db.is_none() {
+        let keys = [
+            c"host",
+            c"port",
+            c"user",
+            c"password",
+            c"dbname",
+            c"sslmode",
+            c"connect_timeout",
+            c"options",
+            c"client_encoding",
+        ];
+        let port = cs(&cfg.port.to_string())?;
+        let values: [&CStr; 9] = [
+            &cfg.host,
+            &port,
+            &cfg.user,
+            &cfg.password,
+            &cfg.name,
+            if cfg.local { c"prefer" } else { c"verify-full" },
+            c"8",
+            c"-c statement_timeout=15000",
+            c"UTF8",
+        ];
+        let pointers = |a: [&CStr; 9]| {
+            a.iter()
+                .map(|x| x.as_ptr())
+                .chain([null()])
+                .collect::<Vec<_>>()
+        };
+        let db = handle(
+            api!(
+                l,
+                PQconnectdbParams,
+                unsafe extern "C" fn(*const Str, *const Str, i32) -> Ptr
+            )(pointers(keys).as_ptr(), pointers(values).as_ptr(), 0),
+            api!(l, PQfinish, unsafe extern "C" fn(Ptr)),
+        )?;
+        if api!(l, PQstatus, unsafe extern "C" fn(Ptr) -> i32)(db.0) != 0 {
+            return Err("PostgreSQL connection failed".into());
+        }
+        client.db = Some(db);
+    }
+    let db = client.db.as_ref().unwrap();
     let params = args
         .iter()
         .map(|v| match v {
@@ -249,61 +272,68 @@ fn literal(v: &Value) -> String {
         _ => v.to_string(),
     }
 }
-unsafe fn mysql(cfg: &Config, sql: &str, args: &[Value]) -> R<Value> {
-    let l = Library::open(
-        "NEXA_LIBMARIADB",
-        "libmariadb.so.3",
-        "libmariadb.3.dylib",
-        "libmariadb.dll",
-    )?;
-    let init = api!(l, mysql_init, unsafe extern "C" fn(Ptr) -> Ptr);
-    let db = handle(
-        init(null_mut()),
-        api!(l, mysql_close, unsafe extern "C" fn(Ptr)),
-    )?;
-    let options = api!(
-        l,
-        mysql_options,
-        unsafe extern "C" fn(Ptr, i32, *const c_void) -> i32
-    );
-    let set = |key, p| {
-        if options(db.0, key, p) == 0 {
-            Ok(())
-        } else {
-            Err("MySQL client option failed")
+unsafe fn mysql(client: &mut Client, cfg: &Config, sql: &str, args: &[Value]) -> R<Value> {
+    if client.lib.is_none() {
+        client.lib = Some(Library::open(
+            "NEXA_LIBMARIADB",
+            "libmariadb.so.3",
+            "libmariadb.3.dylib",
+            "libmariadb.dll",
+        )?);
+    }
+    let l = client.lib.as_ref().unwrap();
+    if client.db.is_none() {
+        let init = api!(l, mysql_init, unsafe extern "C" fn(Ptr) -> Ptr);
+        let db = handle(
+            init(null_mut()),
+            api!(l, mysql_close, unsafe extern "C" fn(Ptr)),
+        )?;
+        let options = api!(
+            l,
+            mysql_options,
+            unsafe extern "C" fn(Ptr, i32, *const c_void) -> i32
+        );
+        let set = |key, p| {
+            if options(db.0, key, p) == 0 {
+                Ok(())
+            } else {
+                Err("MySQL client option failed")
+            }
+        };
+        for (key, n) in [(0, 8u32), (11, 15), (12, 15), (8, 0)] {
+            set(key, (&n as *const u32).cast())?;
         }
-    };
-    for (key, n) in [(0, 8u32), (11, 15), (12, 15), (8, 0)] {
-        set(key, (&n as *const u32).cast())?;
-    }
-    set(7, c"utf8mb4".as_ptr().cast())?;
-    let ca;
-    if !cfg.local {
-        ca = setting("NEXA_DB_CA")?;
-        set(27, ca.as_ptr().cast())?;
-        for key in [21, 38] {
-            set(key, (&1u8 as *const u8).cast())?;
+        set(7, c"utf8mb4".as_ptr().cast())?;
+        let ca;
+        if !cfg.local {
+            ca = setting("NEXA_DB_CA")?;
+            set(27, ca.as_ptr().cast())?;
+            for key in [21, 38] {
+                set(key, (&1u8 as *const u8).cast())?;
+            }
         }
+        let connect = api!(
+            l,
+            mysql_real_connect,
+            unsafe extern "C" fn(Ptr, Str, Str, Str, Str, u32, Str, c_ulong) -> Ptr
+        );
+        if connect(
+            db.0,
+            cfg.host.as_ptr(),
+            cfg.user.as_ptr(),
+            cfg.password.as_ptr(),
+            cfg.name.as_ptr(),
+            cfg.port.into(),
+            null(),
+            0,
+        )
+        .is_null()
+        {
+            return Err("MySQL connection failed".into());
+        }
+        client.db = Some(db);
     }
-    let connect = api!(
-        l,
-        mysql_real_connect,
-        unsafe extern "C" fn(Ptr, Str, Str, Str, Str, u32, Str, c_ulong) -> Ptr
-    );
-    if connect(
-        db.0,
-        cfg.host.as_ptr(),
-        cfg.user.as_ptr(),
-        cfg.password.as_ptr(),
-        cfg.name.as_ptr(),
-        cfg.port.into(),
-        null(),
-        0,
-    )
-    .is_null()
-    {
-        return Err("MySQL connection failed".into());
-    }
+    let db = client.db.as_ref().unwrap();
     let query = api!(l, mysql_query, unsafe extern "C" fn(Ptr, Str) -> i32);
     let send = |s: &str| -> R<()> {
         if query(db.0, cs(s)?.as_ptr()) != 0 {
@@ -388,6 +418,111 @@ unsafe fn mysql(cfg: &Config, sql: &str, args: &[Value]) -> R<Value> {
     }
     Ok(json!({"columns":columns,"rows":rows}))
 }
+// Reset before handing a successful session to another caller. A reset
+// failure discards the connection, never replays a committed statement.
+unsafe fn reset(client: &Client, pg: bool) -> R<()> {
+    let l = client.lib.as_ref().unwrap();
+    let p = client.db.as_ref().unwrap().0;
+    if pg {
+        if api!(l, PQtransactionStatus, unsafe extern "C" fn(Ptr) -> i32)(p) != 0 {
+            return Err("transaction left open".into());
+        }
+        let result = handle(
+            api!(l, PQexec, unsafe extern "C" fn(Ptr, Str) -> Ptr)(p, c"DISCARD ALL".as_ptr()),
+            api!(l, PQclear, unsafe extern "C" fn(Ptr)),
+        )?;
+        if api!(l, PQresultStatus, unsafe extern "C" fn(Ptr) -> i32)(result.0) != 1 {
+            return Err("reset failed".into());
+        }
+    } else if api!(l, mysql_reset_connection, unsafe extern "C" fn(Ptr) -> i32)(p) != 0
+        || api!(
+            l,
+            mysql_set_character_set,
+            unsafe extern "C" fn(Ptr, Str) -> i32
+        )(p, c"utf8mb4".as_ptr())
+            != 0
+    {
+        return Err("reset failed".into());
+    }
+    Ok(())
+}
+
+pub(super) fn pool(args: &[String]) -> R<()> {
+    use crossbeam_channel::bounded;
+    use std::io::{BufRead, Write};
+    let [engine, size] = args else {
+        return Err("expected backend and pool size".into());
+    };
+    if !matches!(engine.as_str(), "postgres" | "mysql") {
+        return Err("expected postgres or mysql".into());
+    }
+    let size = size
+        .parse::<usize>()
+        .ok()
+        .filter(|n| (1..=16).contains(n))
+        .ok_or("expected size 1..16")?;
+    std::thread::scope(|scope| {
+        let mut workers = Vec::new();
+        for _ in 0..size {
+            let (tx, jobs) = bounded::<Value>(1);
+            let (output, rx) = bounded(1);
+            scope.spawn(move || {
+                let mut client = Client::default();
+                for item in jobs {
+                    let result = request(engine, &item, &mut client);
+                    if result.is_err() || unsafe { reset(&client, engine == "postgres") }.is_err() {
+                        client.db = None;
+                    }
+                    let reply = match result {
+                        Ok(value) => json!({"ok":true,"result":value}),
+                        Err(e) => json!({"ok":false,"error":e}),
+                    };
+                    if output.send(reply).is_err() {
+                        break;
+                    }
+                }
+            });
+            workers.push((tx, rx));
+        }
+        let mut stdin = std::io::stdin().lock();
+        let mut stdout = std::io::stdout().lock();
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            if stdin
+                .by_ref()
+                .take(65537)
+                .read_until(b'\n', &mut line)
+                .map_err(|e| e.to_string())?
+                == 0
+            {
+                return Ok(());
+            }
+            if line.len() > 65536 {
+                return Err("batch exceeds 64 KiB".into());
+            }
+            let batch: Vec<Value> = serde_json::from_slice(&line).map_err(|e| e.to_string())?;
+            if !(1..=64).contains(&batch.len()) {
+                return Err("expected 1..64 requests".into());
+            }
+            let mut sep = "[";
+            for chunk in batch.chunks(size) {
+                for ((tx, _), item) in workers.iter().zip(chunk) {
+                    tx.send(item.clone()).map_err(|_| "worker stopped")?;
+                }
+                for (_, rx) in &workers[..chunk.len()] {
+                    let result = rx.recv().map_err(|_| "worker stopped")?;
+                    write!(stdout, "{sep}{result}").map_err(|e| e.to_string())?;
+                    sep = ",";
+                }
+            }
+            writeln!(stdout, "]")
+                .and_then(|_| stdout.flush())
+                .map_err(|e| e.to_string())?;
+        }
+    })
+}
+
 #[test]
 fn parameter_boundaries() {
     assert_eq!(statement("SELECT %s,%s", 2, true).unwrap(), "SELECT $1,$2");

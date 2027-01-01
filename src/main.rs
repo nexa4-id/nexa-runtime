@@ -39,6 +39,7 @@ nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
 nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --direct [--target TRIPLE] | --standalone [--target windows-x64|linux-x64|macos-x64]]
 nexa gpu opencl|cuda (read JSON from stdin)
+nexa db-pool postgres|mysql SIZE (JSON array per stdin line)
 nexa db-native postgres|mysql (read JSON from stdin)
 nexa db FILE SQL [JSON_ARRAY]
 nexa db-batch FILE SQL JSON_ROWS
@@ -116,7 +117,7 @@ nexa tree | list | verify | update | remove NAME"
                 Ok(())
             })())
         }
-        "db-native" | "gpu" => return report(native_io::run(&command, args.collect())),
+        "db-native" | "db-pool" | "gpu" => return report(native_io::run(&command, args.collect())),
         "db-batch" | "sql" | "db" => {
             return report((|| {
                 let path = args.next().ok_or("expected database path")?;

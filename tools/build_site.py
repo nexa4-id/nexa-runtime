@@ -69,7 +69,7 @@ def build(out, release=None, base=DEFAULT_SITE, verification=""):
     assert set(LABELS) == TARGETS
     # Keep the last published alpha available while the new release is a draft.
     tag = release["tagName"] if release else TAG
-    if release and (tag not in (TAG, "v0.31.0-alpha.1", "v0.30.0-alpha.1", "v0.29.0-alpha.1", "v0.28.0-alpha.1", "v0.27.0-alpha.1", "v0.26.0-alpha.1", "v0.25.0-alpha.1", "v0.24.0-alpha.1") or release["isDraft"]):
+    if release and (tag not in (TAG, "v0.32.0-alpha.1", "v0.31.0-alpha.1", "v0.30.0-alpha.1", "v0.29.0-alpha.1", "v0.28.0-alpha.1", "v0.27.0-alpha.1", "v0.26.0-alpha.1", "v0.25.0-alpha.1", "v0.24.0-alpha.1") or release["isDraft"]):
         raise ValueError("Expected a public release matching the installer")
     download = BASE.replace(TAG, tag)
     assets = {a["name"] for a in release["assets"]} if release else set()

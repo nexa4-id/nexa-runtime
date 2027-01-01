@@ -16,7 +16,7 @@ extern "system" {
     fn LoadLibraryExW(name: *const u16, file: Ptr, flags: u32) -> Ptr;
     fn GetProcAddress(lib: Ptr, name: Str) -> Ptr;
 }
-// Keep loaded modules alive until this single-request CLI process exits.
+// Keep loaded modules alive until the CLI process exits.
 struct Library(Ptr);
 impl Library {
     fn open(key: &str, unix: &str, mac: &str, windows: &str) -> Result<Self, String> {
@@ -77,6 +77,9 @@ macro_rules! api {
 }
 use api;
 pub fn run(cmd: &str, args: Vec<String>) -> Result<(), String> {
+    if cmd == "db-pool" {
+        return db::pool(&args);
+    }
     let [engine] = args.as_slice() else {
         return Err("expected one backend".into());
     };

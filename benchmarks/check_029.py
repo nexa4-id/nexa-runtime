@@ -48,4 +48,4 @@ print(f"Median peak memory change: {memory['Nexa']-memory['Baseline']:+g} KiB")
 if args.linux_release and times["Nexa"] >= 12:
     raise SystemExit("Release blocked. Nexa median must be strictly below 12 ms.")
 
-print("0.32 target below 12 ms:", times["Nexa"] < 12)
+print("0.33 target below 12 ms:", times["Nexa"] < 12)

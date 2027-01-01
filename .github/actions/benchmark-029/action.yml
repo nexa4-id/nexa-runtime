@@ -1,4 +1,4 @@
-name: Nexa 0.32 Linux x64 benchmark
+name: Nexa 0.33 Linux x64 benchmark
 description: Compare with 0.31 on the same runner and verify raw performance samples.
 runs:
   using: composite

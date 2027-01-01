@@ -4,8 +4,6 @@ import json
 import os
 import subprocess
 import sys
-import time
-import urllib.request
 from pathlib import Path
 from run import HERE, service, peak
 
@@ -38,23 +36,20 @@ def main():
     parser.add_argument("--baseline",action="store_true",help="accept 503s on an old binary")
     parser.add_argument("--out",type=Path,required=True)
     args=parser.parse_args()
-    if not 1<=args.clients<=4096 or not 1<=args.rounds<=100:
-        parser.error("expected 1..4096 clients and 1..100 rounds")
+    if not 1<=args.clients<=10000 or not 1<=args.rounds<=100:
+        parser.error("expected 1..10000 clients and 1..100 rounds")
     args.out.mkdir(parents=True,exist_ok=False)
     command=[args.binary.resolve(),"serve",HERE/("forecast.nx" if args.mode=="forecast" else "service.nx"),"--workers","1","--instances",str(args.instances),"--port","0"]
+    if not args.baseline:
+        command+=["--connections",str(max(4096,args.clients+8)),"--queue",str(max(4096,args.clients))]
     with service(command,args.out/"server.log") as (proc,port):
         start=resident(proc)
-        def get(path):
-            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
-                    f"http://127.0.0.1:{port}"+path,timeout=5) as response:
-                return json.load(response)
-        lines=subprocess.check_output(["node",HERE/"burst.cjs",str(port),str(args.clients),str(args.rounds),args.mode],
+        lines=subprocess.check_output(["node",HERE/"burst.cjs",str(port),str(args.clients),str(args.rounds),args.mode,"legacy" if args.baseline else "verify"],
                                       timeout=60+args.rounds*25,text=True)
         batches=[json.loads(line) for line in lines.splitlines()]
         high=peak(proc)
-        time.sleep(1)
-        health=get("/health")
-        stats=None if args.baseline else get("/health/load")
+        summary=batches.pop()
+        health,stats=summary["health"],summary["stats"]
         report=dict(mode=args.mode,clients=args.clients,instances=args.instances,batches=batches,
                     server_start_kib=start,server_peak_kib=high,server_after_kib=resident(proc),
                     health=health,stats=stats)

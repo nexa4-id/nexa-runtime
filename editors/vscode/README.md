@@ -12,10 +12,10 @@ In a trusted workspace, set a breakpoint on an executable statement in a standal
 
 Use **Nexa: Watch File** to restart a trusted program when its source or an imported file changes. Stop the task with Ctrl+C. Restarting clears in-memory state.
 
-## Nexa 0.32
+## Nexa 0.33
 
-Use the integrated terminal to start `nexa serve examples/dispatch.nx --port 8080` from the expanded runtime ZIP. The server accepts native WebSocket clients on `/ws/api/restock`. See the [0.32 guide](https://github.com/nexa4-id/nexa-runtime/blob/v0.32.0-alpha.1/docs/release-0.32.md) for GPU and database prerequisites.
+Use the integrated terminal to start `nexa serve examples/dispatch.nx --port 8080` from the expanded runtime ZIP. The server accepts native WebSocket clients on `/ws/api/restock`. See the [0.33 guide](https://github.com/nexa4-id/nexa-runtime/blob/v0.33.0-alpha.1/docs/release-0.33.md) for GPU and database prerequisites.
 
-## Native Core builds in 0.32
+## Native Core builds in 0.33
 
-Open a local .nx file in a trusted workspace. Run **Nexa: Build Native Executable** from the Command Palette and choose a new file name. The task runs the configured Nexa CLI with --direct and the current host target. It saves pending edits first and leaves execution to you. Existing files are protected by the compiler. With Nexa 0.32, run `nexa doctor` and `nexac --version` to check the installed runtime and standalone compiler.
+Open a local .nx file in a trusted workspace. Run **Nexa: Build Native Executable** from the Command Palette and choose a new file name. The task runs the configured Nexa CLI with --direct and the current host target. It saves pending edits first and leaves execution to you. Existing files are protected by the compiler. With Nexa 0.33, run `nexa doctor` and `nexac --version` to check the installed runtime and standalone compiler.

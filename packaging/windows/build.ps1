@@ -5,7 +5,8 @@ param(
     [switch]$Alpha029,
     [switch]$Alpha030,
     [switch]$Alpha031,
-    [switch]$Alpha032
+    [switch]$Alpha032,
+    [switch]$Alpha033
 )
 $ErrorActionPreference = 'Stop'
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
@@ -17,10 +18,10 @@ $version = '0.24'
 $folder = 'alpha024'
 $product = '{48F13227-0396-44B5-B74D-65DFA266C213}'
 $component = '{0145C9DC-2856-4686-9D7C-CCC7A953B259}'
-if (([int]$Alpha028.IsPresent + [int]$Alpha029.IsPresent + [int]$Alpha030.IsPresent + [int]$Alpha031.IsPresent + [int]$Alpha032.IsPresent) -gt 1) { throw 'Select only one alpha' }
-$withCompiler = $Alpha028 -or $Alpha029 -or $Alpha030 -or $Alpha031 -or $Alpha032
+if (([int]$Alpha028.IsPresent + [int]$Alpha029.IsPresent + [int]$Alpha030.IsPresent + [int]$Alpha031.IsPresent + [int]$Alpha032.IsPresent + [int]$Alpha033.IsPresent) -gt 1) { throw 'Select only one alpha' }
+$withCompiler = $Alpha028 -or $Alpha029 -or $Alpha030 -or $Alpha031 -or $Alpha032 -or $Alpha033
 if ($withCompiler) {
-    $version = if ($Alpha032) { '0.32' } elseif ($Alpha031) { '0.31' } elseif ($Alpha030) { '0.30' } elseif ($Alpha029) { '0.29' } else { '0.28' }
+    $version = if ($Alpha033) { '0.33' } elseif ($Alpha032) { '0.32' } elseif ($Alpha031) { '0.31' } elseif ($Alpha030) { '0.30' } elseif ($Alpha029) { '0.29' } else { '0.28' }
     $leaf = Split-Path $Archive -Leaf
     $parts = (Get-Content -Raw -LiteralPath "$Archive.sha256").Trim() -split '\s+'
     if ($leaf -ne "nexa-v$($version).0-alpha.1-windows-x64.zip" -or $parts.Count -ne 2 -or $parts[1] -ne $leaf) { throw 'Unexpected alpha archive' }
@@ -29,7 +30,11 @@ if ($withCompiler) {
     $folder = 'alpha028'
     $product = '{14F7CDE9-28B7-42C0-ACEB-40D8E4981028}'
     $component = '{AB43C7A4-911F-46D3-AB63-086188E809C2}'
-    if ($Alpha032) {
+    if ($Alpha033) {
+        $folder = 'alpha033'
+        $product = '{40CDF486-0337-4D31-B4A2-9A0AF3B7BE18}'
+        $component = '{193C16A0-6EAC-4568-92B6-D0BAC4494E63}'
+    } elseif ($Alpha032) {
         $folder = 'alpha032'
         $product = '{7CC59ADE-B448-4398-B129-7DD0854D6988}'
         $component = '{F878D948-42C7-49CA-978D-C61F1585F370}'

@@ -37,6 +37,7 @@ enum Step {
     Sub(usize, usize, Operand),
     Mul(usize, usize, Operand),
     Div(usize, usize, Operand),
+    AddDiv(usize, usize, usize, Operand),
     MulAdd(usize, usize, i64, i64),
     Branch(usize, Operand, Test, usize),
     Jump(usize),
@@ -87,6 +88,18 @@ fn lower(code: &[I], start: usize, end: usize, locals: &[Value]) -> Option<Vec<S
                 (
                     Step::Branch(slot(*s, locals)?, Operand::parse(rhs, locals)?, test, *to),
                     5,
+                )
+            }
+            // Keep both operands live until checked division and addition succeed.
+            [I::Load(a), I::Load(b), rhs, I::Offset(_), I::Div, I::Offset(_), I::Add, I::Store(d), ..] => {
+                (
+                    Step::AddDiv(
+                        slot(*d, locals)?,
+                        slot(*a, locals)?,
+                        slot(*b, locals)?,
+                        Operand::parse(rhs, locals)?,
+                    ),
+                    8,
                 )
             }
             [I::Load(s), I::Const(a), I::Offset(_), I::Mul, I::Const(b), I::Offset(_), I::Add, I::Store(d), ..] => {
@@ -219,6 +232,9 @@ pub(super) fn run(
                 Step::Add(d, s, b) => r[d] = r[s].checked_add(b.get(&r))?,
                 Step::Sub(d, s, b) => r[d] = r[s].checked_sub(b.get(&r))?,
                 Step::Mul(d, s, b) => r[d] = r[s].checked_mul(b.get(&r))?,
+                Step::AddDiv(d, a, b, divisor) => {
+                    r[d] = r[a].checked_add(r[b].checked_div(divisor.get(&r))?)?
+                }
                 Step::Div(d, s, b) => r[d] = r[s].checked_div(b.get(&r))?,
                 Step::MulAdd(d, s, a, b) => r[d] = r[s].checked_mul(a)?.checked_add(b)?,
                 Step::Branch(s, b, test, to) => {

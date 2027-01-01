@@ -1,0 +1,5 @@
+async fn twice(x) { return x * 2; }
+fn main() {
+    let task = twice(10);
+    print(await task + await twice(11));
+}
