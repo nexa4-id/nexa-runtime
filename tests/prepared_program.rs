@@ -53,3 +53,47 @@ fn unused_input_is_lazy_and_invalid_numbers_fail_on_access() {
     assert!(vm.run_json(&p, json!(u64::MAX)).is_err());
     assert_eq!(vm.run_json(&p, json!(99)).unwrap(), ["99"]);
 }
+
+#[test]
+fn rest_reply_matches_normal_output_and_preserves_aliases() {
+    let code = compile(
+        r#"fn main(){
+        let initial=input();
+        let changed=put(initial,"k",42);
+        let a=[1,2];
+        let b=std.array.append(a,3);
+        let body=[initial,changed,a,b];
+        print(std.json.stringify(std.map.put(put(map(),"status",200),"body",body)));
+    }"#,
+    )
+    .unwrap();
+    let p = PreparedProgram::new(code).unwrap();
+    let mut vm = Vm::new(1).unwrap();
+    let input = json!({"k":1,"name":"東京"});
+    let expected = json!({"status":200,"body":[input,{"k":42,"name":"東京"},[1,2],[1,2,3]]});
+    let reply = vm.run_json_reply(&p, input.clone()).unwrap();
+    assert_eq!(reply, expected);
+    assert_eq!(vm.run_json(&p, input).unwrap(), [expected.to_string()]);
+}
+
+#[test]
+fn rest_requires_one_output_and_recovers_after_failure() {
+    let mut vm = Vm::new(1).unwrap();
+    for source in [
+        "fn main(){return 0;}",
+        r#"fn main(){print("invalid");}"#,
+        "fn main(){print(input());print(input());}",
+        "fn main(){print(42);print(std.json.stringify(input()));}",
+        "fn main(){print(std.json.stringify(input()));print(42);}",
+    ] {
+        let p = PreparedProgram::new(compile(source).unwrap()).unwrap();
+        assert!(vm
+            .run_json_reply(&p, json!({"status":200,"body":[]}))
+            .is_err());
+    }
+    let p = PreparedProgram::new(compile("fn main(){print(input());}").unwrap()).unwrap();
+    let expected = json!({"status":201,"body":null});
+    for value in [expected.clone(), json!(expected.to_string())] {
+        assert_eq!(vm.run_json_reply(&p, value).unwrap(), expected);
+    }
+}

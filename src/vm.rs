@@ -15,6 +15,8 @@ mod machine;
 
 #[derive(Default)]
 struct Tasks {
+    capture_reply: bool,
+    reply: Option<serde_json::Value>,
     profile: Option<MemoryProfile>,
     next: usize,
     pending: HashMap<usize, TaskHandle<Value>>,
@@ -272,14 +274,40 @@ impl Vm {
         input: serde_json::Value,
     ) -> Result<&[String], String> {
         self.output.clear();
-        self.run_functions(Arc::new(Functions {
+        self.run_functions(Self::request(program, input))
+    }
+    fn request(program: &PreparedProgram, input: serde_json::Value) -> Arc<Functions> {
+        Arc::new(Functions {
             entries: program.entries.clone(),
             input: Some(Value::decode(input)),
             on_break: None,
             jit: None,
-        }))
+        })
+    }
+    /// Execute a REST handler expecting exactly one JSON result. String
+    /// replies remain supported when a handler constructs JSON manually.
+    pub fn run_json_reply(
+        &mut self,
+        program: &PreparedProgram,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.output.clear();
+        let direct = self.execute_main(Self::request(program, input), true)?;
+        match (direct, self.output.as_slice()) {
+            (Some(data), []) => Ok(data),
+            (None, [line]) => serde_json::from_str(line).map_err(|e| e.to_string()),
+            _ => Err("expected exactly one JSON response".into()),
+        }
     }
     fn run_functions(&mut self, functions: Arc<Functions>) -> Result<&[String], String> {
+        self.execute_main(functions, false)?;
+        Ok(&self.output)
+    }
+    fn execute_main(
+        &mut self,
+        functions: Arc<Functions>,
+        capture_reply: bool,
+    ) -> Result<Option<serde_json::Value>, String> {
         let main = functions
             .entries
             .get("main")
@@ -288,6 +316,7 @@ impl Vm {
             return Err("main function must not take parameters".into());
         }
         let (mut tasks, mut stack) = (Tasks::default(), Vec::new());
+        tasks.capture_reply = capture_reply;
         tasks.profile = self.profile.take();
         let outcome = Self::execute(
             &main.code,
@@ -300,7 +329,7 @@ impl Vm {
         );
         self.profile = tasks.profile.take();
         outcome?;
-        Ok(&self.output)
+        Ok(tasks.reply)
     }
     fn execute(
         code: &[Instruction],
@@ -455,7 +484,15 @@ impl Vm {
                             })?;
                     stack.push(value);
                 }
-                Instruction::Print => output.push(stack.pop().ok_or("stack underflow")?.render()?),
+                Instruction::Print => {
+                    let value = stack.pop().ok_or("stack underflow")?;
+                    match value {
+                        Value::Data(d) if tasks.capture_reply && tasks.reply.is_none() => {
+                            tasks.reply = Some(Arc::unwrap_or_clone(d))
+                        }
+                        other => output.push(other.render()?),
+                    }
+                }
                 Instruction::Pop => {
                     stack.pop().ok_or("stack underflow")?;
                 }
@@ -503,7 +540,18 @@ impl Vm {
                 Instruction::Call(name, argc) => {
                     let Some(function) = functions.entries.get(name) else {
                         let start = stack.len().checked_sub(*argc).ok_or("missing arguments")?;
-                        let value = crate::stdlib::call(name, &stack[start..])?;
+                        // Consecutive stringify + print has no observable intermediate
+                        // text in REST mode. Leave the JSON value on the stack for Print.
+                        if tasks.capture_reply
+                            && *argc == 1
+                            && matches!(name.as_str(), "std.json.stringify" | "json_stringify")
+                            && matches!(stack.last(), Some(Value::Data(_)))
+                            && matches!(code.get(pc + 1), Some(Instruction::Print))
+                        {
+                            pc += 1;
+                            continue;
+                        }
+                        let value = crate::stdlib::consume(name, &mut stack[start..])?;
                         stack.truncate(start);
                         stack.push(value);
                         pc += 1;

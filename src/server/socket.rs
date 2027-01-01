@@ -178,11 +178,13 @@ async fn step(
         let routed = if path.is_empty() {
             input
         } else {
-            serde_json::json!({"method":"POST","path":path,"query":"","body":input})
+            let mut request = serde_json::json!({"method":"POST","path":path,"query":""});
+            request["body"] = input;
+            request
         };
-        let lines = execute(pool.clone(), code.clone(), routed).await?;
+        let lines = execute(pool.clone(), code.clone(), routed, !path.is_empty()).await?;
         if path.is_empty() {
-            Ok::<_, StatusCode>((StatusCode::OK, Json(serde_json::json!(lines))))
+            Ok::<_, StatusCode>((StatusCode::OK, Json(lines)))
         } else {
             response(lines)
         }

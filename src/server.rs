@@ -15,17 +15,21 @@ async fn execute(
     pool: Pool,
     code: Arc<PreparedProgram>,
     data: Value,
-) -> Result<Vec<String>, StatusCode> {
+    routed: bool,
+) -> Result<Value, StatusCode> {
     let mut vm = pool
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .pop()
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     tokio::task::spawn_blocking(move || {
-        let result = vm
-            .run_json(&code, data)
-            .map(|lines| lines.to_vec())
-            .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY);
+        let result = if routed {
+            vm.run_json_reply(&code, data)
+        } else {
+            vm.run_json(&code, data)
+                .map(|lines| serde_json::json!(lines))
+        }
+        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY);
         pool.lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .push(vm);
@@ -34,13 +38,7 @@ async fn execute(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
 }
-
-fn response(lines: Vec<String>) -> Result<(StatusCode, Json<Value>), StatusCode> {
-    let [line] = lines.as_slice() else {
-        return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    };
-    let mut reply: Value =
-        serde_json::from_str(line).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+fn response(mut reply: Value) -> Result<(StatusCode, Json<Value>), StatusCode> {
     let status = reply["status"]
         .as_u64()
         .filter(|v| (200..=599).contains(v))
@@ -118,7 +116,7 @@ pub fn serve(
             }),
         )
         .route("/run", post(move |Json(data): Json<Value>| {
-            let request = execute(pool.clone(), code.clone(), data);
+            let request = execute(pool.clone(), code.clone(), data,false);
             async move { request.await.map(Json) }
         }))
         .route("/api/{*path}", on(methods, move |method: Method, uri: Uri, body: axum::body::Bytes| {
@@ -130,7 +128,7 @@ pub fn serve(
                 };
                 let mut data = serde_json::json!({"method":method.as_str(),"path":uri.path(),"query":uri.query().unwrap_or("")});
                 data["body"]=body;
-                response(execute(pool, code, data).await?)
+                response(execute(pool, code, data,true).await?)
             }
         }))
         .layer(DefaultBodyLimit::max(65536)).layer(axum::middleware::from_fn(request_metadata));

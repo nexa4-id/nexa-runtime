@@ -111,6 +111,30 @@ impl V {
         }
     }
 }
+/// VM arguments are consumed after a builtin call. Reuse unique containers,
+/// with copy-on-write when a local, input or worker still holds an alias.
+pub(crate) fn consume(name: &str, args: &mut [V]) -> Result<V, String> {
+    use V::*;
+    let take = |v: &mut V| std::mem::replace(v, Int(0));
+    match (name, args) {
+        ("put" | "std.map.put", [Data(obj), Text(key), value]) => {
+            let map = std::sync::Arc::make_mut(obj)
+                .as_object_mut()
+                .ok_or("put expects a map")?;
+            map.insert(key.to_string(), take(value).json()?);
+            Ok(Data(obj.clone()))
+        }
+        ("append" | "std.array.append", [Data(arr), value]) => {
+            let items = std::sync::Arc::make_mut(arr)
+                .as_array_mut()
+                .ok_or("append expects an array")?;
+            items.push(take(value).json()?);
+            Ok(Data(arr.clone()))
+        }
+        (_, args) => call(name, args),
+    }
+}
+
 pub fn call(name: &str, args: &[V]) -> Result<V, String> {
     use V::*;
     let name = match (name, args) {
@@ -289,6 +313,7 @@ pub fn call(name: &str, args: &[V]) -> Result<V, String> {
             _ => Err("invalid length".into()),
         },
         ("json_parse", [Text(s)]) => V::decode(serde_json::from_str(s).map_err(|e| e.to_string())?),
+        ("json_stringify", [Data(data)]) => Ok(Text(data.to_string().into())),
         ("json_stringify", [v]) => Ok(Text(v.clone().json()?.to_string().into())),
         ("sigmoid", [n]) => V::finite(1.0 / (1.0 + (-n.number()?).exp())),
         ("std.math.multiply", [Data(a), Data(b)]) => vector::multiply(
@@ -313,4 +338,28 @@ fn bounds(start: i64, end: i64, len: usize) -> Result<std::ops::Range<usize>, St
         return Err("invalid slice range".into());
     }
     Ok(start..end)
+}
+
+#[test]
+fn consuming_put_moves_unique_array_storage_and_reuses_map() {
+    use std::sync::Arc;
+    let map = Arc::new(serde_json::json!({}));
+    let original = Arc::as_ptr(&map);
+    let array = serde_json::json!([1, 2, 3]);
+    let buffer = array.as_array().unwrap().as_ptr();
+    let mut args = [V::Data(map), V::Text("rows".into()), V::Data(array.into())];
+    let V::Data(result) = consume("put", &mut args).unwrap() else {
+        panic!("expected map")
+    };
+    assert_eq!(original, Arc::as_ptr(&result));
+    assert_eq!(buffer, result["rows"].as_array().unwrap().as_ptr());
+}
+
+#[test]
+fn consuming_append_preserves_live_aliases() {
+    let shared = std::sync::Arc::new(serde_json::json!([1]));
+    let mut args = [V::Data(shared.clone()), V::Int(2)];
+    let result = consume("append", &mut args).unwrap().json().unwrap();
+    assert_eq!(result, serde_json::json!([1, 2]));
+    assert_eq!(*shared, serde_json::json!([1]));
 }
