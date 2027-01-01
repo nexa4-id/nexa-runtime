@@ -6,11 +6,13 @@ This alpha is for experiments. Run trusted programs only. Windows x64, Linux
 x64 and ARM64, and Apple Silicon macOS are the release targets. Availability
 depends on the assets listed under [Releases](https://github.com/nexa4-id/nexa-runtime/releases).
 
-## Version 0.29
+## Version 0.30
 
 After installation, run `nexa doctor` and `nexac --version`. Both should report
-`0.29.0-alpha.1`. If Windows selects an older release, check
-`%LOCALAPPDATA%\Nexa\alpha029\bin`. Read the [results and limitations](release-0.29.md).
+`0.30.0-alpha.1`. If Windows selects an older release, check
+`%LOCALAPPDATA%\Nexa\alpha030\bin`. Read the [results and limitations](release-0.29.md).
+
+See the [REST, tensor and database guide](release-0.30.md) for 0.30.
 
 ## Install and verify
 

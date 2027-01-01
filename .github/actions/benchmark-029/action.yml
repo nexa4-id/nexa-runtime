@@ -20,7 +20,7 @@ runs:
       run: >-
         python3 benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
         --baseline-nexac target/previous/target/c11/nexac --output-dir target/native-029
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: native-029-linux-x64
         path: |

@@ -76,11 +76,16 @@ jobs:
         run: |
           ./compiler/bootstrap.ps1 -Seed ./target/c11/nexac.exe
           ./compiler/bootstrap.ps1
+          ./compiler/bootstrap.ps1 -Source examples/objects.nx -Output core030.exe
+          if (((& .\core030.exe) -join ',') -ne '50,42,84') { throw 'Core output mismatch' }
       - name: Verify native bootstrap on Linux and macOS
         if: runner.os != 'Windows'
         run: |
           sh compiler/bootstrap.sh --seed target/c11/nexac
           sh compiler/bootstrap.sh
+          sh compiler/bootstrap.sh --compile examples/objects.nx core030
+          test "$(./core030)" = "$(printf '50\n42\n84')"
+          if sh compiler/bootstrap.sh --compile examples/objects.nx core030; then exit 1; fi
       - name: Verify native bootstrap and direct executables
         env:
           NEXA_PLATFORM: ${{ matrix.platform }}
@@ -108,6 +113,13 @@ jobs:
       - run: node --check editors/vscode/extension.js
       - run: node tools/test_native_command.cjs
       - run: node tools/test_editor.cjs target/release/nexa
+      - name: Verify REST, SQLite transactions, tensors and workers
+        run: python benchmarks/services_030.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: services-030-${{ matrix.platform }}
+          path: target/services-030/*/samples.csv
+          if-no-files-found: error
       - name: Package and test installation
         shell: bash
         run: |
@@ -133,11 +145,11 @@ jobs:
         shell: powershell
         run: |
           $base = "dist/nexa-$env:GITHUB_REF_NAME-windows-x64"
-          ./packaging/windows/build.ps1 -Alpha029 -Archive "$base.zip" -Output "$base.msi"
+          ./packaging/windows/build.ps1 -Alpha030 -Archive "$base.zip" -Output "$base.msi"
           python packaging/windows/verify.py "$base.msi" "$base.zip"
           if ($LASTEXITCODE) { throw 'MSI verification failed' }
           $msi = (Resolve-Path "$base.msi").Path
-          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha029\bin'
+          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha030\bin'
           $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /L*v install.log").ExitCode
           if ($rc -ne 0) { throw "Installation failed $rc" }
           try {
@@ -150,7 +162,7 @@ jobs:
             $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/x `"$msi`" /qn /norestart").ExitCode
             if ($rc -ne 0 -or (Test-Path "$bin\nexac.exe") -or (Test-Path "$bin\nexa.exe")) { throw 'MSI uninstall failed' }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexa-${{ matrix.platform }}
           path: dist/
@@ -164,7 +176,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: nexa-*

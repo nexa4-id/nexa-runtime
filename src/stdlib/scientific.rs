@@ -140,7 +140,9 @@ pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
                     .collect::<Vec<_>>(),
             )
         }
-        ("std.tensor.matmul", [x, y]) | ("std.ai.dense", [x, y, _]) => {
+        ("std.tensor.matmul", [x, y])
+        | ("std.ai.dense", [x, y, _])
+        | ("std.tensor.dense_relu", [x, y, _]) => {
             let (a, b) = (matrix(x)?, matrix(y)?);
             let n = b[0].len();
             if a[0].len() != b.len() {
@@ -164,6 +166,9 @@ pub(super) fn call(name: &str, args: &[V]) -> Result<V, String> {
                 }
                 for (v, b) in dst.iter_mut().zip(&bias) {
                     *v = finite(*v + b)?;
+                    if name == "std.tensor.dense_relu" {
+                        *v = v.max(0.);
+                    }
                 }
                 out.push(dst);
             }

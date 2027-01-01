@@ -184,6 +184,10 @@
     "arity": 1
   },
   {
+    "name": "std.tensor.dense_relu",
+    "arity": 3
+  },
+  {
     "name": "std.tensor.matmul",
     "arity": 2
   },

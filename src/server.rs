@@ -1,12 +1,56 @@
 use axum::{
     extract::DefaultBodyLimit,
-    http::StatusCode,
-    routing::{get, post},
+    http::{Method, StatusCode, Uri},
+    routing::{get, on, post, MethodFilter},
     Json, Router,
 };
 use nexa_runtime::{compiler::Instruction, Vm};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
+
+type Pool = Arc<Mutex<Vec<Vm>>>;
+
+async fn execute(
+    pool: Pool,
+    code: Arc<Vec<Instruction>>,
+    data: Value,
+) -> Result<Vec<String>, StatusCode> {
+    let mut vm = pool
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .pop()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    tokio::task::spawn_blocking(move || {
+        let result = vm
+            .run_input(&code, &data.to_string())
+            .map(|lines| lines.to_vec())
+            .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY);
+        pool.lock()
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .push(vm);
+        result
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+}
+
+fn response(lines: Vec<String>) -> Result<(StatusCode, Json<Value>), StatusCode> {
+    let [line] = lines.as_slice() else {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    };
+    let mut reply: Value =
+        serde_json::from_str(line).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    let status = reply["status"]
+        .as_u64()
+        .filter(|v| (200..=599).contains(v))
+        .and_then(|v| StatusCode::from_u16(v as u16).ok())
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    let body = reply
+        .get_mut("body")
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?
+        .take();
+    Ok((status, Json(body)))
+}
 
 pub fn serve(
     code: Vec<Instruction>,
@@ -24,6 +68,13 @@ pub fn serve(
     let pool = Arc::new(Mutex::new(available));
     let health = pool.clone();
     let code = Arc::new(code);
+    let rest_pool = pool.clone();
+    let rest_code = code.clone();
+    let methods = MethodFilter::GET
+        .or(MethodFilter::POST)
+        .or(MethodFilter::PUT)
+        .or(MethodFilter::PATCH)
+        .or(MethodFilter::DELETE);
     let app = Router::new()
         .route(
             "/",
@@ -41,32 +92,21 @@ pub fn serve(
                 ))
             }),
         )
-        .route(
-            "/run",
-            post(move |Json(data): Json<Value>| {
-                let pool = pool.clone();
-                let code = code.clone();
-                async move {
-                    let mut vm = pool
-                        .lock()
-                        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                        .pop()
-                        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-                    tokio::task::spawn_blocking(move || {
-                        let result = vm
-                            .run_input(&code, &data.to_string())
-                            .map(|lines| Json(lines.to_vec()))
-                            .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY);
-                        pool.lock()
-                            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                            .push(vm);
-                        result
-                    })
-                    .await
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                }
-            }),
-        )
+        .route("/run", post(move |Json(data): Json<Value>| {
+            let request = execute(pool.clone(), code.clone(), data);
+            async move { request.await.map(Json) }
+        }))
+        .route("/api/{*path}", on(methods, move |method: Method, uri: Uri, body: axum::body::Bytes| {
+            let pool = rest_pool.clone();
+            let code = rest_code.clone();
+            async move {
+                let body: Value = if body.is_empty() { Value::Null } else {
+                    serde_json::from_slice(&body).map_err(|_|StatusCode::BAD_REQUEST)?
+                };
+                let data = serde_json::json!({"method":method.as_str(),"path":uri.path(),"query":uri.query().unwrap_or(""),"body":body});
+                response(execute(pool, code, data).await?)
+            }
+        }))
         .layer(DefaultBodyLimit::max(65536));
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)

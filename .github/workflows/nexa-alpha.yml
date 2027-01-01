@@ -73,7 +73,7 @@ jobs:
         run: cargo test --locked --release --all-targets
       - if: runner.os != 'macOS'
         run: cargo run --locked --release -- jit examples/simd.nx --simd --stats --bench
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexa-${{ matrix.os }}
           path: |
@@ -108,7 +108,7 @@ jobs:
       - run: python3 benchmarks/engines.py --require-all
       - run: python3 benchmarks/engines.py --calls --require-all
       - run: python3 benchmarks/invoices.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: process-benchmark
           path: |

@@ -14,6 +14,16 @@ class AcceleratorTests(unittest.TestCase):
             b=[list(range(n)),list(reversed(range(n)))]
             self.assertEqual(accelerate.gpu_request(a,b,20),accelerate.product(a,b,"cpu",1))
 
+    def test_fused(self):
+        model={"inputs":[[2,-1]],"layers":[{"weights":[[1,-1],[1,1]],"bias":[2,1],"activation":"relu"}]}
+        with patch("accelerate.gpu_request",return_value=[[3,0]]) as gpu:
+            self.assertEqual(accelerate.infer(model,"gpu",5),[[3,0]])
+            self.assertEqual(gpu.call_args.args[-1],[2,1])
+        with patch("accelerate.gpu_request",side_effect=RuntimeError("offline")):
+            self.assertEqual(accelerate.infer(model,"auto",5),[[3,0]])
+            with self.assertRaises(RuntimeError):
+                accelerate.infer(model,"gpu",5)
+
     def test_network(self):
         network={"inputs":[[2,-1],[0,1]],"layers":[
             {"weights":[[1,0],[0,1]],"bias":[0,0],"activation":"relu"},

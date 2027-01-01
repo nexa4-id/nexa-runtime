@@ -12,6 +12,6 @@ In a trusted workspace, set a breakpoint on an executable statement in a standal
 
 Use **Nexa: Watch File** to restart a trusted program when its source or an imported file changes. Stop the task with Ctrl+C. Restarting clears in-memory state.
 
-## Native Core builds in 0.29
+## Native Core builds in 0.30
 
-Open a local .nx file in a trusted workspace. Run **Nexa: Build Native Executable** from the Command Palette and choose a new file name. The task runs the configured Nexa CLI with --direct and the current host target. It saves pending edits first and leaves execution to you. Existing files are protected by the compiler. With Nexa 0.29, run `nexa doctor` and `nexac --version` to check the installed runtime and standalone compiler.
+Open a local .nx file in a trusted workspace. Run **Nexa: Build Native Executable** from the Command Palette and choose a new file name. The task runs the configured Nexa CLI with --direct and the current host target. It saves pending edits first and leaves execution to you. Existing files are protected by the compiler. With Nexa 0.30, run `nexa doctor` and `nexac --version` to check the installed runtime and standalone compiler.

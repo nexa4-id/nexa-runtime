@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$Archive,
     [Parameter(Mandatory=$true)][string]$Output,
     [switch]$Alpha028,
-    [switch]$Alpha029
+    [switch]$Alpha029,
+    [switch]$Alpha030
 )
 $ErrorActionPreference = 'Stop'
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
@@ -14,10 +15,10 @@ $version = '0.24'
 $folder = 'alpha024'
 $product = '{48F13227-0396-44B5-B74D-65DFA266C213}'
 $component = '{0145C9DC-2856-4686-9D7C-CCC7A953B259}'
-if ($Alpha028 -and $Alpha029) { throw 'Select only one alpha' }
-$withCompiler = $Alpha028 -or $Alpha029
+if (([int]$Alpha028.IsPresent + [int]$Alpha029.IsPresent + [int]$Alpha030.IsPresent) -gt 1) { throw 'Select only one alpha' }
+$withCompiler = $Alpha028 -or $Alpha029 -or $Alpha030
 if ($withCompiler) {
-    $version = if ($Alpha029) { '0.29' } else { '0.28' }
+    $version = if ($Alpha030) { '0.30' } elseif ($Alpha029) { '0.29' } else { '0.28' }
     $leaf = Split-Path $Archive -Leaf
     $parts = (Get-Content -Raw -LiteralPath "$Archive.sha256").Trim() -split '\s+'
     if ($leaf -ne "nexa-v$($version).0-alpha.1-windows-x64.zip" -or $parts.Count -ne 2 -or $parts[1] -ne $leaf) { throw 'Unexpected alpha archive' }
@@ -26,6 +27,11 @@ if ($withCompiler) {
     $folder = 'alpha028'
     $product = '{14F7CDE9-28B7-42C0-ACEB-40D8E4981028}'
     $component = '{AB43C7A4-911F-46D3-AB63-086188E809C2}'
+    if ($Alpha030) {
+        $folder = 'alpha030'
+        $product = '{B1302362-F10B-47B2-A995-6E9F127C33B8}'
+        $component = '{6D9770E3-9612-42A3-AE11-4E36F5FC3087}'
+    }
     if ($Alpha029) {
         $folder = 'alpha029'
         $product = '{AEB49B50-2651-4291-9BD2-63655431D484}'

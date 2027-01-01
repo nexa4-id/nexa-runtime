@@ -38,6 +38,8 @@ nexa dev [FILE] [--workers N] [--input JSON_FILE | --port PORT]
 nexa check [FILE] [--strict]
 nexa build [FILE] [--output NEW_EXECUTABLE] [--strict] [--native [--target TRIPLE] | --jit | --wasm | --object | --direct [--target TRIPLE] | --standalone [--target windows-x64|linux-x64|macos-x64]]
 nexa db FILE SQL [JSON_ARRAY]
+nexa db-batch FILE SQL JSON_ROWS
+nexa db-check sqlite|postgres|mysql
 nexa sql postgres|mysql SQL [JSON_ARRAY]
 nexa http URL [JSON_BODY]
 nexa core FILE | nexa core --bootstrap
@@ -86,10 +88,45 @@ nexa list | verify | update | remove NAME"
                 Ok(())
             })())
         }
-        "sql" | "db" => {
+        "db-check" => {
+            return report((|| {
+                let engine = args.next().ok_or("expected engine")?;
+                if args.next().is_some() {
+                    return Err("expected one engine".into());
+                }
+                let params = [serde_json::json!("hello")];
+                let sql = "SELECT CAST(? AS CHAR(5)), NULL";
+                let response = match engine.as_str() {
+                    "sqlite" => nexa_runtime::database::execute(":memory:", sql, &params)?,
+                    #[cfg(any(windows, feature = "odbc"))]
+                    "postgres" | "mysql" => nexa_runtime::odbc::query(&engine, sql, &params)?,
+                    #[cfg(not(any(windows, feature = "odbc")))]
+                    "postgres" | "mysql" => {
+                        return Err("rebuild with --features odbc and unixODBC".into())
+                    }
+                    _ => return Err("expected sqlite, postgres or mysql".into()),
+                };
+                if response["rows"] != serde_json::json!([["hello", null]]) {
+                    return Err("database round trip failed".into());
+                }
+                println!("{}", serde_json::json!({"engine":engine,"ok":true}));
+                Ok(())
+            })())
+        }
+        "db-batch" | "sql" | "db" => {
             return report((|| {
                 let path = args.next().ok_or("expected database path")?;
                 let sql = args.next().ok_or("expected SQL statement")?;
+                if command == "db-batch" {
+                    let rows: Vec<Vec<serde_json::Value>> =
+                        serde_json::from_str(&args.next().ok_or("expected JSON rows")?)
+                            .map_err(|e| e.to_string())?;
+                    if args.next().is_some() {
+                        return Err("too many arguments".into());
+                    }
+                    println!("{}", nexa_runtime::database::batch(&path, &sql, &rows)?);
+                    return Ok(());
+                }
                 let params: Vec<serde_json::Value> =
                     serde_json::from_str(&args.next().unwrap_or_else(|| "[]".into()))
                         .map_err(|e| e.to_string())?;

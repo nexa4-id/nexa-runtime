@@ -17,6 +17,10 @@
     print(std.ai.dense(x,w,[1,0]));
 }</pre>
 <p>Expected output is <code>[[3.0,2.0]]</code>. For a local JSON playground, run <code>nexa serve examples/service.nx</code> and open <code>http://127.0.0.1:8080/</code>.</p>
+<h2>0.30 · Dense ReLU</h2>
+<p><code>std.tensor.dense_relu(x, weights, bias)</code> computes <code>max(0, x × weights + bias)</code> for each output. Use rectangular matrices with matching inner dimensions and one bias per output column.</p>
+<pre>print(std.tensor.dense_relu([[2,3]], [[1,-1],[2,1]], [1,0]));</pre>
+<h2>REST · JSON</h2><p>Run <code>nexa serve examples/rest.nx</code> and send <code>[[2,3]]</code> as JSON to <code>POST /api/predict</code>. Expect <code>[[9.0,1.0]]</code>.</p>
 <script>
 const field=document.querySelector('#q'),statusLine=document.querySelector('#status'),rows=document.querySelector('#rows');
 fetch('functions.json').then(r=>r.json()).then(items=>{

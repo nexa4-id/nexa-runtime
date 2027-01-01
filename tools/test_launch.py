@@ -116,6 +116,9 @@ try:
     subprocess.run([exe,"install","signals@1.0.0"], cwd=project, env=env, check=True, timeout=30)
     (project / "main.nx").write_text('import "pkg:signals";\nfn main(){ print(signal_energy([3,4])); }')
     assert subprocess.check_output([exe,"run"],cwd=project,env=env,text=True,timeout=15).strip()=="25"
+    subprocess.run([exe,"install","responses@1.0.0"],cwd=project,env=env,check=True,timeout=30)
+    (project / "main.nx").write_text('import "pkg:responses";\nfn main(){ print(json_response(201,42)); }')
+    assert json.loads(subprocess.check_output([exe,"run"],cwd=project,env=env,text=True,timeout=15))=={"status":201,"body":42}
 finally:
     registry.terminate()
     registry.wait(timeout=5)
