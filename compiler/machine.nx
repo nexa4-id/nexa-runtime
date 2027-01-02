@@ -1,841 +1,956 @@
-// Nexa direct backend. The input is [target, Core IR lines].
+// Host protocol: target, CR, then LF-separated Core IR.
 // The assembler emits complete instruction sequences, and the linker resolves
 // branch targets by offset from the start of the code section.
 fn join(a,b) {
-    let i=0;
-    while(i<len(b)){ a=append(a,get(b,i)); i=i+1; }
-    return a;
+  let i=0;
+  while(i<len(b)){ a=append(a,get(b,i)); i=i+1; }
+  return a;
 }
 fn pad(a,n){
-    if(len(a)>n){throw "overlapping sections";}
-    while(len(a)<n){a=append(a,0);}
-    return a;
+  if(len(a)>n){throw "overlapping sections";}
+  while(len(a)<n){a=append(a,0);}
+  return a;
 }
 fn le(value,n){
-    let b=[];
-    while(n>0){
-        let q=value/256;
-        let r=value-q*256;
-        if(r<0){r=r+256;q=q-1;}
-        b=append(b,r);value=q;n=n-1;
-    }
-    return b;
+  let b=[];
+  while(n>0){
+    let q=value/256;
+    let r=value-q*256;
+    if(r<0){r=r+256;q=q-1;}
+    b=append(b,r);value=q;n=n-1;
+  }
+  return b;
 }
 fn d(n){return le(n,4);}
 fn q(n){return le(n,8);}
 fn round_up(n,size){return (n+size-1)/size*size;}
 fn elf(size,arm){
-    let cpu=62;
-    if(arm){cpu=183;}
-    let out=pad([127,69,76,70,2,1,1],16);
-    out=join(out,[2,0,cpu,0,1,0,0,0]);
-    out=join(join(out,q(4194480)),q(64));
-    out=join(pad(out,52),[64,0,56,0,2,0]);
-    out=join(pad(out,64),[1,0,0,0,5,0,0,0]);
-    out=join(join(pad(out,80),q(4194304)),q(4194304));
-    out=join(join(join(out,q(size+176)),q(size+176)),q(4096));
-    return pad(join(out,[81,229,116,100,6]),176);
+  let cpu=62;
+  if(arm){cpu=183;}
+  let out=pad([127,69,76,70,2,1,1],16);
+  out=join(out,[2,0,cpu,0,1,0,0,0]);
+  out=join(join(out,q(4194480)),q(64));
+  out=join(pad(out,52),[64,0,56,0,2,0]);
+  out=join(pad(out,64),[1,0,0,0,5,0,0,0]);
+  out=join(join(pad(out,80),q(4194304)),q(4194304));
+  out=join(join(join(out,q(size+176)),q(size+176)),q(4096));
+  return pad(join(out,[81,229,116,100,6]),176);
 }
 fn section(out,title,va,raw,size,flags){
-    out=pad(join(out,title),len(out)+8);
-    out=join(join(out,d(size)),d(va));
-    out=join(join(out,d(size)),d(raw));
-    return join(pad(out,len(out)+12),d(flags));
+  out=pad(join(out,title),len(out)+8);
+  out=join(join(out,d(size)),d(va));
+  out=join(join(out,d(size)),d(raw));
+  return join(pad(out,len(out)+12),d(flags));
 }
 fn pe(size){
-    let raw=round_up(size,512);
-    let o=join(pad([77,90],60),d(128));
-    o=join(pad(o,128),[80,69,0,0,100,134,2,0]);
-    o=join(pad(o,148),[240,0,35,0,11,2,0,0]);
-    o=join(join(o,d(raw)),d(512));
-    o=join(join(pad(o,168),d(8192)),d(8192));
-    o=join(o,q(5368709120));
-    o=join(join(o,d(4096)),d(512));
-    o=join(pad(append(o,6),200),[6]);
-    o=join(pad(o,208),d(8192+round_up(size,4096)));
-    o=join(o,d(512));
-    o=join(pad(o,220),[3,0,0,1]);
-    let k=0;
-    while(k<2){o=join(join(o,q(1048576)),q(4096));k=k+1;}
-    o=join(pad(o,260),d(16));
-    o=join(join(pad(o,272),d(4096)),d(40));
-    o=join(join(pad(o,360),d(4192)),d(64));
-    o=section(pad(o,392),[46,105,100,97,116,97],4096,512,512,3221225536);
-    o=section(o,[46,116,101,120,116],8192,1024,raw,1610612768);
-    // KERNEL32.dll import descriptor and parallel lookup/address tables.
-    o=join(pad(o,512),d(4448));
-    o=join(join(pad(o,524),d(4144)),d(4192));
-    o=join(pad(o,560),[75,69,82,78,69,76,51,50,46,100,108,108,0]);
-    let table=[];
-    let entry=4256;
-    while(entry<4448){table=join(table,q(entry));entry=entry+32;}
-    table=join(table,q(4512));
-    o=join(pad(o,608),table);
-    o=join(pad(o,674),[71,101,116,83,116,100,72,97,110,100,108,101]);
-    o=join(pad(o,706),[87,114,105,116,101,70,105,108,101]);
-    o=join(pad(o,738),[69,120,105,116,80,114,111,99,101,115,115]);
-    o=join(pad(o,770),[71,101,116,80,114,111,99,101,115,115,72,101,97,112]);
-    o=join(pad(o,802),[72,101,97,112,65,108,108,111,99]);
-    o=join(pad(o,834),[72,101,97,112,70,114,101,101]);
-    o=join(pad(o,864),table);
-    return pad(join(pad(o,930),[82,101,97,100,70,105,108,101]),1024);
+  let raw=round_up(size,512);
+  let o=join(pad([77,90],60),d(128));
+  o=join(pad(o,128),[80,69,0,0,100,134,2,0]);
+  o=join(pad(o,148),[240,0,35,0,11,2,0,0]);
+  o=join(join(o,d(raw)),d(512));
+  o=join(join(pad(o,168),d(8192)),d(8192));
+  o=join(o,q(5368709120));
+  o=join(join(o,d(4096)),d(512));
+  o=join(pad(append(o,6),200),[6]);
+  o=join(pad(o,208),d(8192+round_up(size,4096)));
+  o=join(o,d(512));
+  o=join(pad(o,220),[3,0,0,1]);
+  let k=0;
+  while(k<2){o=join(join(o,q(1048576)),q(4096));k=k+1;}
+  o=join(pad(o,260),d(16));
+  o=join(join(pad(o,272),d(4096)),d(40));
+  o=join(join(pad(o,360),d(4192)),d(64));
+  o=section(pad(o,392),[46,105,100,97,116,97],4096,512,512,3221225536);
+  o=section(o,[46,116,101,120,116],8192,1024,raw,1610612768);
+  // KERNEL32.dll import descriptor and parallel lookup/address tables.
+  o=join(pad(o,512),d(4448));
+  o=join(join(pad(o,524),d(4144)),d(4192));
+  o=join(pad(o,560),[75,69,82,78,69,76,51,50,46,100,108,108,0]);
+  let table=[];
+  let entry=4256;
+  while(entry<4448){table=join(table,q(entry));entry=entry+32;}
+  table=join(table,q(4512));
+  o=join(pad(o,608),table);
+  o=join(pad(o,674),[71,101,116,83,116,100,72,97,110,100,108,101]);
+  o=join(pad(o,706),[87,114,105,116,101,70,105,108,101]);
+  o=join(pad(o,738),[69,120,105,116,80,114,111,99,101,115,115]);
+  o=join(pad(o,770),[71,101,116,80,114,111,99,101,115,115,72,101,97,112]);
+  o=join(pad(o,802),[72,101,97,112,65,108,108,111,99]);
+  o=join(pad(o,834),[72,101,97,112,70,114,101,101]);
+  o=join(pad(o,864),table);
+  return pad(join(pad(o,930),[82,101,97,100,70,105,108,101]),1024);
 }
 fn address(symbols,key){
-    if(len(symbols)==0){return 0;}
-    if(std.map.has(symbols,key)==false){throw "unresolved symbol "+key;}
-    return get(symbols,key);
+  if(len(symbols)==0){return 0;}
+  if(std.map.has(symbols,key)==false){throw "unresolved symbol "+key;}
+  return get(symbols,key);
 }
 fn rel(prefix,pc,target){
-    return join(prefix,d(target-pc-len(prefix)-4));
+  return join(prefix,d(target-pc-len(prefix)-4));
 }
 fn win_import(bytes,pc,index){
-    return join(bytes,rel([255,21],pc+len(bytes),4192+8*index-8192));
+  return join(bytes,rel([255,21],pc+len(bytes),4192+8*index-8192));
 }
 fn runtime_x64(op,pc,syms,win){
-    if(op=="entry"){
-        let b=join([72,131,228,240,65,188],d(256));
-        b=join(b,rel([232],pc+len(b),address(syms,"fn:main")));
-        b=join(b,[49,255]);
-        return join(b,rel([233],pc+len(b),address(syms,"exit")));
+  if(op=="entry"){
+    let b=join([72,131,228,240,65,188],d(256));
+    b=join(b,rel([232],pc+len(b),address(syms,"fn:main")));
+    b=join(b,[49,255]);
+    return join(b,rel([233],pc+len(b),address(syms,"exit")));
+  }
+  if(op=="fail"){return [191,1,0,0,0];}
+  if(op=="exit"){
+    if(win){return win_import([137,249,72,131,228,240,72,131,236,32],pc,2);}
+    return [184,60,0,0,0,15,5];
+  }
+  // Convert a signed integer backwards into a stack buffer, using unsigned
+  // division so the magnitude of INT64_MIN is representable.
+  if(op=="write"){
+    return [72,131,236,88,72,141,116,36,87,198,6,10,73,137,192,72,133,192,121,3,72,247,216,185,10,0,0,0];
+  }
+  if(op=="digit"){
+    let b=[49,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192];
+    b=join(b,rel([15,133],pc+len(b),pc));
+    b=join(b,[77,133,192,121,6,72,255,206,198,6,45,72,141,124,36,88,72,41,247]);
+    if(win){
+      b=win_import(join(b,[185,245,255,255,255]),pc,0);
+      b=win_import(join(b,[72,137,193,72,137,242,73,137,248,76,141,76,36,48,72,199,68,36,32,0,0,0,0]),pc,1);
+      b=join(b,[133,192]);
+      b=join(b,rel([15,132],pc+len(b),address(syms,"fail")));
+    }else{
+      b=join(b,[72,137,250,191,1,0,0,0,184,1,0,0,0,15,5,72,57,208]);
+      b=join(b,rel([15,133],pc+len(b),address(syms,"fail")));
     }
-    if(op=="fail"){return [191,1,0,0,0];}
-    if(op=="exit"){
-        if(win){return win_import([137,249,72,131,228,240,72,131,236,32],pc,2);}
-        return [184,60,0,0,0,15,5];
-    }
-    // Convert a signed integer backwards into a stack buffer, using unsigned
-    // division so the magnitude of INT64_MIN is representable.
-    if(op=="write"){
-        return [72,131,236,88,72,141,116,36,87,198,6,10,73,137,192,72,133,192,121,3,72,247,216,185,10,0,0,0];
-    }
-    if(op=="digit"){
-        let b=[49,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192];
-        b=join(b,rel([15,133],pc+len(b),pc));
-        b=join(b,[77,133,192,121,6,72,255,206,198,6,45,72,141,124,36,88,72,41,247]);
-        if(win){
-            b=win_import(join(b,[185,245,255,255,255]),pc,0);
-            b=win_import(join(b,[72,137,193,72,137,242,73,137,248,76,141,76,36,48,72,199,68,36,32,0,0,0,0]),pc,1);
-            b=join(b,[133,192]);
-            b=join(b,rel([15,132],pc+len(b),address(syms,"fail")));
-        }else{
-            b=join(b,[72,137,250,191,1,0,0,0,184,1,0,0,0,15,5,72,57,208]);
-            b=join(b,rel([15,133],pc+len(b),address(syms,"fail")));
-        }
-        return join(b,[72,131,196,88,195]);
-    }
-    throw "unknown runtime symbol";
+    return join(b,[72,131,196,88,195]);
+  }
+  throw "unknown runtime symbol";
 }
 fn cmp_code(op){
-    if(op=="=="){return 148;}
-    if(op=="!="){return 149;}
-    if(op=="<"){return 156;}
-    if(op=="<="){return 158;}
-    if(op==">"){return 159;}
-    if(op==">="){return 157;}
-    throw "unsupported machine instruction "+op;
+  if(op=="=="){return 148;}
+  if(op=="!="){return 149;}
+  if(op=="<"){return 156;}
+  if(op=="<="){return 158;}
+  if(op==">"){return 159;}
+  if(op==">="){return 157;}
+  throw "unsupported machine instruction "+op;
 }
 fn slot(n){
-    if(n<0){throw "negative slot";}
-    if(n>=64){throw "direct backend requires at most 64 slots";}
-    return n;
+  if(n<0){throw "negative slot";}
+  if(n>=64){throw "direct backend requires at most 64 slots";}
+  return n;
 }
 // The first three slots stay in callee-saved r13..r15. Spill the rest.
 fn read_slot(n,reg){
-    if(slot(n)<3){return [73,139,197+n+8*reg];}
-    return join([72,139,133+8*reg],d(-8*(n+1)));
+  if(slot(n)<3){return [73,139,197+n+8*reg];}
+  return join([72,139,133+8*reg],d(-8*(n+1)));
 }
 fn write_slot(n){
-    if(slot(n)<3){return [73,137,197+n];}
-    return join([72,137,133],d(-8*(n+1)));
+  if(slot(n)<3){return [73,137,197+n];}
+  return join([72,137,133],d(-8*(n+1)));
 }
 fn x64(parts,pc,syms,win){
-    let op=get(parts,0);
-    let fail=address(syms,"fail");
-    if(op=="rt"){return runtime_x64(get(parts,1),pc,syms,win);}
-    // A 16-byte stack cell preserves ABI alignment at every call site.
-    if(op=="fn"){
-        let count=slot(std.convert.int(get(parts,2)));
-        let b=rel([65,255,204,15,132],pc,fail);
-        b=join(b,[85,72,137,229,72,129,236,0,2,0,0,65,85,65,86,65,87,83]);
-        let i=0;
-        while(i<count){
-            b=join(join(b,[72,139,133]),d(16*(count-i)));
-            b=join(b,write_slot(i));
-            i=i+1;
-        }
-        return b;
+  let op=get(parts,0);
+  let fail=address(syms,"fail");
+  if(op=="rt"){return runtime_x64(get(parts,1),pc,syms,win);}
+  // A 16-byte stack cell preserves ABI alignment at every call site.
+  if(op=="fn"){
+    let count=slot(std.convert.int(get(parts,2)));
+    let b=rel([65,255,204,15,132],pc,fail);
+    b=join(b,[85,72,137,229,72,129,236,0,2,0,0,65,85,65,86,65,87,83]);
+    let i=0;
+    while(i<count){
+      b=join(join(b,[72,139,133]),d(16*(count-i)));
+      b=join(b,write_slot(i));
+      i=i+1;
     }
-    if(op=="return"){return [88,88,91,65,95,65,94,65,93,65,255,196,201,195];}
-    if(op=="print"){return rel([88,88,232],pc,address(syms,"write"));}
-    if(op=="int"){return join(join([72,184],q(std.convert.int(get(parts,1)))),[80,80]);}
-    if(op=="store"){return join([88,88],write_slot(std.convert.int(get(parts,1))));}
-    if(op=="load"){return join(read_slot(std.convert.int(get(parts,1)),0),[80,80]);}
-    if(op=="jump"){return rel([233],pc,address(syms,get(parts,1)));}
-    if(op=="whenfalse"){return rel([88,88,72,133,192,15,132],pc,address(syms,get(parts,1)));}
-    if(op=="call"){
-        let callbytes=rel([232],pc,address(syms,"fn:"+get(parts,1)));
-        let size=16*slot(std.convert.int(get(parts,2)));
-        return join(join(join(callbytes,[72,129,196]),d(size)),[80,80]);
-    }
-    if(op=="neg"){return join(rel([88,88,72,247,216,15,128],pc,fail),[80,80]);}
-    let b=[89,89,88,88];
-    if(op=="+"){b=join(b,[72,1,200]);}
-    else if(op=="-"){b=join(b,[72,41,200]);}
-    else if(op=="*"){b=join(b,[72,15,175,193]);}
-    else if(op=="/"){
-        b=rel(join(b,[72,133,201,15,132]),pc,fail);
-        b=join(b,[72,131,249,255,117,11,72,247,216]);
-        b=join(b,rel([15,128],pc+len(b),fail));
-        return join(b,[235,5,72,153,72,247,249,80,80]);
-    }else{
-        return join(b,[72,57,200,15,cmp_code(op),192,72,15,182,192,80,80]);
-    }
-    return join(rel(join(b,[15,128]),pc,fail),[80,80]);
+    return b;
+  }
+  if(op=="return"){return [88,88,91,65,95,65,94,65,93,65,255,196,201,195];}
+  if(op=="print"){return rel([88,88,232],pc,address(syms,"write"));}
+  if(op=="int"){return join(join([72,184],q(std.convert.int(get(parts,1)))),[80,80]);}
+  if(op=="store"){return join([88,88],write_slot(std.convert.int(get(parts,1))));}
+  if(op=="load"){return join(read_slot(std.convert.int(get(parts,1)),0),[80,80]);}
+  if(op=="jump"){return rel([233],pc,address(syms,get(parts,1)));}
+  if(op=="whenfalse"){return rel([88,88,72,133,192,15,132],pc,address(syms,get(parts,1)));}
+  if(op=="call"){
+    let callbytes=rel([232],pc,address(syms,"fn:"+get(parts,1)));
+    let size=16*slot(std.convert.int(get(parts,2)));
+    return join(join(join(callbytes,[72,129,196]),d(size)),[80,80]);
+  }
+  if(op=="neg"){return join(rel([88,88,72,247,216,15,128],pc,fail),[80,80]);}
+  let b=[89,89,88,88];
+  if(op=="+"){b=join(b,[72,1,200]);}
+  else if(op=="-"){b=join(b,[72,41,200]);}
+  else if(op=="*"){b=join(b,[72,15,175,193]);}
+  else if(op=="/"){
+    b=rel(join(b,[72,133,201,15,132]),pc,fail);
+    b=join(b,[72,131,249,255,117,11,72,247,216]);
+    b=join(b,rel([15,128],pc+len(b),fail));
+    return join(b,[235,5,72,153,72,247,249,80,80]);
+  }else{
+    return join(b,[72,57,200,15,cmp_code(op),192,72,15,182,192,80,80]);
+  }
+  return join(rel(join(b,[15,128]),pc,fail),[80,80]);
 }
 // AArch64 Linux. Words are little endian, branches are relative to the
 // instruction itself. x19 bounds call depth, x29 anchors each local frame.
 fn words(values){
-    let out=[];let i=0;
-    while(i<len(values)){out=join(out,d(get(values,i)));i=i+1;}
-    return out;
+  let out=[];let i=0;
+  while(i<len(values)){out=join(out,d(get(values,i)));i=i+1;}
+  return out;
 }
 fn branch_word(op,at,target,condition){
-    let delta=(target-at)/4;
-    if(condition>=0){
-        if(delta< -262144){throw "conditional branch too far";}
-        if(delta>=262144){throw "conditional branch too far";}
-        if(delta<0){delta=delta+524288;}
-        return 1409286144+delta*32+condition;
-    }
-    if(delta< -33554432){throw "branch too far";}
-    if(delta>=33554432){throw "branch too far";}
-    if(delta<0){delta=delta+67108864;}
-    return op+delta;
+  let delta=(target-at)/4;
+  if(condition>=0){
+    if(delta< -262144){throw "conditional branch too far";}
+    if(delta>=262144){throw "conditional branch too far";}
+    if(delta<0){delta=delta+524288;}
+    return 1409286144+delta*32+condition;
+  }
+  if(delta< -33554432){throw "branch too far";}
+  if(delta>=33554432){throw "branch too far";}
+  if(delta<0){delta=delta+67108864;}
+  return op+delta;
 }
 // Darwin ARM64 uses 16 KiB pages. Leave room for the signature command.
 fn segment(title,va,mem,off,size,prot,count){
-    let b=join(words([25,72+count*80]),pad(title,16));
-    b=join(join(join(join(b,q(va)),q(mem)),q(off)),q(size));
-    return join(b,words([prot,prot,count,0]));
+  let b=join(words([25,72+count*80]),pad(title,16));
+  b=join(join(join(join(b,q(va)),q(mem)),q(off)),q(size));
+  return join(b,words([prot,prot,count,0]));
 }
 fn macho(size){
-    let base=4294967296;
-    let end=round_up(1024+size,16384);
-    let text=[95,95,84,69,88,84];
-    let b=segment([95,95,80,65,71,69,90,69,82,79],0,base,0,0,0,0);
-    b=join(b,segment(text,base,end,0,end,5,1));
-    b=join(join(b,pad([95,95,116,101,120,116],16)),pad(text,16));
-    b=join(join(b,q(base+1024)),q(size));
-    b=join(b,words([1024,2,0,0,2147484672,0,0,0]));
-    b=join(b,segment([95,95,76,73,78,75,69,68,73,84],base+end,16384,end,8,1,0));
-    b=join(b,words([2,24,end,0,end,8]));
-    b=join(b,pad(words([11,80]),80));
-    b=join(b,join(words([14,32,12]),pad([47,117,115,114,47,108,105,98,47,100,121,108,100],20)));
-    b=join(b,words([50,24,1,720896,720896,0]));
-    b=join(b,words([2147483688,24,1024,0,0,0]));
-    b=join(b,join(words([12,56,24,0,65536,65536]),pad([47,117,115,114,47,108,105,98,47,108,105,98,83,121,115,116,101,109,46,66,46,100,121,108,105,98],32)));
-    return pad(join(words([4277009103,16777228,0,2,9,len(b),2097285,0]),b),1024);
+  let base=4294967296;
+  let end=round_up(1024+size,16384);
+  let text=[95,95,84,69,88,84];
+  let b=segment([95,95,80,65,71,69,90,69,82,79],0,base,0,0,0,0);
+  b=join(b,segment(text,base,end,0,end,5,1));
+  b=join(join(b,pad([95,95,116,101,120,116],16)),pad(text,16));
+  b=join(join(b,q(base+1024)),q(size));
+  b=join(b,words([1024,2,0,0,2147484672,0,0,0]));
+  b=join(b,segment([95,95,76,73,78,75,69,68,73,84],base+end,16384,end,8,1,0));
+  b=join(b,words([2,24,end,0,end,8]));
+  b=join(b,pad(words([11,80]),80));
+  b=join(b,join(words([14,32,12]),pad([47,117,115,114,47,108,105,98,47,100,121,108,100],20)));
+  b=join(b,words([50,24,1,720896,720896,0]));
+  b=join(b,words([2147483688,24,1024,0,0,0]));
+  b=join(b,join(words([12,56,24,0,65536,65536]),pad([47,117,115,114,47,108,105,98,47,108,105,98,83,121,115,116,101,109,46,66,46,100,121,108,105,98],32)));
+  return pad(join(words([4277009103,16777228,0,2,9,len(b),2097285,0]),b),1024);
 }
 fn arm_runtime(op,pc,syms,mac){
-    if(op=="entry"){
-        return words([3531612179,branch_word(2483027968,pc+4,address(syms,"fn:main"),-1),
-            3531603968,branch_word(335544320,pc+12,address(syms,"exit"),-1)]);
-    }
-    if(op=="fail"){return words([3531604000]);}
-    if(op=="exit"){if(mac){return words([3531604016,3556773889]);}return words([3531606952,3556769793]);}
-    if(op=="write"){
-        // Save sign, initialize newline, unsigned magnitude, radix ten.
-        return words([3506504703,2432761825,3531604293,956301349,3531604002,
-            2852127716,4043309087,1409286218,3405775840,3531604291]);
-    }
-    if(op=="digit"){
-        let write=3531606024;
-        let svc=3556769793;
-        if(mac){write=3531604112;svc=3556773889;}
-        return words([2596472838,2600698053,2432745637,3506439201,956301349,2432697410,
-            2852520928,4043309087,branch_word(0,pc+32,pc,1),
-            4043309215,1409286314,3506439201,3531605413,956301349,2432697410,
-            3531604000,write,svc,3942776863,
-            branch_word(0,pc+76,address(syms,"fail"),1),2432762879,3596551104]);
-    }
-    throw "unknown arm runtime";
+  if(op=="entry"){
+    return words([3531612179,branch_word(2483027968,pc+4,address(syms,"fn:main"),-1),
+      3531603968,branch_word(335544320,pc+12,address(syms,"exit"),-1)]);
+  }
+  if(op=="fail"){return words([3531604000]);}
+  if(op=="exit"){if(mac){return words([3531604016,3556773889]);}return words([3531606952,3556769793]);}
+  if(op=="write"){
+    // Save sign, initialize newline, unsigned magnitude, radix ten.
+    return words([3506504703,2432761825,3531604293,956301349,3531604002,
+      2852127716,4043309087,1409286218,3405775840,3531604291]);
+  }
+  if(op=="digit"){
+    let write=3531606024;
+    let svc=3556769793;
+    if(mac){write=3531604112;svc=3556773889;}
+    return words([2596472838,2600698053,2432745637,3506439201,956301349,2432697410,
+      2852520928,4043309087,branch_word(0,pc+32,pc,1),
+      4043309215,1409286314,3506439201,3531605413,956301349,2432697410,
+      3531604000,write,svc,3942776863,
+      branch_word(0,pc+76,address(syms,"fail"),1),2432762879,3596551104]);
+  }
+  throw "unknown arm runtime";
 }
 fn armcond(op){
-    if(op=="=="){return 1;}
-    if(op=="!="){return 0;}
-    if(op=="<"){return 10;}
-    if(op==">"){return 13;}
-    if(op=="<="){return 12;}
-    if(op==">="){return 11;}
-    throw "unsupported ARM instruction "+op;
+  if(op=="=="){return 1;}
+  if(op=="!="){return 0;}
+  if(op=="<"){return 10;}
+  if(op==">"){return 13;}
+  if(op=="<="){return 12;}
+  if(op==">="){return 11;}
+  throw "unsupported ARM instruction "+op;
 }
 fn arm64(parts,pc,syms,mac){
-    let op=get(parts,0);
-    let fail=address(syms,"fail");
-    let push=4162785248;
-    let pop=4165011424;
-    if(op=="rt"){return arm_runtime(get(parts,1),pc,syms,mac);}
-    if(op=="fn"){
-        let n=slot(std.convert.int(get(parts,2)));
-        let b=[4043310707,branch_word(0,pc+4,fail,0),2847898621,3507487743,2432697341];
-        let i=0;
-        while(i<n){
-            b=append(b,4181722016+(128+2*(n-i))*1024);
-            b=append(b,4177527712+1024*i);
-            i=i+1;
-        }
-        return words(b);
+  let op=get(parts,0);
+  let fail=address(syms,"fail");
+  let push=4162785248;
+  let pop=4165011424;
+  if(op=="rt"){return arm_runtime(get(parts,1),pc,syms,mac);}
+  if(op=="fn"){
+    let n=slot(std.convert.int(get(parts,2)));
+    let b=[4043310707,branch_word(0,pc+4,fail,0),2847898621,3507487743,2432697341];
+    let i=0;
+    while(i<n){
+      b=append(b,4181722016+(128+2*(n-i))*1024);
+      b=append(b,4177527712+1024*i);
+      i=i+1;
     }
-    if(op=="return"){return words([pop,2433745855,2831252477,2432697971,3596551104]);}
-    if(op=="print"){return words([pop,branch_word(2483027968,pc+4,address(syms,"write"),-1)]);}
-    if(op=="int"){
-        let value=std.convert.int(get(parts,1));
-        let b=[];let i=0;
-        while(i<4){
-            let next=value/65536;
-            let base=4068474880;
-            if(i==0){base=3531603968;}
-            b=append(b,base+i*2097152+(value-next*65536)*32);
-            value=next;i=i+1;
-        }
-        return words(append(b,push));
+    return words(b);
+  }
+  if(op=="return"){return words([pop,2433745855,2831252477,2432697971,3596551104]);}
+  if(op=="print"){return words([pop,branch_word(2483027968,pc+4,address(syms,"write"),-1)]);}
+  if(op=="int"){
+    let value=std.convert.int(get(parts,1));
+    let b=[];let i=0;
+    while(i<4){
+      let next=value/65536;
+      let base=4068474880;
+      if(i==0){base=3531603968;}
+      b=append(b,base+i*2097152+(value-next*65536)*32);
+      value=next;i=i+1;
     }
-    if(op=="store"){return words([pop,4177527712+1024*slot(std.convert.int(get(parts,1)))]);}
-    if(op=="load"){return words([4181722016+1024*slot(std.convert.int(get(parts,1))),push]);}
-    if(op=="jump"){return words([branch_word(335544320,pc,address(syms,get(parts,1)),-1)]);}
-    if(op=="whenfalse"){return words([pop,4043309087,branch_word(0,pc+8,address(syms,get(parts,1)),0)]);}
-    if(op=="call"){
-        let n=slot(std.convert.int(get(parts,2)));
-        return words([branch_word(2483027968,pc,address(syms,"fn:"+get(parts,1)),-1),2432697343+n*16384,push]);
-    }
-    if(op=="neg"){return words([pop,3942646752,branch_word(0,pc+8,fail,6),push]);}
-    let right=4165011425;
-    if(op=="+"){return words([right,pop,2868969472,branch_word(0,pc+12,fail,6),push]);}
-    if(op=="-"){return words([right,pop,3942711296,branch_word(0,pc+12,fail,6),push]);}
-    if(op=="*"){
-        return words([right,pop,2604760066,2600565760,3951098975,branch_word(0,pc+20,fail,1),push]);
-    }
-    if(op=="/"){
-        return words([right,pop,4043309119,branch_word(0,pc+12,fail,0),
-            2969568319,1409286273,3942646752,branch_word(0,pc+28,fail,6),335544322,2596342784,push]);
-    }
-    return words([right,pop,3942711327,2594113504+armcond(op)*4096,push]);
+    return words(append(b,push));
+  }
+  if(op=="store"){return words([pop,4177527712+1024*slot(std.convert.int(get(parts,1)))]);}
+  if(op=="load"){return words([4181722016+1024*slot(std.convert.int(get(parts,1))),push]);}
+  if(op=="jump"){return words([branch_word(335544320,pc,address(syms,get(parts,1)),-1)]);}
+  if(op=="whenfalse"){return words([pop,4043309087,branch_word(0,pc+8,address(syms,get(parts,1)),0)]);}
+  if(op=="call"){
+    let n=slot(std.convert.int(get(parts,2)));
+    return words([branch_word(2483027968,pc,address(syms,"fn:"+get(parts,1)),-1),2432697343+n*16384,push]);
+  }
+  if(op=="neg"){return words([pop,3942646752,branch_word(0,pc+8,fail,6),push]);}
+  let right=4165011425;
+  if(op=="+"){return words([right,pop,2868969472,branch_word(0,pc+12,fail,6),push]);}
+  if(op=="-"){return words([right,pop,3942711296,branch_word(0,pc+12,fail,6),push]);}
+  if(op=="*"){
+    return words([right,pop,2604760066,2600565760,3951098975,branch_word(0,pc+20,fail,1),push]);
+  }
+  if(op=="/"){
+    return words([right,pop,4043309119,branch_word(0,pc+12,fail,0),
+      2969568319,1409286273,3942646752,branch_word(0,pc+28,fail,6),335544322,2596342784,push]);
+  }
+  return words([right,pop,3942711327,2594113504+armcond(op)*4096,push]);
 }
 // Fuse straight-line loads and arithmetic without crossing labels. Keep the
 // accumulator in RAX, the right operand in RCX and the overflow branch intact.
 fn conditional_sub(ir,i){
-    if(i+9>=len(ir)){return false;}
-    let alt=std.text.split(get(ir,i+2)," ");
-    let end=std.text.split(get(ir,i+7)," ");
-    if(get(alt,0)!="whenfalse"){return false;}
-    if(get(end,0)!="jump"){return false;}
-    if(get(ir,i+3)!=get(ir,i-1)){return false;}
-    if(get(ir,i+4)!=get(ir,i)){return false;}
-    if(get(ir,i+5)!="-"){return false;}
-    if(get(ir,i+6)!="store "+get(std.text.split(get(ir,i-1)," "),1)){return false;}
-    if(get(ir,i+8)!="label "+get(alt,1)){return false;}
-    return get(ir,i+9)=="label "+get(end,1);
+  if(i+9>=len(ir)){return false;}
+  let alt=std.text.split(get(ir,i+2)," ");
+  let end=std.text.split(get(ir,i+7)," ");
+  if(get(alt,0)!="whenfalse"){return false;}
+  if(get(end,0)!="jump"){return false;}
+  if(get(ir,i+3)!=get(ir,i-1)){return false;}
+  if(get(ir,i+4)!=get(ir,i)){return false;}
+  if(get(ir,i+5)!="-"){return false;}
+  if(get(ir,i+6)!="store "+get(std.text.split(get(ir,i-1)," "),1)){return false;}
+  if(get(ir,i+8)!="label "+get(alt,1)){return false;}
+  return get(ir,i+9)=="label "+get(end,1);
+}
+// Batch affine residue updates. For x in [0,k), 3*x+c < 3*k fits u32.
+// Fall through to checked code for outliers and the remaining iterations.
+fn batch(a,i,r,n){
+  if(i<2){return [];}
+  if(i+35>=len(a)){return [];}
+  let label=std.text.split(get(a,i-2)," ");
+  if(get(label,0)!="label"){return [];}
+  let x=std.text.split(get(a,i+3)," ");
+  if(get(x,0)!="load"){return [];}
+  let s=std.convert.int(get(x,1));
+  if(s==r){return [];}
+  let h=std.text.split(get(a,i+10)," ");
+  if(get(h,0)!="int"){return [];}
+  let k=std.convert.int(get(h,1));
+  if(k<1){return [];}
+  if(k>1073741823){return [];}
+  let c=std.text.split(get(a,i+6)," ");
+  if(get(c,0)!="int"){return [];}
+  let v=std.convert.int(get(c,1));
+  if(v<0){return [];}
+  if(v>2){return [];}
+  let want=["int 3","*",get(a,i+6),"+","store "+str(s)];
+  let j=0;
+  while(j<5){if(get(a,i+4+j)!=get(want,j)){return [];}j=j+1;}
+  j=i+10;
+  while(j<=i+21){
+    if(get(a,j-1)!=get(a,i+3)){return [];}
+    if(get(a,j)!=get(a,i+10)){return [];}
+    if(get(a,j+1)!=">="){return [];}
+    if(conditional_sub(a,j)==false){return [];}
+    j=j+11;
+  }
+  want=["load "+str(r),"int 1","+","store "+str(r),"jump "+get(label,1)];
+  j=0;
+  while(j<5){if(get(a,i+31+j)!=get(want,j)){return [];}j=j+1;}
+  // Compose f(f(x)) modulo k ten times. Both products stay below 2^61.
+  if(k<2){return [];}
+  let m=3;
+  let c0=v;
+  let steps=1;
+  while(steps<1024){
+    c0=c0*(m+1);
+    c0=c0-c0/k*k;
+    m=m*m;
+    m=m-m/k*k;
+    steps=steps*2;
+  }
+  let t=join([72,105,192],d(m));
+  t=join(join(t,[72,5]),d(c0));
+  // High product gives floor(y/k) or one less. Correct the remainder.
+  t=join(join(t,[137,193,72,186]),q(9223372036854775807/k));
+  t=join(join(t,[72,1,210,72,247,226,105,210]),d(k));
+  t=join(join(t,[137,200,41,208,137,193,45]),d(k));
+  t=join(join(t,[15,66,193,73,129,197+r]),d(steps));
+  let b=join([73,129,253+r],d(n-steps+1));
+  b=join(b,[125,len(t)+2]);
+  b=join(b,t);
+  b=join(b,[235,254-len(b)]);
+  let z=join(join(read_slot(s,0),[72,61]),d(k));
+  return join(join(join(z,[115,len(b)]),b),write_slot(s));
 }
 fn fused(ir,i,parts,pc,syms){
-    if(get(parts,0)!="load"){return [[],0];}
-    if(i+2>=len(ir)){return [[],0];}
-    let rhs=std.text.split(get(ir,i)," ");
-    let op=get(ir,i+1);
-    let arithmetic=std.text.contains(" + - * "," "+op+" ");
-    let compare=std.text.contains(" == != > >= < <= "," "+op+" ");
-    if(arithmetic==false){if(compare==false){return [[],0];}}
-    let dest=std.convert.int(get(parts,1));
-    let b=read_slot(dest,0);
-    // if (x >= k) { x = x - k; } for nonnegative k. The selected
-    // subtraction cannot overflow. Only consume an empty else block.
-    if(op==">="){
-        if(get(rhs,0)=="int"){
-            let k=std.convert.int(get(rhs,1));
-            if(k>=0){if(k<=2147483647){
-                if(conditional_sub(ir,i)){
-                    b=join(join(b,[72,137,193,72,45]),d(k));
-                    return [join(join(b,[72,15,76,193]),write_slot(dest)),10];
-                }
-            }}
-        }
-    }
+  if(get(parts,0)!="load"){return [[],0];}
+  if(i+2>=len(ir)){return [[],0];}
+  let rhs=std.text.split(get(ir,i)," ");
+  let op=get(ir,i+1);
+  let arithmetic=std.text.contains(" + - * "," "+op+" ");
+  let compare=std.text.contains(" == != > >= < <= "," "+op+" ");
+  if(arithmetic==false){if(compare==false){return [[],0];}}
+  let dest=std.convert.int(get(parts,1));
+  let b=read_slot(dest,0);
+  // if (x >= k) { x = x - k; } for nonnegative k. The selected
+  // subtraction cannot overflow. Only consume an empty else block.
+  if(op==">="){
     if(get(rhs,0)=="int"){
-        b=join(join(b,[72,185]),q(std.convert.int(get(rhs,1))));
-    }else if(get(rhs,0)=="load"){
-        b=join(b,read_slot(std.convert.int(get(rhs,1)),1));
-    }else{return [[],0];}
-    let after=std.text.split(get(ir,i+2)," ");
-    if(compare){
-        if(get(after,0)!="whenfalse"){throw "comparison requires condition";}
-        let cc=cmp_code(op)-16;
-        if(cc/2*2==cc){cc=cc+1;}else{cc=cc-1;}
-        return [rel(join(b,[72,57,200,15,cc]),pc,address(syms,get(after,1))),3];
+      let k=std.convert.int(get(rhs,1));
+      if(k>=0){if(k<=2147483647){
+        if(conditional_sub(ir,i)){
+          // Select x, x-k or x-2k using two independent signed tests.
+          if(k<=1073741823){if(i+20<len(ir)){
+            if(get(ir,i+10)==get(ir,i-1)){if(get(ir,i+11)==get(ir,i)){
+              if(get(ir,i+12)==op){if(conditional_sub(ir,i+11)){
+                b=join(join(b,[72,141,136]),d(-k));
+                b=join(join(b,[72,61]),d(k));
+                b=join(join(b,[72,15,76,200,72,45]),d(k*2));
+                return [join(join(b,[72,15,76,193]),write_slot(dest)),21];
+              }}
+            }}
+          }}
+          b=join(join(b,[72,137,193,72,45]),d(k));
+          return [join(join(b,[72,15,76,193]),write_slot(dest)),10];
+        }
+      }}
     }
-    if(op=="+"){b=join(b,[72,1,200]);}
-    if(op=="-"){b=join(b,[72,41,200]);}
-    if(op=="*"){b=join(b,[72,15,175,193]);}
-    b=rel(join(b,[15,128]),pc,address(syms,"fail"));
-    if(get(after,0)=="store"){
-        return [join(b,write_slot(std.convert.int(get(after,1)))),3];
+  }
+  if(get(rhs,0)=="int"){
+    // Checked x*k+c via LEA. For odd k, min x = -floor(MAX/k).
+    // Bias the valid interval to zero and reject outside it with JA.
+    if(op=="*"){if(i+4<len(ir)){
+      let m=std.convert.int(get(rhs,1));
+      let sib=0;
+      if(m==3){sib=64;}
+      if(m==5){sib=128;}
+      if(m==9){sib=192;}
+      if(sib!=0){if(get(ir,i+3)=="+"){
+        let add=std.text.split(get(ir,i+2)," ");
+        let dst=std.text.split(get(ir,i+4)," ");
+        if(get(add,0)=="int"){if(get(dst,0)=="store"){
+          let c=std.convert.int(get(add,1));
+          if(c>=0){if(c<=2147483647){
+            let max=9223372036854775807;
+            let bias=max/m;
+            b=join(join(b,[72,185]),q(bias));
+            b=join(join(b,[72,1,193,72,186]),q(bias+(max-c)/m));
+            b=rel(join(b,[72,57,209,15,135]),pc,address(syms,"fail"));
+            b=join(join(b,[72,141,132,sib]),d(c));
+            return [join(b,write_slot(std.convert.int(get(dst,1)))),5];
+          }}
+        }}
+      }}
+    }}
+    b=join(join(b,[72,185]),q(std.convert.int(get(rhs,1))));
+  }else if(get(rhs,0)=="load"){
+    b=join(b,read_slot(std.convert.int(get(rhs,1)),1));
+  }else{return [[],0];}
+  let after=std.text.split(get(ir,i+2)," ");
+  if(compare){
+    if(get(after,0)!="whenfalse"){throw "comparison requires condition";}
+    let cc=cmp_code(op)-16;
+    if(cc/2*2==cc){cc=cc+1;}else{cc=cc-1;}
+    if(dest<3){if(get(rhs,0)=="int"){
+      let bound=std.convert.int(get(rhs,1));
+      if(bound>=0){if(bound<=2147483647){
+        let test=join([73,129,253+slot(dest)],d(bound));
+        if(op=="<"){test=join(batch(ir,i,dest,bound),test);}
+        return [rel(join(test,[15,cc]),pc,address(syms,get(after,1))),3];
+      }}
+    }}
+    return [rel(join(b,[72,57,200,15,cc]),pc,address(syms,get(after,1))),3];
+  }
+  if(dest<3){if(op=="+"){if(get(rhs,0)=="int"){
+    if(get(ir,i+2)=="store "+str(dest)){
+      let delta=std.convert.int(get(rhs,1));
+      if(delta>=0){if(delta<=127){
+        let step=[73,131,197+slot(dest),delta];
+        if(delta==1){step=[73,255,197+slot(dest)];}
+        return [rel(join(step,[15,128]),pc,address(syms,"fail")),3];
+      }}
     }
-    return [join(b,[80,80]),2];
+  }}}
+  if(op=="+"){b=join(b,[72,1,200]);}
+  if(op=="-"){b=join(b,[72,41,200]);}
+  if(op=="*"){b=join(b,[72,15,175,193]);}
+  b=rel(join(b,[15,128]),pc,address(syms,"fail"));
+  if(get(after,0)=="store"){
+    return [join(b,write_slot(std.convert.int(get(after,1)))),3];
+  }
+  return [join(b,[80,80]),2];
 }
 // Pass one computes symbol addresses and code size. Pass two emits the
 // linked image as byte chunks. The file driver only serializes these chunks.
 fn link(ir,target,syms){
-    let win=target=="windows-x64";
-    let arm=target=="linux-arm64";
-    if(target=="macos-arm64"){arm=true;}
-    let emit=len(syms)!=0;
-    let labels=map();
-    let pc=0;
-    let list=["rt entry","rt fail","rt exit","rt write","rt digit"];
-    let i=0;
-    while(i<len(list)+len(ir)){
-        let line="";
-        if(i<len(list)){line=get(list,i);}
-        else {line=get(ir,i-len(list));}
-        i=i+1;
-        let parts=std.text.split(line," ");
-        let op=get(parts,0);
-        if(std.text.contains(" == != < <= > >= "," "+op+" ")){
-            let next=get(ir,i-len(list));
-            if(std.text.starts_with(next,"whenfalse ")==false){throw "comparison requires condition";}
-        }
-        let key="";
-        if(op=="fn"){key="fn:"+get(parts,1);}
-        if(op=="label"){key=get(parts,1);}
-        if(op=="rt"){key=get(parts,1);}
-        if(key!=""){
-            if(std.map.has(labels,key)){throw "duplicate machine label";}
-            labels=put(labels,key,pc);
-        }
-        if(op=="label"){continue;}
-        let bytes=[];
-        if(arm){bytes=arm64(parts,pc,syms,target=="macos-arm64");}
-        else {
-            let seq=fused(ir,i-len(list),parts,pc,syms);
-            if(get(seq,1)==0){bytes=x64(parts,pc,syms,win);}
-            else {bytes=get(seq,0);i=i+get(seq,1);}
-        }
-        pc=pc+len(bytes);
-        if(emit){print(bytes);}
+  let win=target=="windows-x64";
+  let arm=target=="linux-arm64";
+  if(target=="macos-arm64"){arm=true;}
+  let emit=len(syms)!=0;
+  let labels=map();
+  let pc=0;
+  let list=["rt entry","rt fail","rt exit","rt write","rt digit"];
+  let i=0;
+  while(i<len(list)+len(ir)){
+    let line="";
+    if(i<len(list)){line=get(list,i);}
+    else {line=get(ir,i-len(list));}
+    i=i+1;
+    let parts=std.text.split(line," ");
+    let op=get(parts,0);
+    if(std.text.contains(" == != < <= > >= "," "+op+" ")){
+      let next=get(ir,i-len(list));
+      if(std.text.starts_with(next,"whenfalse ")==false){throw "comparison requires condition";}
     }
-    return [labels,pc];
+    let key="";
+    if(op=="fn"){key="fn:"+get(parts,1);}
+    if(op=="label"){key=get(parts,1);}
+    if(op=="rt"){key=get(parts,1);}
+    if(key!=""){
+      if(std.map.has(labels,key)){throw "duplicate machine label";}
+      labels=put(labels,key,pc);
+    }
+    if(op=="label"){continue;}
+    let bytes=[];
+    if(arm){bytes=arm64(parts,pc,syms,target=="macos-arm64");}
+    else {
+      let seq=fused(ir,i-len(list),parts,pc,syms);
+      if(get(seq,1)==0){bytes=x64(parts,pc,syms,win);}
+      else {bytes=get(seq,0);i=i+get(seq,1);}
+    }
+    pc=pc+len(bytes);
+    if(emit){print(bytes);}
+  }
+  return [labels,pc];
 }
 // Mixed values use the x64 two-word stack. Keep the integer fast path intact.
 fn value_mode(ir){
-    let i=0;
-    while(i<len(ir)){
-        let p=std.text.split(get(ir,i)," ");
-        let op=get(p,0);
-        if(std.text.contains(" array text float true false "," "+op+" ")){return true;}
-        if(op=="call"){
-            if(std.text.contains(" map get put append len std.map.has std.map.link std.array.sum std.math.sqrt std.gc.collect std.text.slice std.text.utf8 str input std.text.split std.convert.int std.text.contains std.text.starts_with "," "+get(p,1)+" ")){return true;}
-        }
-        i=i+1;
+  let i=0;
+  while(i<len(ir)){
+    let p=std.text.split(get(ir,i)," ");
+    let op=get(p,0);
+    if(std.text.contains(" array text float true false "," "+op+" ")){return true;}
+    if(op=="call"){
+      if(std.text.contains(" map get put append len std.map.has std.map.link std.array.sum std.math.sqrt std.gc.collect std.text.slice std.text.utf8 str input std.text.split std.convert.int std.text.contains std.text.starts_with "," "+get(p,1)+" ")){return true;}
     }
-    return false;
+    i=i+1;
+  }
+  return false;
 }
 fn value_text(line){
-    let i=6;
-    let bytes=[];
-    while(i<len(line)-1){
-        let c=std.text.slice(line,i,i+1);
-        i=i+1;
-        let v=0;
-        if(c=="\\"){
-            c=std.text.slice(line,i,i+1);
-            i=i+1;
-            if(c=="t"){v=9;}
-            if(c=="n"){v=10;}
-            if(c=="r"){v=13;}
-        }
-        if(v==0){
-            bytes=join(bytes,std.text.utf8(c));
-            continue;
-        }
-        bytes=append(bytes,v);
+  let i=6;
+  let bytes=[];
+  while(i<len(line)-1){
+    let c=std.text.slice(line,i,i+1);
+    i=i+1;
+    let v=0;
+    if(c=="\\"){
+      c=std.text.slice(line,i,i+1);
+      i=i+1;
+      if(c=="t"){v=9;}
+      if(c=="n"){v=10;}
+      if(c=="r"){v=13;}
     }
-    return bytes;
+    if(v==0){
+      bytes=join(bytes,std.text.utf8(c));
+      continue;
+    }
+    bytes=append(bytes,v);
+  }
+  return bytes;
 }
 fn darwin_word(mac,linux,apple){
-    if(mac){return apple;}
-    return linux;
+  if(mac){return apple;}
+  return linux;
 }
 fn arm_const(value,reg){
-    let b=[];
-    let i=0;
-    while(i<4){
-        let next=value/65536;
-        let base=4068474880;
-        if(i==0){base=3531603968;}
-        b=append(b,base+i*2097152+(value-next*65536)*32+reg);
-        value=next;
-        i=i+1;
-    }
-    return words(b);
+  let b=[];
+  let i=0;
+  while(i<4){
+    let next=value/65536;
+    let base=4068474880;
+    if(i==0){base=3531603968;}
+    b=append(b,base+i*2097152+(value-next*65536)*32+reg);
+    value=next;
+    i=i+1;
+  }
+  return words(b);
 }
 fn arm_prefix(line,p,pc,syms,rt){
-    let op=get(p,0);
-    if(op=="fn"){
-        let b=words([2847898614,3531603979+32*slot(std.convert.int(get(p,2)))]);
-        return value_call(b,pc,rt,"frame");
-    }
-    if(op=="return"){return join(value_call([],pc,rt,"retval"),words([2831252470,3596551104]));}
-    if(op=="load"){return value_call(d(3531603979+32*slot(std.convert.int(get(p,1)))),pc,rt,op);}
-    if(op=="store"){return value_call(d(3531603979+32*slot(std.convert.int(get(p,1)))),pc,rt,op);}
-    if(op=="int"){return value_call(arm_const(std.convert.int(get(p,1)),9),pc,rt,"int");}
-    if(op=="true"){return value_call(d(3531604009),pc,rt,"bool");}
-    if(op=="false"){return value_call(d(3531603977),pc,rt,"bool");}
-    if(op=="float"){
-        let f=value_float(get(p,1));
-        return value_call(join(arm_const(get(f,0),9),arm_const(get(f,1),11)),pc,rt,"float");
-    }
-    if(op=="text"){
-        let t=value_text(line);
-        let b=words([268435597,3531603979+len(t)*32]);
-        b=value_call(b,pc,rt,"text");
-        let size=round_up(len(t),4);
-        return join(join(b,d(335544321+size/4)),pad(t,size));
-    }
-    if(op=="array"){return value_call(arm_const(std.convert.int(get(p,1)),11),pc,rt,"array");}
-    if(op=="jump"){return d(branch_word(335544320,pc,address(syms,get(p,1)),-1));}
-    if(op=="whenfalse"){
-        return join(value_call([],pc,rt,"test"),d(branch_word(0,pc+4,address(syms,get(p,1)),0)));
-    }
-    if(op=="throw"){return d(branch_word(335544320,pc,get(rt,"fail"),-1));}
-    if(std.text.contains(" == != < <= > >= "," "+op+" ")){
-        let b=value_call([],pc,rt,"compare");
-        return value_call(join(b,words([4043309375,2594113513+4096*armcond(op)])),pc,rt,"bool");
-    }
-    return [];
+  let op=get(p,0);
+  if(op=="fn"){
+    let b=words([2847898614,3531603979+32*slot(std.convert.int(get(p,2)))]);
+    return value_call(b,pc,rt,"frame");
+  }
+  if(op=="return"){return join(value_call([],pc,rt,"retval"),words([2831252470,3596551104]));}
+  if(op=="load"){return value_call(d(3531603979+32*slot(std.convert.int(get(p,1)))),pc,rt,op);}
+  if(op=="store"){return value_call(d(3531603979+32*slot(std.convert.int(get(p,1)))),pc,rt,op);}
+  if(op=="int"){return value_call(arm_const(std.convert.int(get(p,1)),9),pc,rt,"int");}
+  if(op=="true"){return value_call(d(3531604009),pc,rt,"bool");}
+  if(op=="false"){return value_call(d(3531603977),pc,rt,"bool");}
+  if(op=="float"){
+    let f=value_float(get(p,1));
+    return value_call(join(arm_const(get(f,0),9),arm_const(get(f,1),11)),pc,rt,"float");
+  }
+  if(op=="text"){
+    let t=value_text(line);
+    let b=words([268435597,3531603979+len(t)*32]);
+    b=value_call(b,pc,rt,"text");
+    let size=round_up(len(t),4);
+    return join(join(b,d(335544321+size/4)),pad(t,size));
+  }
+  if(op=="array"){return value_call(arm_const(std.convert.int(get(p,1)),11),pc,rt,"array");}
+  if(op=="jump"){return d(branch_word(335544320,pc,address(syms,get(p,1)),-1));}
+  if(op=="whenfalse"){
+    return join(value_call([],pc,rt,"test"),d(branch_word(0,pc+4,address(syms,get(p,1)),0)));
+  }
+  if(op=="throw"){return d(branch_word(335544320,pc,get(rt,"fail"),-1));}
+  if(std.text.contains(" == != < <= > >= "," "+op+" ")){
+    let b=value_call([],pc,rt,"compare");
+    return value_call(join(b,words([4043309375,2594113513+4096*armcond(op)])),pc,rt,"bool");
+  }
+  return [];
 }
 fn value_call(b,pc,rt,key){
-    if(get(rt,"init")==0){return join(b,d(branch_word(2483027968,pc+len(b),get(rt,key),-1)));}
-    return join(b,rel([232],pc+len(b),get(rt,key)));
+  if(get(rt,"init")==0){return join(b,d(branch_word(2483027968,pc+len(b),get(rt,key),-1)));}
+  return join(b,rel([232],pc+len(b),get(rt,key)));
 }
 fn value_float(literal){
-    let i=0;
-    let n=0;
-    let scale=1;
-    let fraction=false;
-    while(i<len(literal)){
-        let c=std.text.slice(literal,i,i+1);
-        if(c=="."){fraction=true;}
-        else{
-            n=n*10+std.convert.int(c);
-            if(fraction){scale=scale*10;}
-        }
-        i=i+1;
+  let i=0;
+  let n=0;
+  let scale=1;
+  let fraction=false;
+  while(i<len(literal)){
+    let c=std.text.slice(literal,i,i+1);
+    if(c=="."){fraction=true;}
+    else{
+      n=n*10+std.convert.int(c);
+      if(fraction){scale=scale*10;}
     }
-    return [n,scale];
+    i=i+1;
+  }
+  return [n,scale];
 }
 fn value_op(line,p,pc,syms,rt){
-    if(get(rt,"init")==0){
-        let code=arm_prefix(line,p,pc,syms,rt);
-        if(len(code)>0){return code;}
-    }
-    let op=get(p,0);
-    if(op=="fn"){return value_call(join([185],d(slot(std.convert.int(get(p,2))))),pc,rt,"frame");}
-    if(op=="load"){return value_call(join([185],d(slot(std.convert.int(get(p,1))))),pc,rt,"load");}
-    if(op=="store"){return value_call(join([185],d(slot(std.convert.int(get(p,1))))),pc,rt,"store");}
-    if(op=="return"){return join(value_call([],pc,rt,"retval"),[195]);}
-    if(op=="int"){return value_call(join([72,184],q(std.convert.int(get(p,1)))),pc,rt,"int");}
-    if(op=="true"){return value_call([184,1,0,0,0],pc,rt,"bool");}
-    if(op=="false"){return value_call([49,192],pc,rt,"bool");}
-    if(op=="float"){
-        let f=value_float(get(p,1));
-        return value_call(join(join(join([72,184],q(get(f,0))),[72,185]),q(get(f,1))),pc,rt,"float");
-    }
-    if(op=="text"){
-        let t=value_text(line);
-        // RIP relative literal followed by a jump over the bytes.
-        let b=join([72,141,53,15,0,0,0,185],d(len(t)));
-        b=value_call(b,pc,rt,"text");
-        return join(join(join(b,[233]),d(len(t))),t);
-    }
-    if(op=="array"){
-        let n=std.convert.int(get(p,1));
-        return value_call(join([185],d(n)),pc,rt,"array");
-    }
-    if(op=="jump"){return rel([233],pc,address(syms,get(p,1)));}
-    if(op=="whenfalse"){
-        let b=value_call([],pc,rt,"test");
-        return rel(join(b,[15,132]),pc,address(syms,get(p,1)));
-    }
-    if(op=="call"){
-        let key=get(p,1);
-        if(key=="std.gc.collect"){return value_call([],pc,rt,"gc");}
-        if(key=="std.map.has"){return value_call([],pc,rt,"has");}
-        if(key=="std.map.link"){return value_call([],pc,rt,"link");}
-        if(key=="input"){return value_call([],pc,rt,"input");}
-        if(key=="str"){return value_call([],pc,rt,"str");}
-        if(key=="std.text.split"){return value_call([],pc,rt,"split");}
-        if(key=="std.text.starts_with"){return value_call([],pc,rt,"prefix");}
-        if(key=="std.text.contains"){return value_call([],pc,rt,"contains");}
-        if(key=="std.convert.int"){return value_call([],pc,rt,"decimal");}
-        if(key=="std.text.utf8"){return value_call([],pc,rt,"utf8");}
-        if(key=="std.text.slice"){return value_call([],pc,rt,"slice");}
-        if(key=="std.math.sqrt"){return value_call([],pc,rt,"sqrt");}
-        if(key=="std.array.sum"){return value_call([],pc,rt,"sum");}
-        if(std.text.contains(" map get put append len "," "+key+" ")){return value_call([],pc,rt,key);}
-        if(get(rt,"init")==0){return d(branch_word(2483027968,pc,address(syms,"fn:"+key),-1));}
-        return join(rel([65,86,232],pc,address(syms,"fn:"+key)),[65,94]);
-    }
-    if(op=="print"){return value_call([],pc,rt,"print");}
-    if(op=="neg"){return value_call([],pc,rt,"neg");}
-    if(op=="+"){return value_call([],pc,rt,"add");}
-    if(op=="-"){return value_call([],pc,rt,"sub");}
-    if(op=="*"){return value_call([],pc,rt,"mul");}
-    if(op=="/"){return value_call([],pc,rt,"div");}
-    if(op=="throw"){return rel([233],pc,get(rt,"fail"));}
-    let b=value_call([],pc,rt,"compare");
-    return value_call(join(b,[133,192,15,cmp_code(op),192,15,182,192]),pc,rt,"bool");
+  if(get(rt,"init")==0){
+    let code=arm_prefix(line,p,pc,syms,rt);
+    if(len(code)>0){return code;}
+  }
+  let op=get(p,0);
+  if(op=="fn"){return value_call(join([185],d(slot(std.convert.int(get(p,2))))),pc,rt,"frame");}
+  if(op=="load"){return value_call(join([185],d(slot(std.convert.int(get(p,1))))),pc,rt,"load");}
+  if(op=="store"){return value_call(join([185],d(slot(std.convert.int(get(p,1))))),pc,rt,"store");}
+  if(op=="return"){return join(value_call([],pc,rt,"retval"),[195]);}
+  if(op=="int"){return value_call(join([72,184],q(std.convert.int(get(p,1)))),pc,rt,"int");}
+  if(op=="true"){return value_call([184,1,0,0,0],pc,rt,"bool");}
+  if(op=="false"){return value_call([49,192],pc,rt,"bool");}
+  if(op=="float"){
+    let f=value_float(get(p,1));
+    return value_call(join(join(join([72,184],q(get(f,0))),[72,185]),q(get(f,1))),pc,rt,"float");
+  }
+  if(op=="text"){
+    let t=value_text(line);
+    // RIP relative literal followed by a jump over the bytes.
+    let b=join([72,141,53,15,0,0,0,185],d(len(t)));
+    b=value_call(b,pc,rt,"text");
+    return join(join(join(b,[233]),d(len(t))),t);
+  }
+  if(op=="array"){
+    let n=std.convert.int(get(p,1));
+    return value_call(join([185],d(n)),pc,rt,"array");
+  }
+  if(op=="jump"){return rel([233],pc,address(syms,get(p,1)));}
+  if(op=="whenfalse"){
+    let b=value_call([],pc,rt,"test");
+    return rel(join(b,[15,132]),pc,address(syms,get(p,1)));
+  }
+  if(op=="call"){
+    let key=get(p,1);
+    if(key=="std.gc.collect"){return value_call([],pc,rt,"gc");}
+    if(key=="std.map.has"){return value_call([],pc,rt,"has");}
+    if(key=="std.map.link"){return value_call([],pc,rt,"link");}
+    if(key=="input"){return value_call([],pc,rt,"input");}
+    if(key=="str"){return value_call([],pc,rt,"str");}
+    if(key=="std.text.split"){return value_call([],pc,rt,"split");}
+    if(key=="std.text.starts_with"){return value_call([],pc,rt,"prefix");}
+    if(key=="std.text.contains"){return value_call([],pc,rt,"contains");}
+    if(key=="std.convert.int"){return value_call([],pc,rt,"decimal");}
+    if(key=="std.text.utf8"){return value_call([],pc,rt,"utf8");}
+    if(key=="std.text.slice"){return value_call([],pc,rt,"slice");}
+    if(key=="std.math.sqrt"){return value_call([],pc,rt,"sqrt");}
+    if(key=="std.array.sum"){return value_call([],pc,rt,"sum");}
+    if(std.text.contains(" map get put append len "," "+key+" ")){return value_call([],pc,rt,key);}
+    if(get(rt,"init")==0){return d(branch_word(2483027968,pc,address(syms,"fn:"+key),-1));}
+    return join(rel([65,86,232],pc,address(syms,"fn:"+key)),[65,94]);
+  }
+  if(op=="print"){return value_call([],pc,rt,"print");}
+  if(op=="neg"){return value_call([],pc,rt,"neg");}
+  if(op=="+"){return value_call([],pc,rt,"add");}
+  if(op=="-"){return value_call([],pc,rt,"sub");}
+  if(op=="*"){return value_call([],pc,rt,"mul");}
+  if(op=="/"){return value_call([],pc,rt,"div");}
+  if(op=="throw"){return rel([233],pc,get(rt,"fail"));}
+  let b=value_call([],pc,rt,"compare");
+  return value_call(join(b,[133,192,15,cmp_code(op),192,15,182,192]),pc,rt,"bool");
 }
 fn value_link(ir,target,syms){
-    let emit=len(syms)!=0;
-    let labels=map();
-    let rt=map();
-    let pc=0;
-    if(std.text.contains(target,"arm64")){
-        rt=arm_value_symbols();
-        pc=arm_value_runtime(emit,target=="macos-arm64");
-        if(emit){
-            print(words([branch_word(2483027968,pc,address(syms,"fn:main"),-1),branch_word(335544320,pc+4,get(rt,"done"),-1)]));
-        }
-        pc=pc+8;
-    }else{
-        rt=value_symbols();
-        if(emit){
-            if(target=="windows-x64"){print(join([72,141,5],d(4192-8192-7)));}
-            else{print([49,192,144,144,144,144,144]);}
-        }
-        pc=7+value_runtime(emit);
-        if(emit){
-            print(rel([232],pc,address(syms,"fn:main")));
-            print(rel([233],pc+5,get(rt,"done")));
-        }
-        pc=pc+10;
+  let emit=len(syms)!=0;
+  let labels=map();
+  let rt=map();
+  let pc=0;
+  if(std.text.contains(target,"arm64")){
+    rt=arm_value_symbols();
+    pc=arm_value_runtime(emit,target=="macos-arm64");
+    if(emit){
+      print(words([branch_word(2483027968,pc,address(syms,"fn:main"),-1),branch_word(335544320,pc+4,get(rt,"done"),-1)]));
     }
-    let i=0;
-    while(i<len(ir)){
-        let line=get(ir,i);
-        let p=std.text.split(line," ");
-        let op=get(p,0);
-        i=i+1;
-        if(op=="fn"){labels=put(labels,"fn:"+get(p,1),pc);}
-        if(op=="label"){labels=put(labels,get(p,1),pc);continue;}
-        let b=value_op(line,p,pc,syms,rt);
-        pc=pc+len(b);
-        if(emit){print(b);}
+    pc=pc+8;
+  }else{
+    rt=value_symbols();
+    if(emit){
+      if(target=="windows-x64"){print(join([72,141,5],d(4192-8192-7)));}
+      else{print([49,192,144,144,144,144,144]);}
     }
-    return [labels,pc];
+    pc=7+value_runtime(emit);
+    if(emit){
+      print(rel([232],pc,address(syms,"fn:main")));
+      print(rel([233],pc+5,get(rt,"done")));
+    }
+    pc=pc+10;
+  }
+  let i=0;
+  while(i<len(ir)){
+    let line=get(ir,i);
+    let p=std.text.split(line," ");
+    let op=get(p,0);
+    i=i+1;
+    if(op=="fn"){labels=put(labels,"fn:"+get(p,1),pc);}
+    if(op=="label"){labels=put(labels,get(p,1),pc);continue;}
+    let b=value_op(line,p,pc,syms,rt);
+    pc=pc+len(b);
+    if(emit){print(b);}
+  }
+  return [labels,pc];
 }
 fn assemble_image(ir,target,syms,mixed){
-    if(mixed){
-        return value_link(ir,target,syms);
-    }
-    return link(ir,target,syms);
+  if(mixed){
+    return value_link(ir,target,syms);
+  }
+  return link(ir,target,syms);
 }
 fn main(){
-    let config=input();
-    let target=get(config,0);
-    let ir=get(config,1);
-    if(target!="windows-x64"){
-        if(target!="linux-x64"){
-            if(target!="linux-arm64"){if(target!="macos-arm64"){throw "unknown target";}}
-        }
+  let config=std.text.split(input(),"\r");
+  let target=get(config,0);
+  let ir=std.text.split(get(config,1),"\n");
+  if(target!="windows-x64"){
+    if(target!="linux-x64"){
+      if(target!="linux-arm64"){if(target!="macos-arm64"){throw "unknown target";}}
     }
-    let mixed=value_mode(ir);
-    let plan=assemble_image(ir,target,map(),mixed);
-    let size=get(plan,1);
-    if(target=="windows-x64"){print(pe(size));}
-    else if(target=="macos-arm64"){print(macho(size));}
-    else {print(elf(size,target=="linux-arm64"));}
-    let result=assemble_image(ir,target,get(plan,0),mixed);
-    if(get(result,1)!=size){throw "link size changed";}
-    if(target=="macos-arm64"){
-        let left=round_up(1024+size,16384)-1024-size+8;
-        let zeros=pad([],256);
-        while(left>=256){print(zeros);left=left-256;}
-        print(pad([],left));
-    }
-    if(target=="windows-x64"){print(pad([],round_up(size,512)-size));}
+  }
+  let mixed=value_mode(ir);
+  let plan=assemble_image(ir,target,map(),mixed);
+  let size=get(plan,1);
+  if(target=="windows-x64"){print(pe(size));}
+  else if(target=="macos-arm64"){print(macho(size));}
+  else {print(elf(size,target=="linux-arm64"));}
+  let result=assemble_image(ir,target,get(plan,0),mixed);
+  if(get(result,1)!=size){throw "link size changed";}
+  if(target=="macos-arm64"){
+    let left=round_up(1024+size,16384)-1024-size+8;
+    let zeros=pad([],256);
+    while(left>=256){print(zeros);left=left-256;}
+    print(pad([],left));
+  }
+  if(target=="windows-x64"){print(pad([],round_up(size,512)-size));}
 }
 
 // Generated by x64/embed.py from x64/values.asm
 fn value_symbols(){
-    let m=map();
-    m=put(m,"add",2492);
-    m=put(m,"append",1584);
-    m=put(m,"array",1541);
-    m=put(m,"bool",240);
-    m=put(m,"compare",2730);
-    m=put(m,"contains",3300);
-    m=put(m,"decimal",3096);
-    m=put(m,"div",2521);
-    m=put(m,"done",104);
-    m=put(m,"fail",97);
-    m=put(m,"float",247);
-    m=put(m,"frame",138);
-    m=put(m,"gc",929);
-    m=put(m,"get",1927);
-    m=put(m,"has",1911);
-    m=put(m,"init",7);
-    m=put(m,"input",2847);
-    m=put(m,"int",236);
-    m=put(m,"len",1370);
-    m=put(m,"link",2082);
-    m=put(m,"load",203);
-    m=put(m,"map",1665);
-    m=put(m,"mul",2514);
-    m=put(m,"neg",2456);
-    m=put(m,"prefix",3328);
-    m=put(m,"print",3632);
-    m=put(m,"put",2006);
-    m=put(m,"retval",187);
-    m=put(m,"slice",1139);
-    m=put(m,"split",3377);
-    m=put(m,"sqrt",2341);
-    m=put(m,"store",217);
-    m=put(m,"str",3015);
-    m=put(m,"sub",2507);
-    m=put(m,"sum",2362);
-    m=put(m,"test",2698);
-    m=put(m,"text",1078);
-    m=put(m,"utf8",1459);
-    return m;
+  let m=map();
+  m=put(m,"add",2492);
+  m=put(m,"append",1584);
+  m=put(m,"array",1541);
+  m=put(m,"bool",240);
+  m=put(m,"compare",2730);
+  m=put(m,"contains",3300);
+  m=put(m,"decimal",3096);
+  m=put(m,"div",2521);
+  m=put(m,"done",104);
+  m=put(m,"fail",97);
+  m=put(m,"float",247);
+  m=put(m,"frame",138);
+  m=put(m,"gc",929);
+  m=put(m,"get",1927);
+  m=put(m,"has",1911);
+  m=put(m,"init",7);
+  m=put(m,"input",2847);
+  m=put(m,"int",236);
+  m=put(m,"len",1370);
+  m=put(m,"link",2082);
+  m=put(m,"load",203);
+  m=put(m,"map",1665);
+  m=put(m,"mul",2514);
+  m=put(m,"neg",2456);
+  m=put(m,"prefix",3328);
+  m=put(m,"print",3632);
+  m=put(m,"put",2006);
+  m=put(m,"retval",187);
+  m=put(m,"slice",1139);
+  m=put(m,"split",3377);
+  m=put(m,"sqrt",2341);
+  m=put(m,"store",217);
+  m=put(m,"str",3015);
+  m=put(m,"sub",2507);
+  m=put(m,"sum",2362);
+  m=put(m,"test",2698);
+  m=put(m,"text",1078);
+  m=put(m,"utf8",1459);
+  return m;
 }
 fn value_runtime(emit){
-    if(emit){
-        print([72,131,228,240,185,34,0,0,0,72,129,236,0,16,0,0,198,4,36,0,226,243,76,141,164,36,0,16,0,0,73,137,68,36,240,77,141,172,36,0,1,0,0,77,139,253,73,139,252,51,192,185,32,0,0,0,243,72,171,73,139,68,36,240,72,133,192,116,16,72,131,236,32,255,80,24,72,131,196,32,73,137,68,36,56,233,91,15,0,0,191,1,0,0,0,235]);
-        print([2,51,255,73,139,68,36,240,72,133,192,116,13,139,207,72,131,228,240,72,131,236,32,255,80,16,184,60,0,0,0,15,5,15,11,193,225,4,77,139,247,76,43,241,73,141,150,0,4,0,0,73,141,133,0,248,1,0,72,59,208,119,187,73,139,255,76,139,250,72,139,202,72,43,207,193,233,3,51,192,243,72,171,195,243,65,15,111,71,240,243,65,15,127,6,77]);
-        print([141,126,16,195,193,225,4,73,139,84,14,8,73,139,4,14,235,79,193,225,4,73,131,239,16,243,65,15,111,7,243,65,15,127,4,14,195,51,210,235,56,186,1,0,0,0,235,49,242,72,15,42,192,242,72,15,42,201,242,15,94,193,102,72,15,126,192,72,139,208,72,193,234,52,129,226,255,7,0,0,129,250,255,7,0,0,15,132,62,255,255,255,186,2,0,0]);
-        print([0,73,141,141,0,0,2,0,76,59,249,15,131,41,255,255,255,73,137,7,73,137,87,8,73,131,199,16,195,85,72,139,236,83,81,82,86,87,65,80,65,81,65,82,65,83,72,131,228,240,72,131,236,32,73,139,92,36,240,72,133,219,116,27,76,139,193,73,139,76,36,56,186,8,0,0,0,255,83,32,72,133,192,15,132,225,254,255,255,235,42,72,139,241,51,255]);
-        print([186,3,0,0,0,65,186,34,0,0,0,73,199,192,255,255,255,255,69,51,201,184,9,0,0,0,15,5,72,133,192,15,136,181,254,255,255,72,141,101,184,65,91,65,90,65,89,65,88,95,94,90,89,91,93,195,85,72,139,236,83,81,82,86,87,65,80,65,81,65,82,65,83,72,131,228,240,72,131,236,32,73,139,92,36,240,72,133,219,116,23,76,139,192,73,139]);
-        print([76,36,56,51,210,255,83,40,133,192,15,132,106,254,255,255,235,13,72,139,248,72,139,241,184,11,0,0,0,15,5,72,141,101,184,65,91,65,90,65,89,65,88,95,94,90,89,91,93,195,72,59,247,115,54,72,131,126,8,3,114,41,72,139,6,246,64,248,1,117,32,65,128,124,36,48,0,117,6,246,64,248,2,117,18,128,72,248,1,73,139,76,36,16,72,137]);
-        print([72,224,73,137,68,36,16,72,131,198,16,235,197,195,72,139,48,72,139,120,16,72,193,231,5,72,3,254,235,180,73,199,68,36,32,0,0,0,0,73,199,68,36,64,0,0,0,0,73,139,245,73,139,255,232,151,255,255,255,73,139,68,36,24,72,133,192,116,28,72,139,72,208,73,137,76,36,24,128,96,248,3,65,128,124,36,48,0,117,225,232,175,255,255,255,235]);
-        print([218,73,139,68,36,16,72,133,192,116,50,72,139,72,224,73,137,76,36,16,128,120,216,3,116,231,128,120,216,5,116,22,72,139,120,8,72,193,231,4,72,141,112,16,72,3,254,232,62,255,255,255,235,203,232,115,255,255,255,235,196,73,139,28,36,73,199,4,36,0,0,0,0,65,128,124,36,48,0,116,28,73,199,68,36,40,0,0,0,0,73,139,124,36,8,73]);
-        print([199,68,36,8,0,0,0,0,232,14,0,0,0,72,139,251,232,6,0,0,0,73,139,68,36,64,195,72,133,255,116,121,72,139,119,240,246,71,248,1,116,20,198,71,248,2,73,139,68,36,8,72,137,71,240,73,137,124,36,8,235,86,128,127,216,5,117,62,72,139,7,72,141,79,24,72,59,193,117,37,73,129,124,36,88,0,2,0,0,115,39,73,139,68,36,80]);
-        print([72,137,71,240,73,137,124,36,80,73,255,68,36,88,73,255,68,36,64,235,31,72,139,79,16,72,193,225,5,232,54,254,255,255,72,139,79,232,72,141,71,208,232,41,254,255,255,73,255,68,36,64,72,139,254,235,130,195,65,198,68,36,48,1,232,185,254,255,255,233,59,253,255,255,85,72,139,236,83,81,82,86,87,65,80,65,81,65,82,65,83,72,131,228,240,72]);
-        print([131,236,32,65,128,124,36,72,0,117,37,73,129,124,36,32,0,0,4,0,114,26,73,255,68,36,40,73,131,124,36,40,8,65,15,147,68,36,48,81,82,232,112,254,255,255,90,89,72,131,193,64,15,130,96,252,255,255,232,62,253,255,255,73,1,76,36,32,72,131,192,48,72,137,72,232,72,137,80,216,73,139,60,36,72,137,120,240,73,137,4,36,72,141,101,184]);
-        print([65,91,65,90,65,89,65,88,95,94,90,89,91,93,195,186,3,0,0,0,232,113,255,255,255,72,137,72,8,72,141,120,16,243,164,233,217,252,255,255,72,133,201,116,30,72,59,247,15,131,4,252,255,255,72,255,198,72,59,247,115,8,138,6,36,192,60,128,116,240,72,255,201,235,221,195,73,131,127,216,3,15,133,227,251,255,255,73,139,71,232,73,11,71,248,15]);
-        print([133,213,251,255,255,73,139,119,208,72,139,126,8,72,141,71,1,72,57,6,117,33,73,139,79,240,72,59,207,15,135,183,251,255,255,73,139,71,224,72,43,200,15,130,170,251,255,255,72,141,116,6,16,235,47,72,131,198,16,72,3,254,73,139,79,224,232,129,255,255,255,76,139,198,73,139,79,240,73,43,79,224,15,130,130,251,255,255,232,107,255,255,255,72,139,206]);
-        print([73,43,200,73,139,240,186,3,0,0,0,232,186,254,255,255,72,137,72,8,72,141,120,16,243,164,73,131,239,48,233,30,252,255,255,73,131,127,248,3,15,133,76,251,255,255,73,139,119,224,77,139,71,240,72,139,78,8,73,3,72,8,15,130,54,251,255,255,186,3,0,0,0,232,124,254,255,255,72,137,72,8,72,139,78,8,72,141,120,16,72,131,198,16,243,164]);
-        print([73,139,72,8,73,141,112,16,243,164,73,131,239,32,233,206,251,255,255,73,131,127,248,3,15,130,252,250,255,255,73,139,119,240,72,139,70,8,117,59,76,139,198,72,131,62,0,116,8,72,139,6,72,255,200,235,42,72,139,200,51,192,72,131,198,16,72,133,201,116,21,138,22,128,226,192,128,250,128,116,3,72,255,192,72,255,198,72,255,201,235,230,72,141,72,1]);
-        print([73,137,8,73,131,239,16,233,57,251,255,255,73,131,127,248,3,15,133,163,250,255,255,73,139,119,240,72,139,78,8,72,193,225,4,186,4,0,0,0,232,221,253,255,255,72,139,78,8,72,137,72,8,72,141,120,16,72,131,198,16,72,133,201,116,19,68,15,182,6,76,137,7,72,255,198,72,131,199,16,72,255,201,235,232,73,131,239,16,233,35,251,255,255,72,193]);
-        print([225,4,186,4,0,0,0,232,158,253,255,255,76,43,249,73,139,247,72,141,120,16,72,193,233,4,72,137,72,8,72,209,225,243,72,165,233,248,250,255,255,73,131,127,232,4,15,133,38,250,255,255,73,139,119,224,72,139,78,8,72,255,193,72,193,225,4,186,4,0,0,0,232,93,253,255,255,72,139,78,8,72,137,72,8,72,255,64,8,72,131,198,16,72,141,120]);
-        print([16,72,209,225,243,72,165,243,65,15,111,71,240,243,15,127,7,73,131,239,32,233,167,250,255,255,186,5,0,0,0,73,139,68,36,80,72,133,192,116,57,72,139,72,240,73,137,76,36,80,73,255,76,36,88,76,139,192,72,141,120,248,185,36,0,0,0,51,192,243,72,171,73,139,192,73,139,12,36,72,137,72,240,73,137,4,36,73,129,68,36,32,72,1,0,0]);
-        print([235,10,185,8,1,0,0,232,222,252,255,255,72,199,64,16,8,0,0,0,72,141,72,24,72,137,8,233,65,250,255,255,73,131,120,8,3,15,133,111,249,255,255,73,139,48,72,139,78,8,72,131,198,16,184,197,157,28,129,72,133,201,116,19,15,182,22,51,194,105,192,147,1,0,1,72,255,198,72,255,201,235,232,77,139,81,16,73,255,202,73,35,194,76,139,208]);
-        print([73,193,226,5,77,3,17,73,131,122,8,0,116,33,73,139,50,73,139,56,72,139,78,8,72,59,79,8,117,12,72,141,118,16,72,141,127,16,243,166,116,8,72,255,192,235,196,51,210,195,186,1,0,0,0,195,73,131,127,232,5,15,133,247,248,255,255,77,139,79,224,77,141,71,240,233,112,255,255,255,232,227,255,255,255,139,194,73,131,239,32,233,105,249,255,255]);
-        print([73,131,127,232,4,117,42,73,131,127,248,0,15,133,200,248,255,255,73,139,71,224,77,139,79,240,76,59,72,8,15,131,182,248,255,255,73,193,225,4,243,66,15,111,68,8,16,235,19,232,162,255,255,255,133,210,15,132,156,248,255,255,243,65,15,111,66,16,73,131,239,16,243,65,15,127,71,240,195,73,131,127,216,5,15,133,128,248,255,255,185,8,0,0,0,186]);
-        print([5,0,0,0,232,193,251,255,255,76,139,200,73,139,71,208,72,139,72,8,73,137,73,8,72,139,72,16,73,137,73,16,72,193,225,5,73,1,76,36,32,72,139,48,232,44,249,255,255,73,137,1,72,139,248,243,164,235,41,73,131,127,216,5,15,133,52,248,255,255,77,139,79,208,65,128,121,248,2,117,19,65,198,65,248,6,73,139,68,36,24,73,137,65,208,77]);
-        print([137,76,36,24,73,139,73,8,72,3,201,73,59,73,16,114,97,77,139,1,73,139,73,16,72,193,225,5,77,141,28,8,65,80,81,73,209,97,16,72,209,225,73,1,76,36,32,232,201,248,255,255,73,137,1,73,131,120,8,0,116,27,232,93,254,255,255,243,65,15,111,0,243,65,15,111,72,16,243,65,15,127,2,243,65,15,127,74,16,73,131,192,32,77,59,195]);
-        print([114,213,89,88,73,141,81,24,72,59,194,116,5,232,6,249,255,255,77,141,71,224,232,37,254,255,255,133,210,117,15,73,255,65,8,243,65,15,111,71,224,243,65,15,127,2,243,65,15,111,71,240,243,65,15,127,66,16,73,131,239,48,73,139,193,186,5,0,0,0,233,54,248,255,255,72,131,126,8,2,116,17,72,131,126,8,0,15,133,93,247,255,255,242,72,15]);
-        print([42,6,195,242,15,16,6,195,73,141,119,240,232,218,255,255,255,102,15,40,200,73,131,239,32,73,139,247,235,205,73,131,239,16,73,139,247,232,193,255,255,255,242,15,81,192,233,203,247,255,255,73,131,127,248,4,15,133,28,247,255,255,73,131,239,16,73,139,55,72,139,78,8,72,131,198,16,51,192,72,133,201,15,132,141,247,255,255,72,131,126,8,0,117,18,72]);
-        print([3,6,15,128,242,246,255,255,72,131,198,16,72,255,201,235,222,242,72,15,42,200,232,112,255,255,255,242,15,88,200,72,131,198,16,72,255,201,117,238,102,15,40,193,233,109,247,255,255,73,131,127,248,2,116,22,73,131,127,248,0,15,133,183,246,255,255,73,247,95,240,15,128,173,246,255,255,195,73,15,186,127,240,63,195,73,131,127,232,3,15,132,67,251,255,255]);
-        print([51,201,235,19,185,1,0,0,0,235,12,185,2,0,0,0,235,5,185,3,0,0,0,73,139,87,248,73,11,87,232,117,107,73,131,239,32,73,139,7,77,139,71,16,133,201,117,14,73,3,192,15,128,97,246,255,255,233,231,246,255,255,131,249,1,117,14,73,43,192,15,128,78,246,255,255,233,212,246,255,255,131,249,2,117,15,73,15,175,192,15,128,58,246,255,255]);
-        print([233,192,246,255,255,77,133,192,15,132,44,246,255,255,73,131,248,255,117,14,72,247,216,15,128,29,246,255,255,233,163,246,255,255,72,153,73,247,248,233,153,246,255,255,232,183,254,255,255,133,201,117,9,242,15,88,193,233,160,246,255,255,131,249,1,117,9,242,15,92,193,233,146,246,255,255,131,249,2,117,9,242,15,89,193,233,132,246,255,255,242,15,94,193,233,123]);
-        print([246,255,255,73,131,239,16,73,131,127,8,2,15,135,200,245,255,255,73,139,7,73,131,127,8,2,117,3,72,209,224,72,133,192,195,73,139,79,248,73,59,79,232,117,86,131,249,2,114,62,116,79,131,249,3,15,133,157,245,255,255,73,131,239,32,73,139,55,73,139,127,16,76,139,70,8,76,139,79,8,72,141,118,16,72,141,127,16,73,139,200,73,59,201,73,15]);
-        print([71,201,72,133,201,116,4,243,166,117,33,77,59,193,235,28,73,131,239,32,73,139,7,73,59,71,16,15,159,192,15,156,194,235,15,232,0,254,255,255,102,15,46,193,15,151,192,15,146,194,42,194,15,190,192,195,185,1,0,16,0,186,3,0,0,0,232,131,248,255,255,72,139,216,72,141,112,16,191,1,0,16,0,73,139,68,36,240,72,133,192,116,69,85,72,139]);
-        print([236,72,131,228,240,72,131,236,64,185,246,255,255,255,255,16,72,139,200,72,139,214,76,139,199,76,141,76,36,48,72,199,68,36,48,0,0,0,0,72,199,68,36,32,0,0,0,0,73,139,68,36,240,255,80,48,139,68,36,48,72,139,229,93,235,20,72,139,215,87,51,255,51,192,15,5,95,72,133,192,15,136,196,244,255,255,133,192,116,14,72,3,240,72,43,248]);
-        print([15,132,180,244,255,255,235,139,72,43,243,72,131,238,16,72,137,115,8,72,139,195,186,3,0,0,0,233,97,245,255,255,73,131,127,248,0,15,133,143,244,255,255,73,131,239,16,73,139,7,76,139,192,73,141,116,36,192,72,133,192,121,3,72,247,216,185,10,0,0,0,51,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192,117,238,77,133,192,121,6,72,255]);
-        print([206,198,6,45,73,141,76,36,192,72,43,206,233,30,248,255,255,73,131,127,248,3,15,133,62,244,255,255,73,131,239,16,73,139,55,72,139,78,8,72,131,198,16,72,133,201,15,132,38,244,255,255,51,192,69,51,192,128,62,45,117,15,65,255,192,72,255,198,72,255,201,15,132,13,244,255,255,15,182,22,131,234,48,131,250,9,15,135,254,243,255,255,72,107,192,10]);
-        print([15,128,244,243,255,255,72,43,194,15,128,235,243,255,255,72,255,198,226,217,69,133,192,15,133,104,244,255,255,72,247,216,15,128,212,243,255,255,233,90,244,255,255,73,139,73,8,73,139,194,73,43,192,72,59,193,114,21,73,141,121,16,73,139,240,72,133,201,116,12,243,166,116,8,73,255,192,235,220,77,139,194,195,73,131,127,232,3,15,133,156,243,255,255,73,131]);
-        print([127,248,3,15,133,145,243,255,255,77,139,71,224,77,139,79,240,77,139,80,8,73,131,192,16,77,3,208,195,232,209,255,255,255,232,164,255,255,255,77,59,194,15,146,192,73,131,121,8,0,15,148,194,10,194,235,37,232,181,255,255,255,73,139,208,232,133,255,255,255,73,59,208,15,148,192,73,131,121,8,0,15,148,194,77,59,194,15,149,193,10,209,34,194,73,131]);
-        print([239,32,15,182,192,233,191,243,255,255,232,132,255,255,255,73,131,121,8,0,15,132,32,243,255,255,65,187,1,0,0,0,232,70,255,255,255,77,59,194,116,9,77,3,65,8,73,255,195,235,237,232,91,255,255,255,73,139,203,72,193,225,4,186,4,0,0,0,232,65,246,255,255,72,139,216,232,176,243,255,255,65,198,68,36,72,1,77,139,216,232,12,255,255,255,73]);
-        print([139,200,73,43,203,186,3,0,0,0,232,27,246,255,255,72,137,72,8,72,141,120,16,73,139,243,243,164,72,139,75,8,72,193,225,4,72,137,68,11,16,72,137,84,11,24,72,255,67,8,77,59,194,116,6,77,3,65,8,235,186,65,198,68,36,72,0,73,131,239,48,72,139,195,186,4,0,0,0,233,77,243,255,255,72,139,216,72,139,75,8,72,133,201,116,72]);
-        print([232,88,243,255,255,72,139,240,72,139,249,72,141,83,16,51,201,72,131,122,8,0,15,133,94,242,255,255,72,139,2,72,61,255,0,0,0,15,135,79,242,255,255,136,4,14,72,131,194,16,72,255,193,72,59,207,114,215,86,87,232,40,1,0,0,89,88,232,144,243,255,255,195,73,131,239,16,73,139,7,73,139,79,8,73,141,116,36,192,198,6,10,131,249,4,116]);
-        print([147,131,249,3,15,135,16,242,255,255,116,65,131,249,1,116,25,131,249,2,116,83,76,139,192,72,133,192,15,137,189,0,0,0,72,247,216,233,181,0,0,0,199,70,252,116,114,117,101,72,133,192,117,14,199,70,252,97,108,115,101,198,70,251,102,72,255,206,72,131,238,4,233,180,0,0,0,72,139,120,8,72,141,112,16,72,133,255,116,5,232,170,0,0,0,73]);
-        print([141,116,36,192,233,152,0,0,0,76,139,192,72,15,186,240,63,102,72,15,110,192,242,76,15,44,200,77,133,201,15,136,150,241,255,255,242,73,15,42,201,242,15,92,193,184,64,66,15,0,242,15,42,200,242,15,89,193,242,15,45,192,61,64,66,15,0,117,5,73,255,193,51,192,133,192,116,46,185,6,0,0,0,65,186,10,0,0,0,51,210,65,247,242,133,210]);
-        print([117,10,77,141,92,36,192,73,59,243,116,8,128,194,48,72,255,206,136,22,226,227,72,255,206,198,6,46,73,139,193,185,10,0,0,0,51,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192,117,238,77,133,192,121,6,72,255,206,198,6,45,73,141,124,36,193,72,43,254,73,139,68,36,240,72,133,192,116,73,85,72,139,236,72,131,228,240,72,131,236,64,185]);
-        print([245,255,255,255,255,16,72,139,200,72,139,214,76,139,199,76,141,76,36,48,72,199,68,36,32,0,0,0,0,73,139,68,36,240,255,80,8,133,192,15,132,205,240,255,255,57,124,36,48,15,133,195,240,255,255,72,139,229,93,195,72,139,215,191,1,0,0,0,184,1,0,0,0,15,5,72,59,194,15,133,166,240,255,255,195]);
-    }
-    return 4021;
+  if(emit){
+print([72,131,228,240,185,34,0,0,0,72,129,236,0,16,0,0,198,4,36,0,226,243,76,141,164,36,0,16,0,0,73,137,68,36,240,77,141,172,36,0,1,0,0,77,139,253,73,139,252,51,192,185,32,0,0,0,243,72,171,73,139,68,36,240,72,133,192,116,16,72,131,236,32,255,80,24,72,131,196,32,73,137,68,36,56,233,91,15,0,0,191,1,0,0,0,235]);
+print([2,51,255,73,139,68,36,240,72,133,192,116,13,139,207,72,131,228,240,72,131,236,32,255,80,16,184,60,0,0,0,15,5,15,11,193,225,4,77,139,247,76,43,241,73,141,150,0,4,0,0,73,141,133,0,248,1,0,72,59,208,119,187,73,139,255,76,139,250,72,139,202,72,43,207,193,233,3,51,192,243,72,171,195,243,65,15,111,71,240,243,65,15,127,6,77]);
+print([141,126,16,195,193,225,4,73,139,84,14,8,73,139,4,14,235,79,193,225,4,73,131,239,16,243,65,15,111,7,243,65,15,127,4,14,195,51,210,235,56,186,1,0,0,0,235,49,242,72,15,42,192,242,72,15,42,201,242,15,94,193,102,72,15,126,192,72,139,208,72,193,234,52,129,226,255,7,0,0,129,250,255,7,0,0,15,132,62,255,255,255,186,2,0,0]);
+print([0,73,141,141,0,0,2,0,76,59,249,15,131,41,255,255,255,73,137,7,73,137,87,8,73,131,199,16,195,85,72,139,236,83,81,82,86,87,65,80,65,81,65,82,65,83,72,131,228,240,72,131,236,32,73,139,92,36,240,72,133,219,116,27,76,139,193,73,139,76,36,56,186,8,0,0,0,255,83,32,72,133,192,15,132,225,254,255,255,235,42,72,139,241,51,255]);
+print([186,3,0,0,0,65,186,34,0,0,0,73,199,192,255,255,255,255,69,51,201,184,9,0,0,0,15,5,72,133,192,15,136,181,254,255,255,72,141,101,184,65,91,65,90,65,89,65,88,95,94,90,89,91,93,195,85,72,139,236,83,81,82,86,87,65,80,65,81,65,82,65,83,72,131,228,240,72,131,236,32,73,139,92,36,240,72,133,219,116,23,76,139,192,73,139]);
+print([76,36,56,51,210,255,83,40,133,192,15,132,106,254,255,255,235,13,72,139,248,72,139,241,184,11,0,0,0,15,5,72,141,101,184,65,91,65,90,65,89,65,88,95,94,90,89,91,93,195,72,59,247,115,54,72,131,126,8,3,114,41,72,139,6,246,64,248,1,117,32,65,128,124,36,48,0,117,6,246,64,248,2,117,18,128,72,248,1,73,139,76,36,16,72,137]);
+print([72,224,73,137,68,36,16,72,131,198,16,235,197,195,72,139,48,72,139,120,16,72,193,231,5,72,3,254,235,180,73,199,68,36,32,0,0,0,0,73,199,68,36,64,0,0,0,0,73,139,245,73,139,255,232,151,255,255,255,73,139,68,36,24,72,133,192,116,28,72,139,72,208,73,137,76,36,24,128,96,248,3,65,128,124,36,48,0,117,225,232,175,255,255,255,235]);
+print([218,73,139,68,36,16,72,133,192,116,50,72,139,72,224,73,137,76,36,16,128,120,216,3,116,231,128,120,216,5,116,22,72,139,120,8,72,193,231,4,72,141,112,16,72,3,254,232,62,255,255,255,235,203,232,115,255,255,255,235,196,73,139,28,36,73,199,4,36,0,0,0,0,65,128,124,36,48,0,116,28,73,199,68,36,40,0,0,0,0,73,139,124,36,8,73]);
+print([199,68,36,8,0,0,0,0,232,14,0,0,0,72,139,251,232,6,0,0,0,73,139,68,36,64,195,72,133,255,116,121,72,139,119,240,246,71,248,1,116,20,198,71,248,2,73,139,68,36,8,72,137,71,240,73,137,124,36,8,235,86,128,127,216,5,117,62,72,139,7,72,141,79,24,72,59,193,117,37,73,129,124,36,88,0,2,0,0,115,39,73,139,68,36,80]);
+print([72,137,71,240,73,137,124,36,80,73,255,68,36,88,73,255,68,36,64,235,31,72,139,79,16,72,193,225,5,232,54,254,255,255,72,139,79,232,72,141,71,208,232,41,254,255,255,73,255,68,36,64,72,139,254,235,130,195,65,198,68,36,48,1,232,185,254,255,255,233,59,253,255,255,85,72,139,236,83,81,82,86,87,65,80,65,81,65,82,65,83,72,131,228,240,72]);
+print([131,236,32,65,128,124,36,72,0,117,37,73,129,124,36,32,0,0,4,0,114,26,73,255,68,36,40,73,131,124,36,40,8,65,15,147,68,36,48,81,82,232,112,254,255,255,90,89,72,131,193,64,15,130,96,252,255,255,232,62,253,255,255,73,1,76,36,32,72,131,192,48,72,137,72,232,72,137,80,216,73,139,60,36,72,137,120,240,73,137,4,36,72,141,101,184]);
+print([65,91,65,90,65,89,65,88,95,94,90,89,91,93,195,186,3,0,0,0,232,113,255,255,255,72,137,72,8,72,141,120,16,243,164,233,217,252,255,255,72,133,201,116,30,72,59,247,15,131,4,252,255,255,72,255,198,72,59,247,115,8,138,6,36,192,60,128,116,240,72,255,201,235,221,195,73,131,127,216,3,15,133,227,251,255,255,73,139,71,232,73,11,71,248,15]);
+print([133,213,251,255,255,73,139,119,208,72,139,126,8,72,141,71,1,72,57,6,117,33,73,139,79,240,72,59,207,15,135,183,251,255,255,73,139,71,224,72,43,200,15,130,170,251,255,255,72,141,116,6,16,235,47,72,131,198,16,72,3,254,73,139,79,224,232,129,255,255,255,76,139,198,73,139,79,240,73,43,79,224,15,130,130,251,255,255,232,107,255,255,255,72,139,206]);
+print([73,43,200,73,139,240,186,3,0,0,0,232,186,254,255,255,72,137,72,8,72,141,120,16,243,164,73,131,239,48,233,30,252,255,255,73,131,127,248,3,15,133,76,251,255,255,73,139,119,224,77,139,71,240,72,139,78,8,73,3,72,8,15,130,54,251,255,255,186,3,0,0,0,232,124,254,255,255,72,137,72,8,72,139,78,8,72,141,120,16,72,131,198,16,243,164]);
+print([73,139,72,8,73,141,112,16,243,164,73,131,239,32,233,206,251,255,255,73,131,127,248,3,15,130,252,250,255,255,73,139,119,240,72,139,70,8,117,59,76,139,198,72,131,62,0,116,8,72,139,6,72,255,200,235,42,72,139,200,51,192,72,131,198,16,72,133,201,116,21,138,22,128,226,192,128,250,128,116,3,72,255,192,72,255,198,72,255,201,235,230,72,141,72,1]);
+print([73,137,8,73,131,239,16,233,57,251,255,255,73,131,127,248,3,15,133,163,250,255,255,73,139,119,240,72,139,78,8,72,193,225,4,186,4,0,0,0,232,221,253,255,255,72,139,78,8,72,137,72,8,72,141,120,16,72,131,198,16,72,133,201,116,19,68,15,182,6,76,137,7,72,255,198,72,131,199,16,72,255,201,235,232,73,131,239,16,233,35,251,255,255,72,193]);
+print([225,4,186,4,0,0,0,232,158,253,255,255,76,43,249,73,139,247,72,141,120,16,72,193,233,4,72,137,72,8,72,209,225,243,72,165,233,248,250,255,255,73,131,127,232,4,15,133,38,250,255,255,73,139,119,224,72,139,78,8,72,255,193,72,193,225,4,186,4,0,0,0,232,93,253,255,255,72,139,78,8,72,137,72,8,72,255,64,8,72,131,198,16,72,141,120]);
+print([16,72,209,225,243,72,165,243,65,15,111,71,240,243,15,127,7,73,131,239,32,233,167,250,255,255,186,5,0,0,0,73,139,68,36,80,72,133,192,116,57,72,139,72,240,73,137,76,36,80,73,255,76,36,88,76,139,192,72,141,120,248,185,36,0,0,0,51,192,243,72,171,73,139,192,73,139,12,36,72,137,72,240,73,137,4,36,73,129,68,36,32,72,1,0,0]);
+print([235,10,185,8,1,0,0,232,222,252,255,255,72,199,64,16,8,0,0,0,72,141,72,24,72,137,8,233,65,250,255,255,73,131,120,8,3,15,133,111,249,255,255,73,139,48,72,139,78,8,72,131,198,16,184,197,157,28,129,72,133,201,116,19,15,182,22,51,194,105,192,147,1,0,1,72,255,198,72,255,201,235,232,77,139,81,16,73,255,202,73,35,194,76,139,208]);
+print([73,193,226,5,77,3,17,73,131,122,8,0,116,33,73,139,50,73,139,56,72,139,78,8,72,59,79,8,117,12,72,141,118,16,72,141,127,16,243,166,116,8,72,255,192,235,196,51,210,195,186,1,0,0,0,195,73,131,127,232,5,15,133,247,248,255,255,77,139,79,224,77,141,71,240,233,112,255,255,255,232,227,255,255,255,139,194,73,131,239,32,233,105,249,255,255]);
+print([73,131,127,232,4,117,42,73,131,127,248,0,15,133,200,248,255,255,73,139,71,224,77,139,79,240,76,59,72,8,15,131,182,248,255,255,73,193,225,4,243,66,15,111,68,8,16,235,19,232,162,255,255,255,133,210,15,132,156,248,255,255,243,65,15,111,66,16,73,131,239,16,243,65,15,127,71,240,195,73,131,127,216,5,15,133,128,248,255,255,185,8,0,0,0,186]);
+print([5,0,0,0,232,193,251,255,255,76,139,200,73,139,71,208,72,139,72,8,73,137,73,8,72,139,72,16,73,137,73,16,72,193,225,5,73,1,76,36,32,72,139,48,232,44,249,255,255,73,137,1,72,139,248,243,164,235,41,73,131,127,216,5,15,133,52,248,255,255,77,139,79,208,65,128,121,248,2,117,19,65,198,65,248,6,73,139,68,36,24,73,137,65,208,77]);
+print([137,76,36,24,73,139,73,8,72,3,201,73,59,73,16,114,97,77,139,1,73,139,73,16,72,193,225,5,77,141,28,8,65,80,81,73,209,97,16,72,209,225,73,1,76,36,32,232,201,248,255,255,73,137,1,73,131,120,8,0,116,27,232,93,254,255,255,243,65,15,111,0,243,65,15,111,72,16,243,65,15,127,2,243,65,15,127,74,16,73,131,192,32,77,59,195]);
+print([114,213,89,88,73,141,81,24,72,59,194,116,5,232,6,249,255,255,77,141,71,224,232,37,254,255,255,133,210,117,15,73,255,65,8,243,65,15,111,71,224,243,65,15,127,2,243,65,15,111,71,240,243,65,15,127,66,16,73,131,239,48,73,139,193,186,5,0,0,0,233,54,248,255,255,72,131,126,8,2,116,17,72,131,126,8,0,15,133,93,247,255,255,242,72,15]);
+print([42,6,195,242,15,16,6,195,73,141,119,240,232,218,255,255,255,102,15,40,200,73,131,239,32,73,139,247,235,205,73,131,239,16,73,139,247,232,193,255,255,255,242,15,81,192,233,203,247,255,255,73,131,127,248,4,15,133,28,247,255,255,73,131,239,16,73,139,55,72,139,78,8,72,131,198,16,51,192,72,133,201,15,132,141,247,255,255,72,131,126,8,0,117,18,72]);
+print([3,6,15,128,242,246,255,255,72,131,198,16,72,255,201,235,222,242,72,15,42,200,232,112,255,255,255,242,15,88,200,72,131,198,16,72,255,201,117,238,102,15,40,193,233,109,247,255,255,73,131,127,248,2,116,22,73,131,127,248,0,15,133,183,246,255,255,73,247,95,240,15,128,173,246,255,255,195,73,15,186,127,240,63,195,73,131,127,232,3,15,132,67,251,255,255]);
+print([51,201,235,19,185,1,0,0,0,235,12,185,2,0,0,0,235,5,185,3,0,0,0,73,139,87,248,73,11,87,232,117,107,73,131,239,32,73,139,7,77,139,71,16,133,201,117,14,73,3,192,15,128,97,246,255,255,233,231,246,255,255,131,249,1,117,14,73,43,192,15,128,78,246,255,255,233,212,246,255,255,131,249,2,117,15,73,15,175,192,15,128,58,246,255,255]);
+print([233,192,246,255,255,77,133,192,15,132,44,246,255,255,73,131,248,255,117,14,72,247,216,15,128,29,246,255,255,233,163,246,255,255,72,153,73,247,248,233,153,246,255,255,232,183,254,255,255,133,201,117,9,242,15,88,193,233,160,246,255,255,131,249,1,117,9,242,15,92,193,233,146,246,255,255,131,249,2,117,9,242,15,89,193,233,132,246,255,255,242,15,94,193,233,123]);
+print([246,255,255,73,131,239,16,73,131,127,8,2,15,135,200,245,255,255,73,139,7,73,131,127,8,2,117,3,72,209,224,72,133,192,195,73,139,79,248,73,59,79,232,117,86,131,249,2,114,62,116,79,131,249,3,15,133,157,245,255,255,73,131,239,32,73,139,55,73,139,127,16,76,139,70,8,76,139,79,8,72,141,118,16,72,141,127,16,73,139,200,73,59,201,73,15]);
+print([71,201,72,133,201,116,4,243,166,117,33,77,59,193,235,28,73,131,239,32,73,139,7,73,59,71,16,15,159,192,15,156,194,235,15,232,0,254,255,255,102,15,46,193,15,151,192,15,146,194,42,194,15,190,192,195,185,1,0,16,0,186,3,0,0,0,232,131,248,255,255,72,139,216,72,141,112,16,191,1,0,16,0,73,139,68,36,240,72,133,192,116,69,85,72,139]);
+print([236,72,131,228,240,72,131,236,64,185,246,255,255,255,255,16,72,139,200,72,139,214,76,139,199,76,141,76,36,48,72,199,68,36,48,0,0,0,0,72,199,68,36,32,0,0,0,0,73,139,68,36,240,255,80,48,139,68,36,48,72,139,229,93,235,20,72,139,215,87,51,255,51,192,15,5,95,72,133,192,15,136,196,244,255,255,133,192,116,14,72,3,240,72,43,248]);
+print([15,132,180,244,255,255,235,139,72,43,243,72,131,238,16,72,137,115,8,72,139,195,186,3,0,0,0,233,97,245,255,255,73,131,127,248,0,15,133,143,244,255,255,73,131,239,16,73,139,7,76,139,192,73,141,116,36,192,72,133,192,121,3,72,247,216,185,10,0,0,0,51,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192,117,238,77,133,192,121,6,72,255]);
+print([206,198,6,45,73,141,76,36,192,72,43,206,233,30,248,255,255,73,131,127,248,3,15,133,62,244,255,255,73,131,239,16,73,139,55,72,139,78,8,72,131,198,16,72,133,201,15,132,38,244,255,255,51,192,69,51,192,128,62,45,117,15,65,255,192,72,255,198,72,255,201,15,132,13,244,255,255,15,182,22,131,234,48,131,250,9,15,135,254,243,255,255,72,107,192,10]);
+print([15,128,244,243,255,255,72,43,194,15,128,235,243,255,255,72,255,198,226,217,69,133,192,15,133,104,244,255,255,72,247,216,15,128,212,243,255,255,233,90,244,255,255,73,139,73,8,73,139,194,73,43,192,72,59,193,114,21,73,141,121,16,73,139,240,72,133,201,116,12,243,166,116,8,73,255,192,235,220,77,139,194,195,73,131,127,232,3,15,133,156,243,255,255,73,131]);
+print([127,248,3,15,133,145,243,255,255,77,139,71,224,77,139,79,240,77,139,80,8,73,131,192,16,77,3,208,195,232,209,255,255,255,232,164,255,255,255,77,59,194,15,146,192,73,131,121,8,0,15,148,194,10,194,235,37,232,181,255,255,255,73,139,208,232,133,255,255,255,73,59,208,15,148,192,73,131,121,8,0,15,148,194,77,59,194,15,149,193,10,209,34,194,73,131]);
+print([239,32,15,182,192,233,191,243,255,255,232,132,255,255,255,73,131,121,8,0,15,132,32,243,255,255,65,187,1,0,0,0,232,70,255,255,255,77,59,194,116,9,77,3,65,8,73,255,195,235,237,232,91,255,255,255,73,139,203,72,193,225,4,186,4,0,0,0,232,65,246,255,255,72,139,216,232,176,243,255,255,65,198,68,36,72,1,77,139,216,232,12,255,255,255,73]);
+print([139,200,73,43,203,186,3,0,0,0,232,27,246,255,255,72,137,72,8,72,141,120,16,73,139,243,243,164,72,139,75,8,72,193,225,4,72,137,68,11,16,72,137,84,11,24,72,255,67,8,77,59,194,116,6,77,3,65,8,235,186,65,198,68,36,72,0,73,131,239,48,72,139,195,186,4,0,0,0,233,77,243,255,255,72,139,216,72,139,75,8,72,133,201,116,72]);
+print([232,88,243,255,255,72,139,240,72,139,249,72,141,83,16,51,201,72,131,122,8,0,15,133,94,242,255,255,72,139,2,72,61,255,0,0,0,15,135,79,242,255,255,136,4,14,72,131,194,16,72,255,193,72,59,207,114,215,86,87,232,40,1,0,0,89,88,232,144,243,255,255,195,73,131,239,16,73,139,7,73,139,79,8,73,141,116,36,192,198,6,10,131,249,4,116]);
+print([147,131,249,3,15,135,16,242,255,255,116,65,131,249,1,116,25,131,249,2,116,83,76,139,192,72,133,192,15,137,189,0,0,0,72,247,216,233,181,0,0,0,199,70,252,116,114,117,101,72,133,192,117,14,199,70,252,97,108,115,101,198,70,251,102,72,255,206,72,131,238,4,233,180,0,0,0,72,139,120,8,72,141,112,16,72,133,255,116,5,232,170,0,0,0,73]);
+print([141,116,36,192,233,152,0,0,0,76,139,192,72,15,186,240,63,102,72,15,110,192,242,76,15,44,200,77,133,201,15,136,150,241,255,255,242,73,15,42,201,242,15,92,193,184,64,66,15,0,242,15,42,200,242,15,89,193,242,15,45,192,61,64,66,15,0,117,5,73,255,193,51,192,133,192,116,46,185,6,0,0,0,65,186,10,0,0,0,51,210,65,247,242,133,210]);
+print([117,10,77,141,92,36,192,73,59,243,116,8,128,194,48,72,255,206,136,22,226,227,72,255,206,198,6,46,73,139,193,185,10,0,0,0,51,210,72,247,241,128,194,48,72,255,206,136,22,72,133,192,117,238,77,133,192,121,6,72,255,206,198,6,45,73,141,124,36,193,72,43,254,73,139,68,36,240,72,133,192,116,73,85,72,139,236,72,131,228,240,72,131,236,64,185]);
+print([245,255,255,255,255,16,72,139,200,72,139,214,76,139,199,76,141,76,36,48,72,199,68,36,32,0,0,0,0,73,139,68,36,240,255,80,8,133,192,15,132,205,240,255,255,57,124,36,48,15,133,195,240,255,255,72,139,229,93,195,72,139,215,191,1,0,0,0,184,1,0,0,0,15,5,72,59,194,15,133,166,240,255,255,195]);
+  }
+  return 4021;
 }
 
 // Generated by arm64/lower.py
 fn arm_value_symbols(){
-    let m=map();
-    m=put(m,"add",4168);
-    m=put(m,"append",2488);
-    m=put(m,"array",2392);
-    m=put(m,"bool",324);
-    m=put(m,"compare",4556);
-    m=put(m,"contains",5560);
-    m=put(m,"decimal",5132);
-    m=put(m,"div",4224);
-    m=put(m,"done",80);
-    m=put(m,"fail",68);
-    m=put(m,"float",336);
-    m=put(m,"frame",124);
-    m=put(m,"gc",1196);
-    m=put(m,"get",3176);
-    m=put(m,"has",3144);
-    m=put(m,"init",0);
-    m=put(m,"input",4796);
-    m=put(m,"int",308);
-    m=put(m,"len",2044);
-    m=put(m,"link",3436);
-    m=put(m,"load",244);
-    m=put(m,"map",2652);
-    m=put(m,"mul",4212);
-    m=put(m,"neg",4092);
-    m=put(m,"prefix",5632);
-    m=put(m,"print",6256);
-    m=put(m,"put",3292);
-    m=put(m,"retval",228);
-    m=put(m,"slice",1612);
-    m=put(m,"split",5744);
-    m=put(m,"sqrt",3872);
-    m=put(m,"store",272);
-    m=put(m,"str",4960);
-    m=put(m,"sub",4200);
-    m=put(m,"sum",3908);
-    m=put(m,"test",4488);
-    m=put(m,"text",1468);
-    m=put(m,"utf8",2240);
-    return m;
+  let m=map();
+  m=put(m,"add",4168);
+  m=put(m,"append",2488);
+  m=put(m,"array",2392);
+  m=put(m,"bool",324);
+  m=put(m,"compare",4556);
+  m=put(m,"contains",5560);
+  m=put(m,"decimal",5132);
+  m=put(m,"div",4224);
+  m=put(m,"done",80);
+  m=put(m,"fail",68);
+  m=put(m,"float",336);
+  m=put(m,"frame",124);
+  m=put(m,"gc",1196);
+  m=put(m,"get",3176);
+  m=put(m,"has",3144);
+  m=put(m,"init",0);
+  m=put(m,"input",4796);
+  m=put(m,"int",308);
+  m=put(m,"len",2044);
+  m=put(m,"link",3436);
+  m=put(m,"load",244);
+  m=put(m,"map",2652);
+  m=put(m,"mul",4212);
+  m=put(m,"neg",4092);
+  m=put(m,"prefix",5632);
+  m=put(m,"print",6256);
+  m=put(m,"put",3292);
+  m=put(m,"retval",228);
+  m=put(m,"slice",1612);
+  m=put(m,"split",5744);
+  m=put(m,"sqrt",3872);
+  m=put(m,"store",272);
+  m=put(m,"str",4960);
+  m=put(m,"sub",4200);
+  m=put(m,"sum",3908);
+  m=put(m,"test",4488);
+  m=put(m,"text",1468);
+  m=put(m,"utf8",2240);
+  return m;
 }
 fn arm_value_runtime(emit,mac){
-    if(emit){
-        print(words([3510668287,2436892660,2432959125,2853503991,4160750239,4160783007,4160815775,4160848543,4160881311,4160914079,4160946847,4160979615,4161012383,4161045151,4161077919,4161110687,335546019,3531604025,3544219438,335544324,1242431961,3927507775,2853766126,2853045216,2853176315,darwin_word(mac,3531606952,3531604016),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426062980,1426062978),3558866944,3548179833,2853766123,2853635062,3943367385,2853766134,2433745612,2436923049,2434793769,3943235999,1426062632,2853635054,2852914167,2852914155,3943563641,2853766123,3544448377,2853766123]));
-        print(words([1242104121,3927507775,2853766121,3019899051,4160750025,2432704974,3506439531,402653180,3596551104,1021248224,1015022272,2432713431,3596551104,3548179833,2853766123,2332754652,4164977548,2332754652,4164944777,335544352,3548179833,2853766123,3531604506,3944350457,2853766135,1019216608,2332754652,1015022464,3596551104,1242300825,3927507775,2853766124,335544339,3531604025,3544219436,335544336,2657222944,2657223009,509679616,2657484809,2852717548,3547659673,2853766124,3531669498,1780089241,2853766124,3531669498,3944350111]));
-        print(words([1426060832,3531604057,3544219436,2436924075,3943367423,1426060674,4160750313,4160783084,3531604506,2870608633,2853766135,3596551104,3531603968,2852848609,3531604066,darwin_word(mac,3531605059,3531735107),2457862148,3531603973,2853176315,darwin_word(mac,3531611080,3531610288),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426060100,1426060098),2852127721,3596551104,2852717536,2852848609,2853176315,darwin_word(mac,3531610856,3531606320),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426059780,1426059778),3596551104,3943563711,1409287106,4164977081,3531604090,3944350527,1409286851,4164944297,945783097,3531604026,3927573311,1409286689,943915673,3531603994]));
-        print(words([3944350527,1409286305,945783097,3531604058,3927573311,1409286433,945783097,3531604026,2853831481,3927507775,941588793,4165010059,4162715947,4160815753,3531604506,2870608313,2853766125,402653154,3596551104,4164944173,4165009710,3548113369,2853766126,2869756377,2853766126,402653146,3531603993,4160881305,3531603993,4161012377,2853503981,2853635054,4162785278,2550136786,4165011454,4165042825,3926458687,1409286624,4166844715,4160848523,945783097,3531604090,3927573305,941588793,943915673,3531603994,3944350527,1426062977]));
-        print(words([4162785278,2550136802,4165011454,402653168,4165010057,3926458687,1409286944,4166910251,4160815755,945652025,3531604090,3944350527,1426063104,945652025,3531604154,3944350527,1409286496,4164976942,3548179929,2853766126,2432713005,2869756377,2853766126,4162785278,2550136747,4165011454,402653162,4162785278,2550136775,4165011454,402653158,4164944522,3531603993,4160750233,943915673,3531603994,3944350527,1409286432,3531603993,4160914073,4164977294,3531603993,4160783001,4162785278,2483027976,4165011454,2852783086,4162785278]));
-        print(words([2483027972,4165011454,4165206665,3596551104,3926786527,1409287840,4166975949,945783257,3531604026,3927573311,1409286368,3531604057,941588953,4164977289,4162781641,4160782990,335544360,945652185,3531604154,3944350527,1409287009,4164944329,2432721355,3943366975,1409286689,4165304985,3531620378,3944350527,1409286754,4165272201,4162781641,4161077902,4165304985,3531604026,2870608697,4161110681,4165206681,3531604026,2870608697,4161012377,335544336,4165009867,3548113273,2853766123,4162785278,2550136669,4165011454,4166943179]));
-        print(words([3506487753,4162785278,2550136664,4165011454,4165206681,3531604026,2870608697,4161012377,2852979694,402653131,3596551104,3531604025,939721369,4162785278,2550136700,4165011454,402652957,4162785258,4162785259,4162785260,4162785261,4162785262,4162785263,4162785264,4162785265,4162785267,944013977,3531603994,3944350527,1409286849,4165075609,3531603994,4070572186,3944350527,1409286691,4165108377,3531604026,2870608697,4160914073,4165108377,3531604250,3944350527,2594125817,939721369,4162785259,4162785260,4162785278,2550136667]));
-        print(words([4165011454,4165011436,4165011435,3531606042,2870608249,2853766123,1426052962,4162785278,2550136596,4165011454,4165075609,2869625657,4160881305,3531605530,2870608185,2853766121,4162748715,4162683180,4164944526,4162781486,4160750217,4165011443,4165011441,4165011440,4165011439,4165011438,4165011437,4165011436,4165011435,4165011434,3596551104,3531604089,3544219436,4162785278,2550136767,4165011454,4160782635,2432713006,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,402652902,3926589823,1409286752]));
-        print(words([3943563711,1426051586,3531604026,2870608313,2853766125,3943563711,1409286402,943718825,3531610138,3927572793,2853766121,3531608090,3944350015,1426063008,3531604026,3944350073,2853766123,402653165,3596551104,4166877945,3531604090,3944350527,1426050913,4166943465,4167009018,2853830969,3927507775,2853766121,1426050721,4166845165,4164977070,2432697801,4164944313,3943236415,1409286497,4166976235,3943563647,1426050440,4166910697,3943235961,2853766123,1426050307,2332623292,2432713613,335544343,3531604506,2870608313,2853766125]));
-        print(words([2869756377,2853766126,4166910699,4162785278,2550136778,4165011454,2852979695,4166976235,4166910714,3944350073,2853766123,1426049731,4162785278,2550136769,4165011454,2852979691,3943629177,2853766123,2853110765,3531604089,3544219436,4162785278,2550136683,4165011454,4160782635,2432713006,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,3531605530,3944350457,2853766135,402652815,4167009017,3531604090,3944350527,1426048801,4166910701,4166976239,4164977067,4164977146,2870608249,2853766123,1426048578]));
-        print(words([3531604089,3544219436,4162785278,2550136654,4165011454,4160782635,4164977067,2432713006,3531604506,2870608313,2853766125,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,4164977131,2432713197,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,3531605018,3944350457,2853766135,402652773,4167009017,3531604090,3944350527,1426047459,4166976237,4164977065,1409287393,2852979695,4164944313,3531603994,3944350527,1409286336,4164944297,3531604026,3944350009,2853766121,335544349]));
-        print(words([2852717547,1242104121,3927507775,2853766121,3531604506,2870608313,2853766125,3926589823,1409286720,943718828,3531610138,3927572889,2853766124,3531608090,3944350111,1409286272,3531604026,2870608185,2853766121,3531604026,2870608313,2853766125,3531604026,3944350073,2853766123,402653166,2432697643,4160750059,3531604506,3944350457,2853766135,402652702,4167009017,3531604090,3944350527,1426045889,4166976237,4164977067,3548179833,2853766123,3531604121,3544219436,4162785278,2550136566,4165011454,4164977067,4160782635,2432713006]));
-        print(words([3531604506,2870608313,2853766125,3926589823,1409286592,943718841,3544219439,4160750031,3531604026,2870608313,2853766125,3531604506,2870608345,2853766126,3531604026,3944350073,2853766123,402653170,3531604506,3944350457,2853766135,402652686,3548179833,2853766123,3531604121,3544219436,4162785278,2550136534,4165011454,3943367417,2853766135,2853635053,2432713006,3544513913,2853766123,4160782635,3548379513,2853766123,3019899115,4164944313,2432704941,4160750041,2432704974,3506439531,402653178,402652662,4166943481,3531604122]));
-        print(words([3944350527,1426043905,4166910701,4164977067,3531604026,2870608249,2853766123,3548179833,2853766123,3531604121,3544219436,4162785278,2550136501,4165011454,4164977067,4160782635,4164976953,3531604026,2870608697,4160782649,3531604506,2870608313,2853766125,2432713006,3548379513,2853766123,3019899115,4164944313,2432704941,4160750041,2432704974,3506439531,402653178,1021248224,1015022016,3531605018,3944350457,2853766135,402652621,3531604153,3544219436,4165272201,3926458687,1409287040,4166975787,4161077899,4165304985,3531604026]));
-        print(words([3944350521,4161110681,2852717551,3506446638,3531605145,3544219435,1242104121,3927507775,2853766121,3019899051,4160750025,2432704974,3506439531,402653180,2853110761,4164944523,4162781483,4160750217,4165075609,3531614490,2870608697,4160881305,335544326,3531612441,3544219435,4162785278,2550136439,4165011454,3531604249,4160815417,2432721195,4160749867,402652579,4164977145,3531604090,3944350527,1426041249,4164944365,4164977067,3531604506,2870608313,2853766125,3532896441,4071629721,3544219433,3926589823,1409286656,943718841]));
-        print(words([3544219436,1242300729,3927507775,2853766121,3531616889,4070580249,454655273,3531604026,2870608313,2853766125,3531604026,3944350073,2853766123,402653168,4165009937,3531604026,3944350265,2853766129,3926982969,2853766121,2852717553,3548113465,2853766129,4164944410,2870608441,2853766129,4164977209,3531603994,3944350527,1409286880,4164944429,4164944366,4164977067,4164977114,3944350079,1409286561,2432713133,2432713166,3019899179,943718841,2432697773,943718874,3944350527,2432697806,3506439531,1409286209,402653176,1409286432]));
-        print(words([3531604026,2870608185,2853766121,402653147,1242300825,3927507775,2853766124,3596551104,3531604025,3544219436,3596551104,4166943481,3531604154,3944350527,1426038881,4166910704,3506455279,402653104,4162785278,2550136824,4165011454,3544219017,3531605018,3944350457,2853766135,402652472,4166943481,3531604122,3944350527,1409286625,4167009017,3531603994,3944350527,1426038273,4166910697,4166976240,4164976954,3944350239,1426038114,3548179993,2853766128,2333081916,1019282304,335544327,4162785278,2550136798,4165011454,3926655391]));
-        print(words([1426037792,1019281952,3531604506,3944350457,2853766135,1017053920,3596551104,4166877945,3531604154,3944350527,1426037473,3531604249,3544219435,3531604153,3544219436,4162785278,2550136305,4165011454,2852717552,4166845161,4164976939,4160782859,4165009707,4160815627,3548113273,2853766123,4165075609,2869625657,4160881305,4164944173,4162785278,2550136093,4165011454,4160750089,2852717550,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,335544335,4166877945,3531604154,3944350527,1426036321,4166845168]));
-        print(words([945783321,3531604058,3944350527,1409286337,3531604185,941589017,4165042825,4162650633,4160848528,4164977163,2869625209,2853766123,4165009946,3944350079,1409287587,4164944399,4165009931,3548113273,2853766123,2332754428,2432697235,4162785263,4162785259,4165009945,3548379961,4160815641,3548379513,2853766123,4165075609,2869625657,4160881305,4162785278,2550136044,4165011454,4160750089,4164977145,3531603994,3944350527,1409286400,4162785278,2550136633,4165011454,1019216352,1019281889,1015022112,1015087649,3531605018,2870608377]));
-        print(words([2853766127,3943891455,1426062883,4165011435,4165011433,2432721420,3943432511,1409286272,4162785278,2550136033,4165011454,3506471663,4162785278,2550136612,4165011454,3926655391,1409286369,4164977177,3531604026,2870608697,4160782873,1021182688,1015022112,1021248224,1015087648,3531605530,3944350457,2853766135,2853176297,3531604153,3544219436,402652340,4164977081,3531604058,3944350527,1409286400,4164977081,3531603994,3944350527,1426033473,4164944313,2657223456,3596551104,4164944313,2657551136,3596551104,3506455277,4162785278]));
-        print(words([2550136816,4165011454,509624321,3531605018,3944350457,2853766135,2853635053,402653161,3531604506,3944350457,2853766135,2853635053,4162785278,2550136803,4165011454,509722624,402652295,4167009017,3531604122,3944350527,1426032545,3531604506,3944350457,2853766135,4164944621,4164977067,3531604506,2870608313,2853766125,1242104121,3927507775,2853766121,3926589823,1426034048,4164977081,3531603994,3944350527,1409286529,4164944314,2870608185,2853766121,1426031878,3531604506,2870608313,2853766125,3531604026,3944350073,2853766123]));
-        print(words([402653168,2657222945,4162785278,2550136765,4165011454,509618209,3531604506,2870608313,2853766125,3531604026,3944350073,2853766123,1426063041,509624352,402652249,4167009017,3531604058,3944350527,1409286496,4167009017,3531603994,3944350527,1426030945,4166976249,3531604026,3944285177,4162781945,1426030790,3596551104,4166976249,3531604026,3390766905,4162781945,3596551104,4166943481,3531604090,3944350527,1426044928,1242235257,3927507775,2853766123,335544329,3531604025,3544219435,335544326,3531604057,3544219435,335544323]));
-        print(words([3531604089,3544219435,4167009004,4166943482,2853831065,3927507775,2853766124,1409287425,3531605018,3944350457,2853766135,4164944617,4165010159,3926589823,1409286305,2869887289,2853766121,1426029574,402652187,3531604026,3944350079,1409286305,3943629113,2853766121,1426029350,402652180,3531604058,3944350079,1409286369,2605677882,2601483561,2474638651,3944416095,1426029057,402652171,3926852095,1426028960,2457862170,3944350207,1409286337,3531604026,3943236601,2853766121,1426028742,402652161,2597260585,402652159,4162785278]));
-        print(words([2550136686,4165011454,3926589823,1409286241,509683712,402652162,3531604026,3944350079,1409286241,509687808,402652157,3531604058,3944350079,1409286241,509675520,402652152,509679616,402652150,3531604506,3944350457,2853766135,4164977401,3531604058,3944350527,1426027816,4164944617,4164977401,3531604058,3944350527,1409286273,3548379449,2853766121,3927507775,3926458687,3596551104,4167009003,4166943482,3944350079,1409287585,3531604058,3944350079,1409287139,1409287456,3531604090,3944350079,1426027137,3531605018,3944350457]));
-        print(words([2853766135,4164944621,4165010158,4164977071,4164977104,2432713133,2432713166,2853110763,3943694719,2592834059,3926589823,1409286496,3019899179,943718841,2432697773,943718874,3944350527,2432697806,3506439531,1409286209,402653176,1409286721,3943694847,335544336,3531605018,3944350457,2853766135,4164944617,4165010170,3944350015,2594166777,2853766121,2594154489,2853766124,335544329,4162785278,2550136602,4165011454,509681664,2594150393,2853766121,2594121721,2853766124,3943432505,2853766121,2470452521,3596551104,3531604025]));
-        print(words([4070572569,3544219435,3531604089,3544219436,4162785278,2550135932,4165011454,2852717546,2432713005,3531604025,4070572569,3544219438,3531603968,2852979681,2853045218,2853176315,darwin_word(mac,3531605992,3531604080),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426024868,1426024866),2852127721,3926458687,1409286368,2869494201,2853766125,3943236057,2853766126,1426024608,402653167,3943301561,2853766125,3531604506,3944350137,2853766125,4160782669,2852783081,3531604089,3544219436,402652044,4167009017,3531603994,3944350527,1426024129,3531604506,3944350457,2853766135,4164944617]));
-        print(words([2852717551,3506504333,3926458687,1409286277,3531604026,3943236601,2853766121,3531604313,3544219435,1242300825,3927507775,2853766124,2596997433,2601232172,2853766121,3531605530,2870608281,2853766124,3531604026,3944350137,2853766125,939524524,3926458687,1426062913,3926852095,1409286341,3531604026,3944350137,2853766125,3531605433,939524537,3506504331,3943498105,2853766123,402652269,4167009017,3531604090,3944350527,1426022753,3531604506,3944350457,2853766135,4164944621,4164977067,3531604506,2870608313,2853766125,3926589823]));
-        print(words([1426022432,1242104121,3927507775,2853766121,1242497529,3927507775,2853766127,943718841,3531605434,3944350527,1409286497,3531604026,723124729,2853766127,3531604026,2870608313,2853766125,3531604026,3944350073,2853766123,1426021792,943718841,3544219436,3531605530,1796866457,2853766124,3531604282,3944350111,1426021544,3531604313,2606333242,2602138921,2474638651,3944416095,1426021345,3943432505,2853766121,1426021254,3531604026,2870608313,2853766125,3506439531,3019898955,402653162,3926852095,1426022913,3531604026,3943236601]));
-        print(words([2853766121,1426020870,402651915,4164977163,2853241833,3943629113,2853766121,3943366975,1409286755,2432713230,2853110765,3926589823,1409286656,3019899179,943718841,2432697773,943718874,3944350527,2432697806,3506439531,1409286209,402653176,1409286336,3531604026,2870608377,2853766127,402653161,2853241839,3596551104,4166943481,3531604090,3944350527,1426019873,4167009017,3531604090,3944350527,1426019745,4166910703,4166976240,4164977137,3531604506,2870608377,2853766127,2869887545,2853766129,3596551104,4162785278,2550136814]));
-        print(words([4165011454,4162785278,2550136785,4165011454,3943760383,2594121721,2853766121,4164977177,3531603994,3944350527,2594117625,2853766124,2852913465,3927507775,2853766121,335544344,4162785278,2550136796,4165011454,2853110764,4162785278,2550136766,4165011454,3943629215,2594117625,2853766121,4164977177,3531603994,3944350527,2594117625,2853766124,3943760383,2594113529,2853766123,2852848025,3927507775,2853766124,3926655289,2853766121,3531605018,3944350457,2853766135,3544194345,402651830,4162785278,2550136768,4165011454,4164977177]));
-        print(words([3531603994,3944350527,1426017760,3531604025,3544219443,4162785278,2550136733,4165011454,3943760383,1409286400,4164977178,2870608377,2853766127,3531604026,2870608505,2853766131,402653173,4162785278,2550136747,4165011454,2853372907,3548179833,2853766123,3531604121,3544219436,4162785278,2550135671,4165011454,2852717546,4162785278,2550135461,4165011454,3531604025,939819673,2853110771,4162785278,2550136703,4165011454,2853110763,3943891321,2853766123,3531604089,3544219436,4162785278,2550135653,4165011454,4160782635,2432713006]));
-        print(words([2853372909,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,4164976971,3548179833,2853766123,2332754268,4160816009,2332754268,4160848780,4164976985,3531604026,2870608697,4160782681,3943760383,1409286304,4164977178,2870608377,2853766127,402653146,3531603993,939819673,3531605530,3944350457,2853766135,2852783081,3531604121,3544219436,402651762,2852717546,4164976971,3926589823,1409287360,4162785278,2550135413,4165011454,2852717549,2852848622,2432713036,1242235257,3927507775,2853766123,4164977049]));
-        print(words([3531603994,3944350527,1426014689,4164944265,3531612154,3944350015,1426014568,2332754364,939525001,3531604506,2870608281,2853766124,3531604026,2870608249,2853766123,3943563647,1426062819,4162785261,4162785262,4162785278,2483028115,4165011454,4165011435,4165011433,4162785278,2550135393,4165011454,3596551104,3531604506,3944350457,2853766135,4164944617,4164977387,3506504333,3531604313,939524537,3531604122,3944350079,1426061696,3531604090,3944350079,1426013448,1409287136,3531604026,3944350079,1409286496,3531604058,3944350079]));
-        print(words([1409287232,2852717551,3926458687,1409288997,3531604026,3943236601,2853766121,335544405,3532541593,4071403193,3089088953,3926458687,1409286433,3532491833,4071403129,3089088953,3531607257,941601209,3531604026,3944350137,2853766125,3531604122,3944350137,2853766125,335544412,4164976942,2432713005,3926786527,1409286272,4162785278,2483028057,4165011454,3506504333,335544403,2852717551,2453731641,2853766121,2657550624,2658664464,3926917663,1426011940,2657223169,509687808,3532146713,4070572537,3544219433,2657222945,509675520]));
-        print(words([2657091593,3532146714,4070572538,3944350015,1409286369,3531604026,2870608409,2853766128,1242104121,3927507775,2853766121,3926458687,1409287136,3531604185,3544219435,3531604313,3544219441,1242300825,3927507775,2853766124,2597390649,2601625388,2853766121,3926655391,1409286273,3506504339,3943891391,1409286400,3531605530,2870608281,2853766124,3531604026,3944350137,2853766125,939524524,3506439531,3019898955,402653164,3531604026,3944350137,2853766125,3531605465,939524537,2853176297,3531604313,3544219435,1242300825,3927507775]));
-        print(words([2853766124,2596997433,2601232172,2853766121,3531605530,2870608281,2853766124,3531604026,3944350137,2853766125,939524524,3926458687,1426062913,3926852095,1409286341,3531604026,3944350137,2853766125,3531605433,939524537,3506503310,3943498201,2853766126,3531604000,2852979681,2853045218,2853176315,darwin_word(mac,3531606024,3531604112),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426009156,1426009154),3943563295,1426009089,3596551104]));
-    }
-    return 6860;
+  if(emit){
+print(words([3510668287,2436892660,2432959125,2853503991,4160750239,4160783007,4160815775,4160848543,4160881311,4160914079,4160946847,4160979615,4161012383,4161045151,4161077919,4161110687,335546019,3531604025,3544219438,335544324,1242431961,3927507775,2853766126,2853045216,2853176315,darwin_word(mac,3531606952,3531604016),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426062980,1426062978),3558866944,3548179833,2853766123,2853635062,3943367385,2853766134,2433745612,2436923049,2434793769,3943235999,1426062632,2853635054,2852914167,2852914155,3943563641,2853766123,3544448377,2853766123]));
+print(words([1242104121,3927507775,2853766121,3019899051,4160750025,2432704974,3506439531,402653180,3596551104,1021248224,1015022272,2432713431,3596551104,3548179833,2853766123,2332754652,4164977548,2332754652,4164944777,335544352,3548179833,2853766123,3531604506,3944350457,2853766135,1019216608,2332754652,1015022464,3596551104,1242300825,3927507775,2853766124,335544339,3531604025,3544219436,335544336,2657222944,2657223009,509679616,2657484809,2852717548,3547659673,2853766124,3531669498,1780089241,2853766124,3531669498,3944350111]));
+print(words([1426060832,3531604057,3544219436,2436924075,3943367423,1426060674,4160750313,4160783084,3531604506,2870608633,2853766135,3596551104,3531603968,2852848609,3531604066,darwin_word(mac,3531605059,3531735107),2457862148,3531603973,2853176315,darwin_word(mac,3531611080,3531610288),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426060100,1426060098),2852127721,3596551104,2852717536,2852848609,2853176315,darwin_word(mac,3531610856,3531606320),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426059780,1426059778),3596551104,3943563711,1409287106,4164977081,3531604090,3944350527,1409286851,4164944297,945783097,3531604026,3927573311,1409286689,943915673,3531603994]));
+print(words([3944350527,1409286305,945783097,3531604058,3927573311,1409286433,945783097,3531604026,2853831481,3927507775,941588793,4165010059,4162715947,4160815753,3531604506,2870608313,2853766125,402653154,3596551104,4164944173,4165009710,3548113369,2853766126,2869756377,2853766126,402653146,3531603993,4160881305,3531603993,4161012377,2853503981,2853635054,4162785278,2550136786,4165011454,4165042825,3926458687,1409286624,4166844715,4160848523,945783097,3531604090,3927573305,941588793,943915673,3531603994,3944350527,1426062977]));
+print(words([4162785278,2550136802,4165011454,402653168,4165010057,3926458687,1409286944,4166910251,4160815755,945652025,3531604090,3944350527,1426063104,945652025,3531604154,3944350527,1409286496,4164976942,3548179929,2853766126,2432713005,2869756377,2853766126,4162785278,2550136747,4165011454,402653162,4162785278,2550136775,4165011454,402653158,4164944522,3531603993,4160750233,943915673,3531603994,3944350527,1409286432,3531603993,4160914073,4164977294,3531603993,4160783001,4162785278,2483027976,4165011454,2852783086,4162785278]));
+print(words([2483027972,4165011454,4165206665,3596551104,3926786527,1409287840,4166975949,945783257,3531604026,3927573311,1409286368,3531604057,941588953,4164977289,4162781641,4160782990,335544360,945652185,3531604154,3944350527,1409287009,4164944329,2432721355,3943366975,1409286689,4165304985,3531620378,3944350527,1409286754,4165272201,4162781641,4161077902,4165304985,3531604026,2870608697,4161110681,4165206681,3531604026,2870608697,4161012377,335544336,4165009867,3548113273,2853766123,4162785278,2550136669,4165011454,4166943179]));
+print(words([3506487753,4162785278,2550136664,4165011454,4165206681,3531604026,2870608697,4161012377,2852979694,402653131,3596551104,3531604025,939721369,4162785278,2550136700,4165011454,402652957,4162785258,4162785259,4162785260,4162785261,4162785262,4162785263,4162785264,4162785265,4162785267,944013977,3531603994,3944350527,1409286849,4165075609,3531603994,4070572186,3944350527,1409286691,4165108377,3531604026,2870608697,4160914073,4165108377,3531604250,3944350527,2594125817,939721369,4162785259,4162785260,4162785278,2550136667]));
+print(words([4165011454,4165011436,4165011435,3531606042,2870608249,2853766123,1426052962,4162785278,2550136596,4165011454,4165075609,2869625657,4160881305,3531605530,2870608185,2853766121,4162748715,4162683180,4164944526,4162781486,4160750217,4165011443,4165011441,4165011440,4165011439,4165011438,4165011437,4165011436,4165011435,4165011434,3596551104,3531604089,3544219436,4162785278,2550136767,4165011454,4160782635,2432713006,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,402652902,3926589823,1409286752]));
+print(words([3943563711,1426051586,3531604026,2870608313,2853766125,3943563711,1409286402,943718825,3531610138,3927572793,2853766121,3531608090,3944350015,1426063008,3531604026,3944350073,2853766123,402653165,3596551104,4166877945,3531604090,3944350527,1426050913,4166943465,4167009018,2853830969,3927507775,2853766121,1426050721,4166845165,4164977070,2432697801,4164944313,3943236415,1409286497,4166976235,3943563647,1426050440,4166910697,3943235961,2853766123,1426050307,2332623292,2432713613,335544343,3531604506,2870608313,2853766125]));
+print(words([2869756377,2853766126,4166910699,4162785278,2550136778,4165011454,2852979695,4166976235,4166910714,3944350073,2853766123,1426049731,4162785278,2550136769,4165011454,2852979691,3943629177,2853766123,2853110765,3531604089,3544219436,4162785278,2550136683,4165011454,4160782635,2432713006,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,3531605530,3944350457,2853766135,402652815,4167009017,3531604090,3944350527,1426048801,4166910701,4166976239,4164977067,4164977146,2870608249,2853766123,1426048578]));
+print(words([3531604089,3544219436,4162785278,2550136654,4165011454,4160782635,4164977067,2432713006,3531604506,2870608313,2853766125,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,4164977131,2432713197,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,3531605018,3944350457,2853766135,402652773,4167009017,3531604090,3944350527,1426047459,4166976237,4164977065,1409287393,2852979695,4164944313,3531603994,3944350527,1409286336,4164944297,3531604026,3944350009,2853766121,335544349]));
+print(words([2852717547,1242104121,3927507775,2853766121,3531604506,2870608313,2853766125,3926589823,1409286720,943718828,3531610138,3927572889,2853766124,3531608090,3944350111,1409286272,3531604026,2870608185,2853766121,3531604026,2870608313,2853766125,3531604026,3944350073,2853766123,402653166,2432697643,4160750059,3531604506,3944350457,2853766135,402652702,4167009017,3531604090,3944350527,1426045889,4166976237,4164977067,3548179833,2853766123,3531604121,3544219436,4162785278,2550136566,4165011454,4164977067,4160782635,2432713006]));
+print(words([3531604506,2870608313,2853766125,3926589823,1409286592,943718841,3544219439,4160750031,3531604026,2870608313,2853766125,3531604506,2870608345,2853766126,3531604026,3944350073,2853766123,402653170,3531604506,3944350457,2853766135,402652686,3548179833,2853766123,3531604121,3544219436,4162785278,2550136534,4165011454,3943367417,2853766135,2853635053,2432713006,3544513913,2853766123,4160782635,3548379513,2853766123,3019899115,4164944313,2432704941,4160750041,2432704974,3506439531,402653178,402652662,4166943481,3531604122]));
+print(words([3944350527,1426043905,4166910701,4164977067,3531604026,2870608249,2853766123,3548179833,2853766123,3531604121,3544219436,4162785278,2550136501,4165011454,4164977067,4160782635,4164976953,3531604026,2870608697,4160782649,3531604506,2870608313,2853766125,2432713006,3548379513,2853766123,3019899115,4164944313,2432704941,4160750041,2432704974,3506439531,402653178,1021248224,1015022016,3531605018,3944350457,2853766135,402652621,3531604153,3544219436,4165272201,3926458687,1409287040,4166975787,4161077899,4165304985,3531604026]));
+print(words([3944350521,4161110681,2852717551,3506446638,3531605145,3544219435,1242104121,3927507775,2853766121,3019899051,4160750025,2432704974,3506439531,402653180,2853110761,4164944523,4162781483,4160750217,4165075609,3531614490,2870608697,4160881305,335544326,3531612441,3544219435,4162785278,2550136439,4165011454,3531604249,4160815417,2432721195,4160749867,402652579,4164977145,3531604090,3944350527,1426041249,4164944365,4164977067,3531604506,2870608313,2853766125,3532896441,4071629721,3544219433,3926589823,1409286656,943718841]));
+print(words([3544219436,1242300729,3927507775,2853766121,3531616889,4070580249,454655273,3531604026,2870608313,2853766125,3531604026,3944350073,2853766123,402653168,4165009937,3531604026,3944350265,2853766129,3926982969,2853766121,2852717553,3548113465,2853766129,4164944410,2870608441,2853766129,4164977209,3531603994,3944350527,1409286880,4164944429,4164944366,4164977067,4164977114,3944350079,1409286561,2432713133,2432713166,3019899179,943718841,2432697773,943718874,3944350527,2432697806,3506439531,1409286209,402653176,1409286432]));
+print(words([3531604026,2870608185,2853766121,402653147,1242300825,3927507775,2853766124,3596551104,3531604025,3544219436,3596551104,4166943481,3531604154,3944350527,1426038881,4166910704,3506455279,402653104,4162785278,2550136824,4165011454,3544219017,3531605018,3944350457,2853766135,402652472,4166943481,3531604122,3944350527,1409286625,4167009017,3531603994,3944350527,1426038273,4166910697,4166976240,4164976954,3944350239,1426038114,3548179993,2853766128,2333081916,1019282304,335544327,4162785278,2550136798,4165011454,3926655391]));
+print(words([1426037792,1019281952,3531604506,3944350457,2853766135,1017053920,3596551104,4166877945,3531604154,3944350527,1426037473,3531604249,3544219435,3531604153,3544219436,4162785278,2550136305,4165011454,2852717552,4166845161,4164976939,4160782859,4165009707,4160815627,3548113273,2853766123,4165075609,2869625657,4160881305,4164944173,4162785278,2550136093,4165011454,4160750089,2852717550,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,335544335,4166877945,3531604154,3944350527,1426036321,4166845168]));
+print(words([945783321,3531604058,3944350527,1409286337,3531604185,941589017,4165042825,4162650633,4160848528,4164977163,2869625209,2853766123,4165009946,3944350079,1409287587,4164944399,4165009931,3548113273,2853766123,2332754428,2432697235,4162785263,4162785259,4165009945,3548379961,4160815641,3548379513,2853766123,4165075609,2869625657,4160881305,4162785278,2550136044,4165011454,4160750089,4164977145,3531603994,3944350527,1409286400,4162785278,2550136633,4165011454,1019216352,1019281889,1015022112,1015087649,3531605018,2870608377]));
+print(words([2853766127,3943891455,1426062883,4165011435,4165011433,2432721420,3943432511,1409286272,4162785278,2550136033,4165011454,3506471663,4162785278,2550136612,4165011454,3926655391,1409286369,4164977177,3531604026,2870608697,4160782873,1021182688,1015022112,1021248224,1015087648,3531605530,3944350457,2853766135,2853176297,3531604153,3544219436,402652340,4164977081,3531604058,3944350527,1409286400,4164977081,3531603994,3944350527,1426033473,4164944313,2657223456,3596551104,4164944313,2657551136,3596551104,3506455277,4162785278]));
+print(words([2550136816,4165011454,509624321,3531605018,3944350457,2853766135,2853635053,402653161,3531604506,3944350457,2853766135,2853635053,4162785278,2550136803,4165011454,509722624,402652295,4167009017,3531604122,3944350527,1426032545,3531604506,3944350457,2853766135,4164944621,4164977067,3531604506,2870608313,2853766125,1242104121,3927507775,2853766121,3926589823,1426034048,4164977081,3531603994,3944350527,1409286529,4164944314,2870608185,2853766121,1426031878,3531604506,2870608313,2853766125,3531604026,3944350073,2853766123]));
+print(words([402653168,2657222945,4162785278,2550136765,4165011454,509618209,3531604506,2870608313,2853766125,3531604026,3944350073,2853766123,1426063041,509624352,402652249,4167009017,3531604058,3944350527,1409286496,4167009017,3531603994,3944350527,1426030945,4166976249,3531604026,3944285177,4162781945,1426030790,3596551104,4166976249,3531604026,3390766905,4162781945,3596551104,4166943481,3531604090,3944350527,1426044928,1242235257,3927507775,2853766123,335544329,3531604025,3544219435,335544326,3531604057,3544219435,335544323]));
+print(words([3531604089,3544219435,4167009004,4166943482,2853831065,3927507775,2853766124,1409287425,3531605018,3944350457,2853766135,4164944617,4165010159,3926589823,1409286305,2869887289,2853766121,1426029574,402652187,3531604026,3944350079,1409286305,3943629113,2853766121,1426029350,402652180,3531604058,3944350079,1409286369,2605677882,2601483561,2474638651,3944416095,1426029057,402652171,3926852095,1426028960,2457862170,3944350207,1409286337,3531604026,3943236601,2853766121,1426028742,402652161,2597260585,402652159,4162785278]));
+print(words([2550136686,4165011454,3926589823,1409286241,509683712,402652162,3531604026,3944350079,1409286241,509687808,402652157,3531604058,3944350079,1409286241,509675520,402652152,509679616,402652150,3531604506,3944350457,2853766135,4164977401,3531604058,3944350527,1426027816,4164944617,4164977401,3531604058,3944350527,1409286273,3548379449,2853766121,3927507775,3926458687,3596551104,4167009003,4166943482,3944350079,1409287585,3531604058,3944350079,1409287139,1409287456,3531604090,3944350079,1426027137,3531605018,3944350457]));
+print(words([2853766135,4164944621,4165010158,4164977071,4164977104,2432713133,2432713166,2853110763,3943694719,2592834059,3926589823,1409286496,3019899179,943718841,2432697773,943718874,3944350527,2432697806,3506439531,1409286209,402653176,1409286721,3943694847,335544336,3531605018,3944350457,2853766135,4164944617,4165010170,3944350015,2594166777,2853766121,2594154489,2853766124,335544329,4162785278,2550136602,4165011454,509681664,2594150393,2853766121,2594121721,2853766124,3943432505,2853766121,2470452521,3596551104,3531604025]));
+print(words([4070572569,3544219435,3531604089,3544219436,4162785278,2550135932,4165011454,2852717546,2432713005,3531604025,4070572569,3544219438,3531603968,2852979681,2853045218,2853176315,darwin_word(mac,3531605992,3531604080),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426024868,1426024866),2852127721,3926458687,1409286368,2869494201,2853766125,3943236057,2853766126,1426024608,402653167,3943301561,2853766125,3531604506,3944350137,2853766125,4160782669,2852783081,3531604089,3544219436,402652044,4167009017,3531603994,3944350527,1426024129,3531604506,3944350457,2853766135,4164944617]));
+print(words([2852717551,3506504333,3926458687,1409286277,3531604026,3943236601,2853766121,3531604313,3544219435,1242300825,3927507775,2853766124,2596997433,2601232172,2853766121,3531605530,2870608281,2853766124,3531604026,3944350137,2853766125,939524524,3926458687,1426062913,3926852095,1409286341,3531604026,3944350137,2853766125,3531605433,939524537,3506504331,3943498105,2853766123,402652269,4167009017,3531604090,3944350527,1426022753,3531604506,3944350457,2853766135,4164944621,4164977067,3531604506,2870608313,2853766125,3926589823]));
+print(words([1426022432,1242104121,3927507775,2853766121,1242497529,3927507775,2853766127,943718841,3531605434,3944350527,1409286497,3531604026,723124729,2853766127,3531604026,2870608313,2853766125,3531604026,3944350073,2853766123,1426021792,943718841,3544219436,3531605530,1796866457,2853766124,3531604282,3944350111,1426021544,3531604313,2606333242,2602138921,2474638651,3944416095,1426021345,3943432505,2853766121,1426021254,3531604026,2870608313,2853766125,3506439531,3019898955,402653162,3926852095,1426022913,3531604026,3943236601]));
+print(words([2853766121,1426020870,402651915,4164977163,2853241833,3943629113,2853766121,3943366975,1409286755,2432713230,2853110765,3926589823,1409286656,3019899179,943718841,2432697773,943718874,3944350527,2432697806,3506439531,1409286209,402653176,1409286336,3531604026,2870608377,2853766127,402653161,2853241839,3596551104,4166943481,3531604090,3944350527,1426019873,4167009017,3531604090,3944350527,1426019745,4166910703,4166976240,4164977137,3531604506,2870608377,2853766127,2869887545,2853766129,3596551104,4162785278,2550136814]));
+print(words([4165011454,4162785278,2550136785,4165011454,3943760383,2594121721,2853766121,4164977177,3531603994,3944350527,2594117625,2853766124,2852913465,3927507775,2853766121,335544344,4162785278,2550136796,4165011454,2853110764,4162785278,2550136766,4165011454,3943629215,2594117625,2853766121,4164977177,3531603994,3944350527,2594117625,2853766124,3943760383,2594113529,2853766123,2852848025,3927507775,2853766124,3926655289,2853766121,3531605018,3944350457,2853766135,3544194345,402651830,4162785278,2550136768,4165011454,4164977177]));
+print(words([3531603994,3944350527,1426017760,3531604025,3544219443,4162785278,2550136733,4165011454,3943760383,1409286400,4164977178,2870608377,2853766127,3531604026,2870608505,2853766131,402653173,4162785278,2550136747,4165011454,2853372907,3548179833,2853766123,3531604121,3544219436,4162785278,2550135671,4165011454,2852717546,4162785278,2550135461,4165011454,3531604025,939819673,2853110771,4162785278,2550136703,4165011454,2853110763,3943891321,2853766123,3531604089,3544219436,4162785278,2550135653,4165011454,4160782635,2432713006]));
+print(words([2853372909,3019899115,943718841,2432697773,939524569,2432697806,3506439531,402653178,4164976971,3548179833,2853766123,2332754268,4160816009,2332754268,4160848780,4164976985,3531604026,2870608697,4160782681,3943760383,1409286304,4164977178,2870608377,2853766127,402653146,3531603993,939819673,3531605530,3944350457,2853766135,2852783081,3531604121,3544219436,402651762,2852717546,4164976971,3926589823,1409287360,4162785278,2550135413,4165011454,2852717549,2852848622,2432713036,1242235257,3927507775,2853766123,4164977049]));
+print(words([3531603994,3944350527,1426014689,4164944265,3531612154,3944350015,1426014568,2332754364,939525001,3531604506,2870608281,2853766124,3531604026,2870608249,2853766123,3943563647,1426062819,4162785261,4162785262,4162785278,2483028115,4165011454,4165011435,4165011433,4162785278,2550135393,4165011454,3596551104,3531604506,3944350457,2853766135,4164944617,4164977387,3506504333,3531604313,939524537,3531604122,3944350079,1426061696,3531604090,3944350079,1426013448,1409287136,3531604026,3944350079,1409286496,3531604058,3944350079]));
+print(words([1409287232,2852717551,3926458687,1409288997,3531604026,3943236601,2853766121,335544405,3532541593,4071403193,3089088953,3926458687,1409286433,3532491833,4071403129,3089088953,3531607257,941601209,3531604026,3944350137,2853766125,3531604122,3944350137,2853766125,335544412,4164976942,2432713005,3926786527,1409286272,4162785278,2483028057,4165011454,3506504333,335544403,2852717551,2453731641,2853766121,2657550624,2658664464,3926917663,1426011940,2657223169,509687808,3532146713,4070572537,3544219433,2657222945,509675520]));
+print(words([2657091593,3532146714,4070572538,3944350015,1409286369,3531604026,2870608409,2853766128,1242104121,3927507775,2853766121,3926458687,1409287136,3531604185,3544219435,3531604313,3544219441,1242300825,3927507775,2853766124,2597390649,2601625388,2853766121,3926655391,1409286273,3506504339,3943891391,1409286400,3531605530,2870608281,2853766124,3531604026,3944350137,2853766125,939524524,3506439531,3019898955,402653164,3531604026,3944350137,2853766125,3531605465,939524537,2853176297,3531604313,3544219435,1242300825,3927507775]));
+print(words([2853766124,2596997433,2601232172,2853766121,3531605530,2870608281,2853766124,3531604026,3944350137,2853766125,939524524,3926458687,1426062913,3926852095,1409286341,3531604026,3944350137,2853766125,3531605433,939524537,3506503310,3943498201,2853766126,3531604000,2852979681,2853045218,2853176315,darwin_word(mac,3531606024,3531604112),darwin_word(mac,3556769793,3556773889),2853897200,darwin_word(mac,4043309087,3573751839),darwin_word(mac,1426009156,1426009154),3943563295,1426009089,3596551104]));
+  }
+  return 6860;
 }

@@ -44,7 +44,7 @@ def direct(source, output, target):
     if len(text.encode("utf8")) > 65536:
         raise ValueError("Core source exceeds 64 KiB")
     ir = run("frontend", text)
-    chunks = run("machine", [target, ir])
+    chunks = run("machine", target + "\r" + "\n".join(ir))
     data = b"".join(bytes(json.loads(chunk)) for chunk in chunks)
     with output.open("xb") as stream:
         stream.write(data)

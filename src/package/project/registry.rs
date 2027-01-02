@@ -296,6 +296,32 @@ fn snapshot(root: &Path, p: &Project) -> Result<Snapshot, String> {
     }
     Ok(s)
 }
+pub(super) fn tree(root: &Path, p: &Project) -> Result<String, String> {
+    let mut lines: Vec<_> = p
+        .dependencies
+        .iter()
+        .map(|(n, d)| format!("{n}@{} (local)", d.version))
+        .collect();
+    if !p.requires.is_empty() {
+        let lock = snapshot(root, p)?;
+        let mut visited = std::collections::BTreeSet::new();
+        let mut stack: Vec<_> = lock.requires.keys().rev().map(|k| (k, 0)).collect();
+        while let Some((name, depth)) = stack.pop() {
+            let pkg = lock.packages.get(name).ok_or("missing dependency")?;
+            let fresh = visited.insert(name);
+            lines.push(format!(
+                "{}{name}@{}{}",
+                "  ".repeat(depth),
+                pkg.version,
+                if fresh { "" } else { " (shared)" }
+            ));
+            if fresh {
+                stack.extend(pkg.requires.keys().rev().map(|k| (k, depth + 1)));
+            }
+        }
+    }
+    Ok(lines.join("\n"))
+}
 pub(super) fn resolve(
     root: &Path,
     p: &Project,

@@ -254,6 +254,7 @@ pub fn command(cmd: &str, args: &[String]) -> Result<String, String> {
         return Err("missing nexa.lock, run nexa install".into());
     };
     match (cmd, args) {
+        ("tree", []) => return registry::tree(&root, &p),
         ("list", []) => {
             return Ok(p
                 .dependencies

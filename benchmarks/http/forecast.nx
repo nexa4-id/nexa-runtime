@@ -1,0 +1,12 @@
+// Daily compounding with interest rounded down to cents.
+fn main() {
+    let req = input();
+    let cents = req.body.cents;
+    let day = 0;
+    while (day < 3600) {
+        cents = cents + cents / 10000;
+        day = day + 1;
+    }
+    let result = put(put(map(),"id",req.body.id),"cents",cents);
+    print(std.json.stringify(put(put(map(),"status",200),"body",result)));
+}

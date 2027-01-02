@@ -37,7 +37,7 @@ fn curated_catalog_is_valid() {
     for r in data {
         accept(&mut index, r).unwrap();
     }
-    for name in ["numbers", "metrics", "labels", "vectors"] {
+    for name in ["numbers", "metrics", "labels", "vectors", "responses"] {
         assert!(index.iter().any(|release| release.name == name));
     }
 }

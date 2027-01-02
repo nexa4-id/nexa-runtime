@@ -77,5 +77,47 @@
         "description": "Return the sum of squared samples, or zero for an empty array."
       }
     ]
+  },
+  {
+    "name": "responses",
+    "version": "1.0.0",
+    "description": "JSON response helpers for Nexa REST handlers.",
+    "requires": {},
+    "source": "/// Encode an HTTP status and JSON body for a Nexa REST handler.\nfn json_response(status, body) {\n    let result = put(map(), \"status\", status);\n    return std.json.stringify(put(result, \"body\", body));\n}\n",
+    "api": [
+      {
+        "signature": "fn json_response(status, body)",
+        "description": "Encode an HTTP status and JSON body for a Nexa REST handler."
+      }
+    ]
+  },
+  {
+    "name": "inventory",
+    "version": "1.0.0",
+    "description": "Calculate units required to restore the minimum stock level.",
+    "requires": {},
+    "source": "/// Calculate units required to restore the minimum stock level.\nfn reorder(stock, minimum) {\n    if (stock < minimum) { return minimum - stock; }\n    return 0;\n}\n",
+    "api": [
+      {
+        "signature": "fn reorder(stock, minimum)",
+        "description": "Calculate units required to restore the minimum stock level."
+      }
+    ]
+  },
+  {
+    "name": "restock",
+    "version": "1.0.0",
+    "description": "Return a JSON response with the requested reorder quantity.",
+    "requires": {
+      "inventory": "^1.0",
+      "responses": "^1.0"
+    },
+    "source": "/// Return a JSON response with the requested reorder quantity.\nfn inventory_reply(stock, minimum) {\n    return json_response(200, put(map(), \"order\", reorder(stock, minimum)));\n}\n",
+    "api": [
+      {
+        "signature": "fn inventory_reply(stock, minimum)",
+        "description": "Return a JSON response with the requested reorder quantity."
+      }
+    ]
   }
 ]

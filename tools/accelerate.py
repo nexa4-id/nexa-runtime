@@ -13,16 +13,25 @@ from contextlib import ExitStack
 P, U, Z, Q, I = c.c_void_p, c.c_uint, c.c_size_t, c.c_uint64, c.c_int
 KERNEL = b"""
 __kernel void product(__global const float *a, __global const float *b,
-                      __global float *out, uint k, uint n) {
+                      __global float *out, uint k, uint n,
+                      __global const float *bias, uint relu) {
     size_t r=get_global_id(0), col=4*get_global_id(1);
     if(col+4<=n) {
         float4 sum=(float4)(0.0f);
         for(uint i=0;i<k;i++) sum+=a[r*k+i]*vload4(0,b+i*n+col);
+        if(relu) {
+            sum+=vload4(0,bias+col);
+            if(all(isfinite(sum))) sum=fmax(sum,(float4)(0.0f));
+        }
         vstore4(sum,0,out+r*n+col);
     } else {
         for(;col<n;col++) {
             float sum=0.0f;
             for(uint i=0;i<k;i++) sum+=a[r*k+i]*b[i*n+col];
+            if(relu) {
+                sum+=bias[col];
+                if(isfinite(sum)) sum=fmax(sum,0.0f);
+            }
             out[r*n+col]=sum;
         }
     }
@@ -47,7 +56,7 @@ def dimensions(a,b):
         raise ValueError("incompatible or excessive matrix dimensions")
     return m,k,n
 
-def matmul(a,b):
+def matmul(a,b,bias=None):
     m,k,n=dimensions(a,b)
     lib=c.WinDLL("OpenCL.dll",winmode=0x800) if os.name=="nt" else c.CDLL("libOpenCL.so.1")
     def call(name,signature,*args,handle=False):
@@ -93,8 +102,12 @@ def matmul(a,b):
         left=(c.c_float*(m*k))(*(v for row in a for v in row))
         right=(c.c_float*(k*n))(*(v for row in b for v in row))
         result=(c.c_float*(m*n))()
+        if bias is not None and shape([bias])!=(1,n):
+            raise ValueError("bias length mismatch")
+        left_buffer=buffer(left,36)
+        bias_buffer=left_buffer if bias is None else buffer((c.c_float*n)(*bias),36)
         out=buffer(result,2)
-        for index,arg in enumerate([buffer(left,36),buffer(right,36),out,U(k),U(n)]):
+        for index,arg in enumerate([left_buffer,buffer(right,36),out,U(k),U(n),bias_buffer,U(bias is not None)]):
             call("SetKernelArg",[P,U,Z,P],kernel,index,c.sizeof(arg),c.byref(arg))
         call("EnqueueNDRangeKernel",[P,P,U,P,P,P,U,P,P],queue,kernel,2,None,(Z*2)(m,(n+3)//4),None,0,None,None)
         call("EnqueueReadBuffer",[P,P,U,Z,Z,P,U,P,P],queue,out,1,0,c.sizeof(result),result,0,None,None)
@@ -112,13 +125,27 @@ def predict(model,inputs):
     return [x.tolist() for x in session.run(None,feeds)]
 
 
-def gpu_request(a,b,timeout):
+def cuda_product(a,b,bias=None):
+    m,_,n=dimensions(a,b)
+    if bias is not None and shape([bias])!=(1,n):
+        raise ValueError("bias length mismatch")
+    import cupy as cp
+    result=cp.asarray(a,dtype=cp.float32) @ cp.asarray(b,dtype=cp.float32)
+    if bias is not None:
+        result+=cp.asarray(bias,dtype=cp.float32)
+        cp.maximum(result,0,out=result)
+    out=cp.asnumpy(result).tolist()
+    if shape(out)!=(m,n):
+        raise ValueError("invalid CUDA result")
+    return out
+
+def gpu_request(a,b,timeout,bias=None,worker="_opencl"):
     # Keep the OpenCL driver out of the coordinator. Seekable streams ensure
     # that an unresponsive driver cannot block the parent on a pipe read.
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as dest:
-        source.write(json.dumps([a,b],allow_nan=False).encode())
+        source.write(json.dumps([a,b,bias],allow_nan=False).encode())
         source.seek(0)
-        child=subprocess.Popen([sys.executable,__file__,"_opencl"],stdin=source,stdout=dest)
+        child=subprocess.Popen([sys.executable,__file__,worker],stdin=source,stdout=dest)
         try:
             status=child.wait(timeout=timeout)
         except subprocess.TimeoutExpired as exc:
@@ -126,10 +153,10 @@ def gpu_request(a,b,timeout):
             try:
                 child.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                print("OpenCL worker did not confirm shutdown",file=sys.stderr)
-            raise RuntimeError("OpenCL timeout") from exc
+                print("GPU worker did not confirm shutdown",file=sys.stderr)
+            raise RuntimeError("GPU timeout") from exc
         if status:
-            raise RuntimeError(f"OpenCL worker exited with status {status}")
+            raise RuntimeError(f"GPU worker exited with status {status}")
         dest.seek(0)
         return json.load(dest)
 
@@ -137,7 +164,7 @@ def product(a,b,mode,timeout):
     m,_,n=dimensions(a,b)
     if mode!="cpu":
         try:
-            output=gpu_request(a,b,timeout)
+            output=gpu_request(a,b,timeout,worker="_cuda") if mode=="cuda" else gpu_request(a,b,timeout)
             if shape(output)!=(m,n):
                 raise ValueError("unexpected GPU output shape")
             return output
@@ -169,9 +196,25 @@ def infer(model, mode, timeout, tape=None):
     for layer in layers:
         if tape is not None:
             tape.append(batch)
-        batch = product(batch, layer["weights"], mode, timeout)
+        fused = mode != "cpu" and layer.get("activation") == "relu"
+        if fused:
+            try:
+                _, _, n = dimensions(batch, layer["weights"])
+                result = gpu_request(batch, layer["weights"], timeout, layer["bias"], **({"worker":"_cuda"} if mode=="cuda" else {}))
+                if shape(result) != (rows,n):
+                    raise ValueError("unexpected GPU output shape")
+                batch = result
+            except (OSError,RuntimeError,ValueError) as exc:
+                if mode != "auto":
+                    raise
+                print(f"CPU fallback ({exc})",file=sys.stderr)
+                mode = "cpu"
+                fused = False
+                batch = product(batch, layer["weights"], "cpu", timeout)
+        else:
+            batch = product(batch, layer["weights"], mode, timeout)
         for i, row in enumerate(batch):
-            values = [x+b for x,b in zip(row, layer["bias"])]
+            values = row if fused else [x+b for x,b in zip(row, layer["bias"])]
             if not all(math.isfinite(x) for x in values):
                 raise ValueError("non-finite layer output")
             if layer.get("activation") == "relu":
@@ -244,13 +287,14 @@ def train(spec, mode, timeout):
     return model
 
 def main():
-    if sys.argv[1:]==["_opencl"]:
-        a,b=json.load(sys.stdin)
-        print(json.dumps(matmul(a,b),allow_nan=False))
+    if sys.argv[1:] in (["_opencl"],["_cuda"]):
+        engine=cuda_product if sys.argv[1]=="_cuda" else matmul
+        a,b,bias=json.load(sys.stdin)
+        print(json.dumps(engine(a,b,bias),allow_nan=False))
         return
     parser=argparse.ArgumentParser()
-    parser.add_argument("mode",choices=["test","matmul","auto","cpu","onnx","infer","train"])
-    parser.add_argument("--backend",choices=["cpu","auto","gpu"],default="auto")
+    parser.add_argument("mode",choices=["test","matmul","cuda","auto","cpu","onnx","infer","train"])
+    parser.add_argument("--backend",choices=["cpu","auto","gpu","cuda"],default="auto")
     parser.add_argument("model",nargs="?")
     parser.add_argument("--timeout",type=float,default=15)
     args=parser.parse_args()

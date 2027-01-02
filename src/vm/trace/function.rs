@@ -374,12 +374,13 @@ fn allocate(
 pub(crate) fn object_image(code: &[I]) -> Option<Vec<u8>> {
     let mut functions = crate::vm::Functions {
         entries: Default::default(),
+        input: None,
         on_break: None,
         jit: None,
     };
     for instr in code {
         if let I::DefineFunction(name, args, body) = instr {
-            functions.entries.insert(
+            std::sync::Arc::get_mut(&mut functions.entries)?.insert(
                 name.clone(),
                 crate::vm::Function::new(args.len(), body.clone()),
             );

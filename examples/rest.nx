@@ -1,0 +1,22 @@
+fn respond(status, body) {
+    let response = put(map(), "status", status);
+    return std.json.stringify(put(response, "body", body));
+}
+
+fn main() {
+    let req = input();
+    if (req.path == "/api/health") {
+        print(respond(200, put(map(), "ready", true)));
+    } else if (req.path == "/api/echo") {
+        print(respond(200, req));
+    } else if (req.path == "/api/predict") {
+        if (req.method == "POST") {
+            let y = std.tensor.dense_relu(req.body, [[1, -1], [2, 1]], [1, 0]);
+            print(respond(200, y));
+        } else {
+            print(respond(405, "POST required"));
+        }
+    } else {
+        print(respond(404, "Unknown route"));
+    }
+}

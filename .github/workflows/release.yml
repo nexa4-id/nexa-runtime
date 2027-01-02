@@ -75,12 +75,17 @@ jobs:
         shell: pwsh
         run: |
           ./compiler/bootstrap.ps1 -Seed ./target/c11/nexac.exe
-          ./compiler/bootstrap.ps1
+          ./compiler/bootstrap.ps1 -FromPair ./target/selfhost
+          ./compiler/bootstrap.ps1 -Source examples/objects.nx -Output core030.exe
+          if (((& .\core030.exe) -join ',') -ne '50,42,84') { throw 'Core output mismatch' }
       - name: Verify native bootstrap on Linux and macOS
         if: runner.os != 'Windows'
         run: |
           sh compiler/bootstrap.sh --seed target/c11/nexac
-          sh compiler/bootstrap.sh
+          sh compiler/bootstrap.sh --from-pair target/selfhost
+          sh compiler/bootstrap.sh --compile examples/objects.nx core030
+          test "$(./core030)" = "$(printf '50\n42\n84')"
+          if sh compiler/bootstrap.sh --compile examples/objects.nx core030; then exit 1; fi
       - name: Verify native bootstrap and direct executables
         env:
           NEXA_PLATFORM: ${{ matrix.platform }}
@@ -95,17 +100,21 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - if: matrix.platform == 'linux-x64'
-        run: python benchmarks/native_027.py target/c11/nexac --standalone --require-all --memory
-      - uses: actions/upload-artifact@v4
+      - name: Verify HTTP admission and 10k persistent clients
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          ulimit -Sn 32768
+          python benchmarks/http/test_admission.py target/release/nexa
+          python benchmarks/http/burst.py target/release/nexa --clients 10000 --rounds 3 --mode forecast --out target/http-10k
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'linux-x64'
         with:
-          name: native-benchmark-028
-          path: |
-            target/native-028/samples.csv
-            target/native-028/report.md
-            target/native-028/memory.csv
+          name: http-10k-linux-x64
+          path: target/http-10k/result.json
           if-no-files-found: error
+      - uses: ./.github/actions/benchmark-029
+        if: matrix.platform == 'linux-x64'
       - run: npm ci --prefix tools/gateway --ignore-scripts --no-audit
       - run: python tools/test_production.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python tools/test_24.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -113,10 +122,18 @@ jobs:
       - run: python tools/test_develop.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: node tools/test_play.cjs
       - run: node tools/test_learn.cjs
+      - run: python tools/test_gpu_native.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python tools/test_accelerate.py
       - run: node --check editors/vscode/extension.js
       - run: node tools/test_native_command.cjs
       - run: node tools/test_editor.cjs target/release/nexa
+      - name: Verify REST, SQLite transactions, tensors and workers
+        run: python benchmarks/services_030.py target/release/nexa${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: services-033-${{ matrix.platform }}
+          path: target/services-030/*/samples.csv
+          if-no-files-found: error
       - name: Package and test installation
         shell: bash
         run: |
@@ -126,6 +143,7 @@ jobs:
           python -m zipfile -e "$archive" unpack
           python unpack/tools/install.py --prefix local
           local/bin/nexa doctor
+          test "$(local/bin/nexac --version | tr -d '\r')" = "nexac ${GITHUB_REF_NAME#v}"
           local/bin/nexac examples/direct-dynamic.nx -o smoke.exe
           ./smoke.exe > smoke.txt
           grep -qx 'true' smoke.txt
@@ -141,11 +159,11 @@ jobs:
         shell: powershell
         run: |
           $base = "dist/nexa-$env:GITHUB_REF_NAME-windows-x64"
-          ./packaging/windows/build.ps1 -Alpha028 -Archive "$base.zip" -Output "$base.msi"
+          ./packaging/windows/build.ps1 -Alpha033 -Archive "$base.zip" -Output "$base.msi"
           python packaging/windows/verify.py "$base.msi" "$base.zip"
           if ($LASTEXITCODE) { throw 'MSI verification failed' }
           $msi = (Resolve-Path "$base.msi").Path
-          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha028\bin'
+          $bin = Join-Path $env:LOCALAPPDATA 'Nexa\alpha033\bin'
           $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /L*v install.log").ExitCode
           if ($rc -ne 0) { throw "Installation failed $rc" }
           try {
@@ -158,7 +176,7 @@ jobs:
             $rc = (Start-Process msiexec.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList "/x `"$msi`" /qn /norestart").ExitCode
             if ($rc -ne 0 -or (Test-Path "$bin\nexac.exe") -or (Test-Path "$bin\nexa.exe")) { throw 'MSI uninstall failed' }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexa-${{ matrix.platform }}
           path: dist/
@@ -172,7 +190,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: nexa-*

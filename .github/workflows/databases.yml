@@ -30,8 +30,8 @@ jobs:
         ports: ['3306:3306']
         options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install 'psycopg[binary]>=3.2,<4' 'PyMySQL[rsa]>=1.1,<2'
@@ -43,7 +43,7 @@ jobs:
           NEXA_DB_USER: nexa
           NEXA_DB_PASSWORD: local-ci-only
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: Install unixODBC and database drivers
@@ -65,6 +65,12 @@ jobs:
           Database=nexa
           DSN
       - run: cargo build --locked --features odbc
+      - run: sudo apt-get install -y libpq5 libmariadb3
+      - run: python tools/test_db_native.py target/debug/nexa
+        env:
+          NEXA_DB_NAME: nexa
+          NEXA_DB_USER: nexa
+          NEXA_DB_PASSWORD: local-ci-only
       - run: python tools/test_24.py target/debug/nexa
         env:
           NEXA_TEST_ODBC: '1'

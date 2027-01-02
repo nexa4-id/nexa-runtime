@@ -1,11 +1,14 @@
 """Native compiler integration tests. Only Python and a host C++ compiler are used."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import json
 import subprocess
 import uuid
 import build
 
 CASES = {
+    "dense-relu": ["[[9.0,1.0],[0.0,2.0]]"],
+    "rest": ['{"body":[[9.0,1.0],[0.0,2.0]],"status":200}'],
     "contracts": ["42","mixed","bound","different","pair"],
     "science": ["Nexa/AI", "true", '{"ab":[true,3]}', '"🚀"', "invalid", "18", "[1,2]", "[6.0]", "[20.0]", "[0.5,0.5]", "[0.5,-0.5]"],
     "classify": ['{"positive":true,"score":0.5}'],
@@ -32,7 +35,18 @@ def run_case(name):
     output = directory / (name + build.EXT)
     build.build(source, output, build.HOST)
     args = ["--input", folder / "features.json"] if name=="classify" else []
+    if name == "rest":
+        request = directory / "predict.json"
+        request.write_text(json.dumps({"method":"POST","path":"/api/predict","body":[[2,3],[-2,0]]}), encoding="utf8")
+        args = ["--input", request]
     actual = subprocess.check_output([output, *args], timeout=30).decode("utf8").splitlines()
+    if name == "rest":
+        actual = [json.dumps(json.loads(line), sort_keys=True, separators=(",",":")) for line in actual]
+        for invalid in ([[1]], [[1, 2], [3]], [[0, -1e308]]):
+            request.write_text(json.dumps({"method":"POST","path":"/api/predict","body":invalid}), encoding="utf8")
+            result = subprocess.run([output, *args], capture_output=True, timeout=10)
+            if result.returncode != 1 or not result.stderr:
+                raise AssertionError((invalid, result))
     if actual != CASES[name]:
         raise AssertionError((name, actual, CASES[name]))
     print(name, "passed", flush=True)
@@ -48,7 +62,8 @@ if __name__ == "__main__":
         build.generate(build.COMPILER, source)
     print(len(examples), "example sources translated", flush=True)
     build.environment(build.HOST)
-    for bad in ["interface A{fn f(i:int)->int;}class B implements A{fn f(i:string)->int{return 1;}}fn main(){}",
+    for bad in ["fn main(){print(std.tensor.dense_relu([[1]],[[1]]));}",
+                "interface A{fn f(i:int)->int;}class B implements A{fn f(i:string)->int{return 1;}}fn main(){}",
                 "interface A{fn f()->int;}class B implements A{}fn main(){}",
                 "class A extends B{}class B extends A{}fn main(){}",
                 "fn f<T,T>(x:T){return x;}fn main(){}",
@@ -62,4 +77,4 @@ if __name__ == "__main__":
             raise AssertionError((bad, proc.stderr))
     with ThreadPoolExecutor(max_workers=2) as jobs:
         list(jobs.map(run_case, CASES))
-    print(len(CASES), "programs and 12 invalid sources passed on", build.HOST)
+    print(len(CASES), "programs and 13 invalid sources passed on", build.HOST)

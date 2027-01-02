@@ -7,12 +7,33 @@ import accelerate
 
 
 class AcceleratorTests(unittest.TestCase):
+    def test_cuda_dispatch(self):
+        with patch("accelerate.gpu_request",return_value=[[6]]) as worker:
+            self.assertEqual(accelerate.product([[2]],[[3]],"cuda",5),[[6]])
+            worker.assert_called_once_with([[2]],[[3]],5,worker="_cuda")
+        with self.assertRaises(ValueError):
+            accelerate.cuda_product([[1]],[[2]],[1,2])
+
+    @unittest.skipUnless(os.getenv("NEXA_TEST_CUDA")=="1", "requires CUDA and CuPy")
+    def test_cuda_relu(self):
+        self.assertEqual(accelerate.gpu_request([[3],[-1]],[[2]],30,[1],worker="_cuda"),[[7],[0]])
+
     @unittest.skipUnless(os.getenv("NEXA_TEST_OPENCL")=="1", "requires OpenCL GPU")
     def test_vector_tail(self):
         a=[[2,3],[-1,8]]
         for n in (1,4,7,8,9):
             b=[list(range(n)),list(reversed(range(n)))]
             self.assertEqual(accelerate.gpu_request(a,b,20),accelerate.product(a,b,"cpu",1))
+
+    def test_fused(self):
+        model={"inputs":[[2,-1]],"layers":[{"weights":[[1,-1],[1,1]],"bias":[2,1],"activation":"relu"}]}
+        with patch("accelerate.gpu_request",return_value=[[3,0]]) as gpu:
+            self.assertEqual(accelerate.infer(model,"gpu",5),[[3,0]])
+            self.assertEqual(gpu.call_args.args[-1],[2,1])
+        with patch("accelerate.gpu_request",side_effect=RuntimeError("offline")):
+            self.assertEqual(accelerate.infer(model,"auto",5),[[3,0]])
+            with self.assertRaises(RuntimeError):
+                accelerate.infer(model,"gpu",5)
 
     def test_network(self):
         network={"inputs":[[2,-1],[0,1]],"layers":[

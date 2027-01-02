@@ -96,7 +96,7 @@ def direct(source, target, binary, work):
         raise ValueError("Invalid Core source")
     path.write_bytes(data)
     ir = subprocess.check_output([OUT / ("frontend" + EXT), path], timeout=90)
-    path.write_bytes(target.encode() + b"\n" + ir.replace(b"\r\n", b"\n").rstrip(b"\n"))
+    path.write_bytes(target.encode() + b"\r" + ir.replace(b"\r\n", b"\n").rstrip(b"\n"))
     chunks = subprocess.check_output([OUT / ("machine" + EXT), path], timeout=90)
     binary.write_bytes(b"".join(bytes(json.loads(line)) for line in chunks.splitlines()))
     if target == "macos-arm64" and sys.platform == "darwin":

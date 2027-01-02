@@ -1,0 +1,65 @@
+{
+  "mode": "forecast",
+  "clients": 10000,
+  "instances": 4,
+  "batches": [
+    {
+      "round": 0,
+      "clients": 10000,
+      "ok": 10000,
+      "rejected": 0,
+      "reused": 10000,
+      "launchMs": 102.17789999999968,
+      "batchMs": 929.3961999999997,
+      "p50": 496.9403000000002,
+      "p95": 791.3858,
+      "p99": 820.0052000000001,
+      "successfulPerSecond": 10759.673861373656
+    },
+    {
+      "round": 1,
+      "clients": 10000,
+      "ok": 10000,
+      "rejected": 0,
+      "reused": 10000,
+      "launchMs": 102.99049999999988,
+      "batchMs": 957.8724000000002,
+      "p50": 490.16409999999996,
+      "p95": 818.7020000000002,
+      "p99": 847.6695999999997,
+      "successfulPerSecond": 10439.803882020191
+    },
+    {
+      "round": 2,
+      "clients": 10000,
+      "ok": 10000,
+      "rejected": 0,
+      "reused": 10000,
+      "launchMs": 92.00450000000001,
+      "batchMs": 912.7341999999999,
+      "p50": 451.70750000000044,
+      "p95": 783.6840999999995,
+      "p99": 813.2248,
+      "successfulPerSecond": 10956.092145993873
+    }
+  ],
+  "server_start_kib": 7948,
+  "server_peak_kib": 194628,
+  "server_after_kib": 12936,
+  "health": {
+    "available": 4,
+    "instances": 4
+  },
+  "stats": {
+    "active": 0,
+    "connection_limit": 10008,
+    "connections": 1,
+    "expired": 0,
+    "instances": 4,
+    "peak_admitted": 7779,
+    "queue_limit": 10000,
+    "queued": 0,
+    "rejected": 0,
+    "reserved_bytes": 0
+  }
+}

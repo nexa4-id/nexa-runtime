@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -28,7 +29,7 @@ jobs:
       - run: node tools/test_academy.cjs target/debug/nexa
       - run: python3 tools/test_site.py
       - run: python3 tools/test_launch.py target/debug/nexa
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         id: pages
       - name: Build public site with available downloads
         env:
@@ -37,15 +38,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list --limit 100 --json tagName,isDraft > releases.json
-          tag=$(jq -r '[.[] | select(.isDraft==false) | .tagName] | if index("v0.28.0-alpha.1") then "v0.28.0-alpha.1" elif index("v0.27.0-alpha.1") then "v0.27.0-alpha.1" elif index("v0.26.0-alpha.1") then "v0.26.0-alpha.1" elif index("v0.25.0-alpha.1") then "v0.25.0-alpha.1" elif index("v0.24.0-alpha.1") then "v0.24.0-alpha.1" else empty end' releases.json)
+          tag=$(jq -r '[.[] | select(.isDraft==false) | .tagName] | if index("v0.33.0-alpha.1") then "v0.33.0-alpha.1" elif index("v0.32.0-alpha.1") then "v0.32.0-alpha.1" elif index("v0.31.0-alpha.1") then "v0.31.0-alpha.1" elif index("v0.30.0-alpha.1") then "v0.30.0-alpha.1" elif index("v0.29.0-alpha.1") then "v0.29.0-alpha.1" elif index("v0.28.0-alpha.1") then "v0.28.0-alpha.1" elif index("v0.27.0-alpha.1") then "v0.27.0-alpha.1" elif index("v0.26.0-alpha.1") then "v0.26.0-alpha.1" elif index("v0.25.0-alpha.1") then "v0.25.0-alpha.1" elif index("v0.24.0-alpha.1") then "v0.24.0-alpha.1" else empty end' releases.json)
           if [ -n "$tag" ]; then
             gh release view "$tag" --json tagName,isDraft,assets > release.json
+            if [ "$tag" = v0.33.0-alpha.1 ]; then
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+              run=$(gh run list --workflow release.yml --commit "$sha" --status success --json databaseId,headBranch --jq '.[] | select(.headBranch=="v0.33.0-alpha.1") | .databaseId' | head -1)
+              if [ -n "$run" ] && gh run download "$run" -n native-029-linux-x64 -D target/site-benchmark; then
+                python3 benchmarks/check_029.py target/site-benchmark --linux-release
+                export NEXA_BENCHMARK_RUN="$run" NEXA_BENCHMARK_SHA="$sha"
+              fi
+            fi
             python3 tools/build_site.py target/public --site-url "$SITE_URL" --release release.json
           else
             python3 tools/build_site.py target/public --site-url "$SITE_URL"
           fi
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: target/public
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

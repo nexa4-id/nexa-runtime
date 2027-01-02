@@ -12,7 +12,12 @@ for name, base in [("project", DEFAULT_SITE), ("domain", "https://nexa.example/"
     output = work / name
     build(output, base=base, verification="verification-test" if name == "domain" else "")
     urls = [el.text for el in ElementTree.parse(output / "sitemap.xml").findall(".//{*}loc")]
-    assert len(set(urls)) == len(urls) == 6
+    assert len(set(urls)) == len(urls) == 8
+    for page, value in (("benchmark.html", "14.292"), ("benchmark-id.html", "14,292")):
+        benchmark = (output / page).read_text(encoding="utf8")
+        assert value in benchmark and "535401" in benchmark
+        for data in ("samples.csv", "memory.csv"):
+            assert data in benchmark and (output / data).is_file()
     for url in urls:
         assert url.startswith(base)
         assert (output / url[len(base):]).exists()

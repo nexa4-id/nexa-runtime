@@ -3,7 +3,7 @@
   "displayName": "Nexa Language",
   "icon": "icon.png",
   "description": "Syntax highlighting, diagnostics, completions and formatting for Nexa.",
-  "version": "0.28.0",
+  "version": "0.33.0",
   "publisher": "nexa4-id",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/nexa4-id/nexa-runtime.git", "directory": "editors/vscode"},

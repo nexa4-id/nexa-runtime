@@ -15,6 +15,8 @@ mod machine;
 
 #[derive(Default)]
 struct Tasks {
+    capture_reply: bool,
+    reply: Option<serde_json::Value>,
     profile: Option<MemoryProfile>,
     next: usize,
     pending: HashMap<usize, TaskHandle<Value>>,
@@ -31,11 +33,13 @@ impl Tasks {
         stack: &[Value],
         locals: &[Value],
     ) {
+        // Ignore suspended parents and older generations when tracing a nursery.
+        let start = if major { floor } else { young };
         let live: std::collections::HashSet<_> = stack
             .iter()
             .chain(locals)
             .filter_map(|v| match v {
-                Value::Task(id) => Some(*id),
+                Value::Task(id) if *id >= start && self.pending.contains_key(id) => Some(*id),
                 _ => None,
             })
             .collect();
@@ -43,9 +47,9 @@ impl Tasks {
         // Allocation IDs partition the nursery without moving handles. A
         // minor pass touches only recent IDs. Suspended parents retain their roots.
         let mut promoted = 0;
-        if major {
+        if major || self.next - young > self.pending.capacity() {
             self.pending.retain(|id, _| {
-                let keep = *id < floor || live.contains(id);
+                let keep = *id < start || live.contains(id);
                 if keep && *id >= young {
                     promoted += 1;
                 }
@@ -59,6 +63,12 @@ impl Tasks {
                     promoted += 1;
                 }
             }
+        }
+        if major
+            && self.pending.capacity() > 256
+            && self.pending.len() < self.pending.capacity() / 4
+        {
+            self.pending.shrink_to(self.pending.len().max(64));
         }
         if let Some(p) = &mut self.profile {
             if major {
@@ -124,9 +134,34 @@ impl Function {
     }
 }
 pub type BreakHandler = fn(usize, &[(String, String)]) -> Result<(), String>;
+/// Immutable bytecode shared by server requests. Each run owns its input.
+pub struct PreparedProgram {
+    entries: Arc<HashMap<String, Function>>,
+}
+impl PreparedProgram {
+    pub fn new(code: Vec<Instruction>) -> Result<Self, String> {
+        let mut entries = HashMap::new();
+        for op in code {
+            if let Instruction::DefineFunction(name, params, body) = op {
+                if name == "input"
+                    || name == "json_parse"
+                    || entries
+                        .insert(name.clone(), Function::new(params.len(), body))
+                        .is_some()
+                {
+                    return Err(format!("duplicate function '{name}'"));
+                }
+            }
+        }
+        Ok(Self {
+            entries: Arc::new(entries),
+        })
+    }
+}
 struct Functions {
     on_break: Option<BreakHandler>,
-    entries: HashMap<String, Function>,
+    entries: Arc<HashMap<String, Function>>,
+    input: Option<Result<Value, String>>,
     jit: Option<Arc<trace::Engine>>,
 }
 #[derive(Debug, Default, Clone, Copy)]
@@ -227,9 +262,52 @@ impl Vm {
         }
         let functions = Arc::new(Functions {
             on_break,
-            entries: functions,
+            entries: Arc::new(functions),
+            input: None,
             jit: self.jit.clone(),
         });
+        self.run_functions(functions)
+    }
+    pub fn run_json(
+        &mut self,
+        program: &PreparedProgram,
+        input: serde_json::Value,
+    ) -> Result<&[String], String> {
+        self.output.clear();
+        self.run_functions(Self::request(program, input))
+    }
+    fn request(program: &PreparedProgram, input: serde_json::Value) -> Arc<Functions> {
+        Arc::new(Functions {
+            entries: program.entries.clone(),
+            input: Some(Value::decode(input)),
+            on_break: None,
+            jit: None,
+        })
+    }
+    /// Execute a REST handler expecting exactly one JSON result. String
+    /// replies remain supported when a handler constructs JSON manually.
+    pub fn run_json_reply(
+        &mut self,
+        program: &PreparedProgram,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        self.output.clear();
+        let direct = self.execute_main(Self::request(program, input), true)?;
+        match (direct, self.output.as_slice()) {
+            (Some(data), []) => Ok(data),
+            (None, [line]) => serde_json::from_str(line).map_err(|e| e.to_string()),
+            _ => Err("expected exactly one JSON response".into()),
+        }
+    }
+    fn run_functions(&mut self, functions: Arc<Functions>) -> Result<&[String], String> {
+        self.execute_main(functions, false)?;
+        Ok(&self.output)
+    }
+    fn execute_main(
+        &mut self,
+        functions: Arc<Functions>,
+        capture_reply: bool,
+    ) -> Result<Option<serde_json::Value>, String> {
         let main = functions
             .entries
             .get("main")
@@ -238,6 +316,7 @@ impl Vm {
             return Err("main function must not take parameters".into());
         }
         let (mut tasks, mut stack) = (Tasks::default(), Vec::new());
+        tasks.capture_reply = capture_reply;
         tasks.profile = self.profile.take();
         let outcome = Self::execute(
             &main.code,
@@ -250,7 +329,7 @@ impl Vm {
         );
         self.profile = tasks.profile.take();
         outcome?;
-        Ok(&self.output)
+        Ok(tasks.reply)
     }
     fn execute(
         code: &[Instruction],
@@ -405,7 +484,15 @@ impl Vm {
                             })?;
                     stack.push(value);
                 }
-                Instruction::Print => output.push(stack.pop().ok_or("stack underflow")?.render()?),
+                Instruction::Print => {
+                    let value = stack.pop().ok_or("stack underflow")?;
+                    match value {
+                        Value::Data(d) if tasks.capture_reply && tasks.reply.is_none() => {
+                            tasks.reply = Some(Arc::unwrap_or_clone(d))
+                        }
+                        other => output.push(other.render()?),
+                    }
+                }
                 Instruction::Pop => {
                     stack.pop().ok_or("stack underflow")?;
                 }
@@ -445,10 +532,26 @@ impl Vm {
                 Instruction::Call(name, 1) if name == "@throw" => {
                     return Err(stack.pop().ok_or("missing exception")?.render()?);
                 }
+                Instruction::Call(name, 0) if name == "input" && functions.input.is_some() => {
+                    stack.push(functions.input.as_ref().unwrap().clone()?);
+                    pc += 1;
+                    continue;
+                }
                 Instruction::Call(name, argc) => {
                     let Some(function) = functions.entries.get(name) else {
                         let start = stack.len().checked_sub(*argc).ok_or("missing arguments")?;
-                        let value = crate::stdlib::call(name, &stack[start..])?;
+                        // Consecutive stringify + print has no observable intermediate
+                        // text in REST mode. Leave the JSON value on the stack for Print.
+                        if tasks.capture_reply
+                            && *argc == 1
+                            && matches!(name.as_str(), "std.json.stringify" | "json_stringify")
+                            && matches!(stack.last(), Some(Value::Data(_)))
+                            && matches!(code.get(pc + 1), Some(Instruction::Print))
+                        {
+                            pc += 1;
+                            continue;
+                        }
+                        let value = crate::stdlib::consume(name, &mut stack[start..])?;
                         stack.truncate(start);
                         stack.push(value);
                         pc += 1;
